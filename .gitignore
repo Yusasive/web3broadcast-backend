@@ -1,7 +1,10 @@
-node_modules
-dist
-coverage
+node_modules/
 .env
+.env.local
+dist/
+build/
+.next/
+coverage/
+logs/
 *.log
-npm-debug.log*
 .DS_Store

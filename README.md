@@ -9,13 +9,13 @@
   <img src="https://img.shields.io/badge/Swagger-85EA2D?style=for-the-badge&logo=swagger&logoColor=black" alt="Swagger" />
 </p>
 
-# 🌐 Web3Broadcast — Backend API
+# Web3Broadcast — Backend API
 
 > A comprehensive, production-grade RESTful API powering the **Web3Broadcast** platform — your one-stop hub for Web3 news, articles, job listings, airdrops, ambassador programs, events, project directories, and research papers.
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 - [Features](#-features)
 - [Tech Stack](#-tech-stack)
@@ -35,7 +35,7 @@
 
 ---
 
-## ✨ Features
+## Features
 
 | Category | Highlights |
 |----------|-----------|
@@ -54,7 +54,7 @@
 
 ---
 
-## 🛠 Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
@@ -74,7 +74,7 @@
 
 ---
 
-## 🏗 Architecture
+## Architecture
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -110,7 +110,7 @@ The application follows a **layered monolith** pattern:
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 web3-broadcast/
@@ -155,7 +155,7 @@ web3-broadcast/
 
 ---
 
-## 📦 Prerequisites
+## Prerequisites
 
 - **Node.js** ≥ 18.x
 - **npm** ≥ 9.x
@@ -164,12 +164,12 @@ web3-broadcast/
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-org/web3-broadcast.git
+git clone https://github.com/Yusasive/web3broadcast-backend.git
 cd web3-broadcast
 ```
 
@@ -224,7 +224,7 @@ The API will be available at `http://localhost:3000/api/v1`.
 
 ---
 
-## 🔐 Environment Variables
+## Environment Variables
 
 | Variable | Description | Default |
 |----------|-------------|---------|
@@ -248,7 +248,7 @@ The API will be available at `http://localhost:3000/api/v1`.
 
 ---
 
-## 🗄 Database
+## Database
 
 ### Schema
 
@@ -280,7 +280,7 @@ npx prisma generate
 
 ---
 
-## 📚 API Documentation
+## API Documentation
 
 Swagger/OpenAPI documentation is auto-generated and available at:
 
@@ -296,7 +296,7 @@ All endpoints follow a consistent pattern:
 
 ---
 
-## 🔑 Authentication
+## Authentication
 
 ### Flow
 
@@ -327,7 +327,7 @@ All endpoints follow a consistent pattern:
 
 ---
 
-## 📦 Modules
+## Modules
 
 ### Core Content Modules
 
@@ -359,7 +359,7 @@ All endpoints follow a consistent pattern:
 
 ---
 
-## 🧪 Testing
+## Testing
 
 ```bash
 # Unit tests
@@ -374,7 +374,7 @@ npm run test:cov
 
 ---
 
-## 🐳 Deployment
+## Deployment
 
 ### Docker (Development)
 
@@ -401,7 +401,7 @@ node dist/main.js
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 1. Fork the repository
 2. Create a feature branch: `git checkout -b feature/my-feature`
@@ -411,12 +411,8 @@ node dist/main.js
 
 ---
 
-## 📄 License
+## License
 
 This project is **MIT Licensed**. See [LICENSE](LICENSE) for details.
 
 ---
-
-<p align="center">
-  Built with ❤️ by the Web3Broadcast team
-</p>
