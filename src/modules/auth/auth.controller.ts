@@ -7,6 +7,7 @@ import {
     UseGuards,
     HttpCode,
     HttpStatus,
+    Query,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response, Request } from 'express';
@@ -41,9 +42,12 @@ export class AuthController {
     @Post('register/researcher')
     @Public()
     @Throttle({ default: { ttl: 60000, limit: 10 } })
-    @ApiOperation({ summary: 'Register a researcher (invite-only)' })
-    async registerResearcher(@Body() dto: RegisterResearcherDto) {
-        return this.authService.registerResearcher(dto);
+    @ApiOperation({ summary: 'Register a researcher (invite-only, token via query param)' })
+    async registerResearcher(
+        @Body() dto: RegisterResearcherDto,
+        @Query('token') inviteToken: string,
+    ) {
+        return this.authService.registerResearcher({ ...dto, inviteToken });
     }
 
     @Post('login')
