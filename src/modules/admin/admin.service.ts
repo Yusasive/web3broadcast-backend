@@ -1,12 +1,19 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { EmailService } from '../email/email.service';
 import { PaginationQueryDto } from '../../common/dto';
 import { randomBytes } from 'crypto';
 
 @Injectable()
 export class AdminService {
-    constructor(private prisma: PrismaService, private redisService: RedisService) { }
+    constructor(
+        private prisma: PrismaService,
+        private redisService: RedisService,
+        private emailService: EmailService,
+        private configService: ConfigService,
+    ) { }
 
     // ── User Management ──
     async getUsers(query: PaginationQueryDto & { role?: string; status?: string }) {
@@ -19,7 +26,7 @@ export class AdminService {
             this.prisma.user.count({ where }),
         ]);
         // Strip sensitive fields
-        const safe = items.map(({ passwordHash, totpSecret, ...u }) => u);
+        const safe = items.map(({ passwordHash, totpSecret, ...u }: any) => u);
         return { data: safe, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / (query.limit || 25)) } };
     }
 
@@ -46,7 +53,11 @@ export class AdminService {
         await this.prisma.researcherInvite.create({
             data: { email, token, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) }, // 7 days
         });
-        // TODO: Send invite email
+
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
+        const inviteUrl = `${frontendUrl}/researcher/register?token=${token}`;
+        await this.emailService.sendResearcherInviteEmail(email, inviteUrl);
+
         return { token, message: `Invite created for ${email}` };
     }
 

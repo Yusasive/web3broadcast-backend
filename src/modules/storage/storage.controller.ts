@@ -11,7 +11,7 @@ export class StorageController {
     constructor(private readonly storageService: StorageService) { }
 
     @Post('presigned-upload') @ApiOperation({ summary: 'Get pre-signed upload URL' })
-    async getPresignedUpload(@Body() data: { folder: string; filename: string; contentType: string; maxSizeMb?: number }) {
+    async getPresignedUpload(@Body() data: { folder: string; filename: string; contentType: string; maxSizeMb?: number }): Promise<any> {
         return this.storageService.getPresignedUploadUrl(data.folder, data.filename, data.contentType, data.maxSizeMb);
     }
 

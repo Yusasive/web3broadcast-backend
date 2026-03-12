@@ -13,6 +13,7 @@ import { randomBytes, createHash } from 'crypto';
 import * as OTPAuth from 'otpauth';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { EmailService } from '../email/email.service';
 import {
     RegisterDto,
     RegisterResearcherDto,
@@ -29,6 +30,7 @@ export class AuthService {
         private jwtService: JwtService,
         private configService: ConfigService,
         private redisService: RedisService,
+        private emailService: EmailService,
     ) { }
 
     // ═══════════════════════════════════════════════════════════════
@@ -88,7 +90,14 @@ export class AuthService {
             },
         });
 
-        // TODO: Send verification email via queue
+        // Send verification email via queue
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
+        const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+        await this.emailService.sendVerificationEmail(
+            user.email,
+            user.profile?.firstName || 'User',
+            verifyUrl,
+        );
 
         return {
             message:
@@ -126,7 +135,7 @@ export class AuthService {
         const passwordHash = await bcrypt.hash(dto.password, 12);
 
         // Create user + researcher profile in a transaction
-        const user = await this.prisma.$transaction(async (tx) => {
+        const user = await this.prisma.$transaction(async (tx: any) => {
             const newUser = await tx.user.create({
                 data: {
                     email,
@@ -183,7 +192,7 @@ export class AuthService {
             throw new BadRequestException('Verification token has expired');
         }
 
-        await this.prisma.$transaction(async (tx) => {
+        await this.prisma.$transaction(async (tx: any) => {
             await tx.user.update({
                 where: { id: verification.userId },
                 data: { status: AccountStatus.ACTIVE },
@@ -198,8 +207,12 @@ export class AuthService {
     }
 
     async resendVerificationEmail(email: string) {
+        if (!email) {
+            throw new BadRequestException('Email is required');
+        }
         const user = await this.prisma.user.findUnique({
             where: { email: email.toLowerCase().trim() },
+            include: { profile: true },
         });
 
         if (!user) return { message: 'If the account exists, a verification email has been sent.' };
@@ -216,7 +229,14 @@ export class AuthService {
             },
         });
 
-        // TODO: Send email via queue
+        // Send email via queue
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
+        const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+        await this.emailService.sendVerificationEmail(
+            user.email,
+            user.profile?.firstName || 'User',
+            verifyUrl,
+        );
 
         return { message: 'If the account exists, a verification email has been sent.' };
     }
@@ -368,6 +388,7 @@ export class AuthService {
     async forgotPassword(dto: ForgotPasswordDto) {
         const user = await this.prisma.user.findUnique({
             where: { email: dto.email.toLowerCase().trim() },
+            include: { profile: true },
         });
 
         // Always return success to prevent email enumeration
@@ -386,7 +407,14 @@ export class AuthService {
             },
         });
 
-        // TODO: Send password reset email via queue
+        // Send password reset email via queue
+        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
+        const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
+        await this.emailService.sendPasswordResetEmail(
+            user.email,
+            user.profile?.firstName || 'User',
+            resetUrl,
+        );
 
         return {
             message: 'If the account exists, a password reset email has been sent.',
@@ -410,7 +438,7 @@ export class AuthService {
 
         const passwordHash = await bcrypt.hash(dto.newPassword, 12);
 
-        await this.prisma.$transaction(async (tx) => {
+        await this.prisma.$transaction(async (tx: any) => {
             await tx.user.update({
                 where: { id: reset.userId },
                 data: { passwordHash },

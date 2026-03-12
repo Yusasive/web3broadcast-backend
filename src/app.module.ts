@@ -22,6 +22,10 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { StorageModule } from './modules/storage/storage.module';
 import { SearchModule } from './modules/search/search.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { EmailModule } from './modules/email/email.module';
+import { ExportsModule } from './modules/exports/exports.module';
+import { I18nModule } from './modules/i18n/i18n.module';
+import { GeoModule } from './modules/geo/geo.module';
 
 @Module({
     imports: [
@@ -63,6 +67,10 @@ import { AdminModule } from './modules/admin/admin.module';
         StorageModule,
         SearchModule,
         AdminModule,
+        EmailModule,
+        ExportsModule,
+        I18nModule,
+        GeoModule,
     ],
     providers: [
         {

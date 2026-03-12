@@ -17,6 +17,7 @@ import {
     RegisterResearcherDto,
     LoginDto,
     VerifyEmailDto,
+    ResendVerificationDto,
     ForgotPasswordDto,
     ResetPasswordDto,
     SetupMfaDto,
@@ -127,8 +128,8 @@ export class AuthController {
     @Throttle({ default: { ttl: 60000, limit: 3 } })
     @HttpCode(HttpStatus.OK)
     @ApiOperation({ summary: 'Resend email verification' })
-    async resendVerification(@Body('email') email: string) {
-        return this.authService.resendVerificationEmail(email);
+    async resendVerification(@Body() dto: ResendVerificationDto) {
+        return this.authService.resendVerificationEmail(dto.email);
     }
 
     @Post('forgot-password')

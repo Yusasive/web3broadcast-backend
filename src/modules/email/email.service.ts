@@ -1,0 +1,48 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
+import { EMAIL_QUEUE } from '../../common/queue/queue.constants';
+import { EmailTemplate, EmailTemplateData } from './email.templates';
+
+export interface SendEmailJobData<T extends EmailTemplate = EmailTemplate> {
+    to: string;
+    template: T;
+    data: EmailTemplateData[T];
+}
+
+@Injectable()
+export class EmailService {
+    private readonly logger = new Logger(EmailService.name);
+
+    constructor(@InjectQueue(EMAIL_QUEUE) private readonly emailQueue: Queue) { }
+
+    async sendVerificationEmail(to: string, name: string, verifyUrl: string) {
+        return this.enqueue(to, 'email_verification', { name, verifyUrl, expiresIn: '24 hours' });
+    }
+
+    async sendPasswordResetEmail(to: string, name: string, resetUrl: string) {
+        return this.enqueue(to, 'password_reset', { name, resetUrl, expiresIn: '1 hour' });
+    }
+
+    async sendNotificationEmail(to: string, name: string, title: string, body: string, link?: string) {
+        return this.enqueue(to, 'notification', { name, title, body, link });
+    }
+
+    async sendResearcherInviteEmail(to: string, inviteUrl: string) {
+        return this.enqueue(to, 'researcher_invite', { email: to, inviteUrl, expiresIn: '7 days' });
+    }
+
+    async sendContactAdminEmail(adminEmail: string, name: string, email: string, subject: string, message: string) {
+        return this.enqueue(adminEmail, 'contact_admin', { name, email, subject, message });
+    }
+
+    private async enqueue<T extends EmailTemplate>(to: string, template: T, data: EmailTemplateData[T]) {
+        await this.emailQueue.add('send', { to, template, data } as SendEmailJobData<T>, {
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 5000 },
+            removeOnComplete: 100,
+            removeOnFail: 500,
+        });
+        this.logger.log(`Email queued: template=${template} to=${to}`);
+    }
+}

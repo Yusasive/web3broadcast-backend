@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
 
-interface SearchResult {
+export interface SearchResult {
     type: string;
     id: string;
     title: string;
@@ -53,27 +53,27 @@ export class SearchService {
         switch (type) {
             case 'news': {
                 const items = await this.prisma.news.findMany({ where: { ...where, OR: [{ title: searchCondition }, { content: searchCondition }] }, select: { id: true, title: true, excerpt: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'news', id: i.id, title: i.title, excerpt: i.excerpt || undefined, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'news', id: i.id, title: i.title, excerpt: i.excerpt || undefined, slug: i.slug, createdAt: i.createdAt }));
             }
             case 'articles': {
                 const items = await this.prisma.article.findMany({ where: { ...where, OR: [{ title: searchCondition }, { content: searchCondition }] }, select: { id: true, title: true, excerpt: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'articles', id: i.id, title: i.title, excerpt: i.excerpt || undefined, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'articles', id: i.id, title: i.title, excerpt: i.excerpt || undefined, slug: i.slug, createdAt: i.createdAt }));
             }
             case 'jobs': {
                 const items = await this.prisma.jobPost.findMany({ where: { ...where, status: 'ACTIVE', OR: [{ title: searchCondition }, { company: searchCondition }] }, select: { id: true, title: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'jobs', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'jobs', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
             }
             case 'airdrops': {
                 const items = await this.prisma.airdrop.findMany({ where: { ...where, OR: [{ title: searchCondition }, { description: searchCondition }] }, select: { id: true, title: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'airdrops', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'airdrops', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
             }
             case 'events': {
                 const items = await this.prisma.event.findMany({ where: { ...where, OR: [{ title: searchCondition }, { description: searchCondition }] }, select: { id: true, title: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'events', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'events', id: i.id, title: i.title, slug: i.slug, createdAt: i.createdAt }));
             }
             case 'projects': {
                 const items = await this.prisma.project.findMany({ where: { ...where, OR: [{ name: searchCondition }, { description: searchCondition }] }, select: { id: true, name: true, slug: true, createdAt: true }, take: limit });
-                return items.map((i) => ({ type: 'projects', id: i.id, title: i.name, slug: i.slug, createdAt: i.createdAt }));
+                return items.map((i: any): SearchResult => ({ type: 'projects', id: i.id, title: i.name, slug: i.slug, createdAt: i.createdAt }));
             }
             default:
                 return [];

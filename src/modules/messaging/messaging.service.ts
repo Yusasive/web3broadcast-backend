@@ -20,11 +20,11 @@ export class MessagingService {
             orderBy: { conversation: { updatedAt: 'desc' } },
         });
 
-        return participations.map((p) => ({
+        return participations.map((p: any) => ({
             conversationId: p.conversationId,
             participants: p.conversation.participants
-                .filter((part) => part.userId !== userId)
-                .map((part) => ({
+                .filter((part: any) => part.userId !== userId)
+                .map((part: any) => ({
                     id: part.user.id,
                     displayName: part.user.profile?.displayName,
                     avatarKey: part.user.profile?.avatarKey,

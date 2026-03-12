@@ -14,11 +14,17 @@ import {
 import { Role } from '@prisma/client';
 
 export class RegisterDto {
-    @ApiProperty({ example: 'John Doe', description: 'Full name of the user' })
+    @ApiProperty({ example: 'John', description: 'First name of the user' })
     @IsString()
     @IsNotEmpty()
-    @MaxLength(200)
-    fullName: string;
+    @MaxLength(100)
+    firstName: string;
+
+    @ApiProperty({ example: 'Doe', description: 'Last name of the user' })
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(100)
+    lastName: string;
 
     @ApiProperty({ example: 'user@example.com', description: 'Email address' })
     @IsEmail()
@@ -113,6 +119,11 @@ export class RegisterResearcherDto {
     @MaxLength(200)
     fullName: string;
 
+    @ApiProperty({ description: 'Invite token received via email' })
+    @IsString()
+    @IsNotEmpty()
+    inviteToken: string;
+
     @ApiProperty({ example: 'researcher@university.edu', description: 'Email address' })
     @IsEmail()
     @IsNotEmpty()
@@ -193,6 +204,13 @@ export class VerifyEmailDto {
     @IsString()
     @IsNotEmpty()
     token: string;
+}
+
+export class ResendVerificationDto {
+    @ApiProperty({ example: 'user@example.com' })
+    @IsEmail()
+    @IsNotEmpty()
+    email: string;
 }
 
 export class ForgotPasswordDto {

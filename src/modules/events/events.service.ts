@@ -49,7 +49,7 @@ export class EventsService {
             this.prisma.event.count({ where }),
         ]);
 
-        const enriched = items.map((e) => ({ ...e, status: this.computeStatus(e.eventDate, e.endDate) }));
+        const enriched = items.map((e: any) => ({ ...e, status: this.computeStatus(e.eventDate, e.endDate) }));
         const result = { data: enriched, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / (query.limit || 12)) } };
         await this.redisService.setJson(cacheKey, result, 60);
         return result;

@@ -1,0 +1,543 @@
+# Ambassador Programs Documentation
+
+## Overview
+
+The Ambassador Programs module allows Web3 projects to create and manage ambassador programs with standardized application forms. Users can apply to become ambassadors by submitting their information and relevant experience.
+
+---
+
+## Table of Contents
+
+- [Program Management](#program-management)
+- [Application Process](#application-process)
+- [Application Management](#application-management)
+- [Standard Application Fields](#standard-application-fields)
+- [API Reference](#api-reference)
+- [Testing Examples](#testing-examples)
+
+---
+
+## Program Management
+
+### Create Ambassador Program
+
+**Endpoint:** `POST /api/v1/ambassador-programs`
+
+**Authentication:** Required (PROJECT_OWNER or ADMIN)
+
+**Description:** Create a new ambassador program for your Web3 project.
+
+**Request Body:**
+```json
+{
+  "title": "Web3Broadcast Ambassador Program 2024",
+  "description": "Join our global community of Web3 advocates and help spread awareness about decentralized technologies.",
+  "requirements": "- Active on social media\n- Passionate about Web3\n- Good communication skills",
+  "rewards": "- Monthly stipend in tokens\n- Exclusive NFTs\n- Early access to features\n- Direct communication with team",
+  "coverImageKey": "ambassadors/cover-2024.jpg",
+  "startDate": "2024-01-01T00:00:00Z",
+  "endDate": "2024-12-31T23:59:59Z",
+  "maxParticipants": 100
+}
+```
+
+**Required Fields:**
+| Field | Type | Description | Validation |
+|-------|------|-------------|------------|
+| `title` | string | Program title | Max 200 characters |
+| `description` | string | Program description | Required |
+
+**Optional Fields:**
+| Field | Type | Description |
+|-------|------|-------------|
+| `requirements` | string | Program requirements |
+| `rewards` | string | Benefits and rewards |
+| `coverImageKey` | string | S3 key for cover image |
+| `startDate` | datetime | Program start date |
+| `endDate` | datetime | Program end date |
+| `maxParticipants` | number | Maximum number of ambassadors |
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "title": "Web3Broadcast Ambassador Program 2024",
+    "slug": "web3broadcast-ambassador-program-2024",
+    "description": "Join our global community...",
+    "requirements": "- Active on social media...",
+    "rewards": "- Monthly stipend in tokens...",
+    "coverImageKey": "ambassadors/cover-2024.jpg",
+    "startDate": "2024-01-01T00:00:00.000Z",
+    "endDate": "2024-12-31T23:59:59.000Z",
+    "maxParticipants": 100,
+    "viewCount": 0,
+    "createdAt": "2024-01-15T10:00:00.000Z",
+    "owner": {
+      "id": "uuid",
+      "email": "owner@project.com",
+      "profile": {
+        "firstName": "Alice",
+        "lastName": "Johnson"
+      }
+    }
+  }
+}
+```
+
+---
+
+### List Ambassador Programs
+
+**Endpoint:** `GET /api/v1/ambassador-programs`
+
+**Authentication:** Public
+
+**Query Parameters:**
+| Parameter | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `page` | number | Page number | 1 |
+| `limit` | number | Items per page | 12 |
+| `search` | string | Search in title/description | - |
+| `sort` | string | Sort field | createdAt |
+| `order` | string | Sort order (asc/desc) | desc |
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "title": "Web3Broadcast Ambassador Program 2024",
+      "slug": "web3broadcast-ambassador-program-2024",
+      "description": "Join our global community...",
+      "coverImageKey": "ambassadors/cover-2024.jpg",
+      "startDate": "2024-01-01T00:00:00.000Z",
+      "endDate": "2024-12-31T23:59:59.000Z",
+      "maxParticipants": 100,
+      "viewCount": 1250,
+      "_count": {
+        "applications": 45
+      },
+      "owner": {
+        "profile": {
+          "firstName": "Alice",
+          "lastName": "Johnson"
+        }
+      }
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 12,
+    "total": 25,
+    "totalPages": 3
+  }
+}
+```
+
+---
+
+### Get Program Details
+
+**Endpoint:** `GET /api/v1/ambassador-programs/:id`
+
+**Authentication:** Public
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "title": "Web3Broadcast Ambassador Program 2024",
+    "slug": "web3broadcast-ambassador-program-2024",
+    "description": "Join our global community of Web3 advocates...",
+    "requirements": "- Active on social media\n- Passionate about Web3",
+    "rewards": "- Monthly stipend in tokens\n- Exclusive NFTs",
+    "coverImageKey": "ambassadors/cover-2024.jpg",
+    "startDate": "2024-01-01T00:00:00.000Z",
+    "endDate": "2024-12-31T23:59:59.000Z",
+    "maxParticipants": 100,
+    "viewCount": 1250,
+    "_count": {
+      "applications": 45
+    },
+    "owner": {
+      "id": "uuid",
+      "email": "owner@project.com",
+      "profile": {
+        "firstName": "Alice",
+        "lastName": "Johnson"
+      }
+    }
+  }
+}
+```
+
+---
+
+## Application Process
+
+### Standard Application Fields
+
+All ambassador applications include the following standardized fields:
+
+| Field | Type | Description | Required | Validation |
+|-------|------|-------------|----------|------------|
+| `fullName` | string | Applicant's full name | Yes | Max 200 characters |
+| `email` | string | Contact email address | Yes | Valid email format |
+| `country` | string | Country of residence | Yes | Max 100 characters |
+| `twitterHandle` | string | Twitter/X username | Yes | Max 50 characters |
+| `telegramHandle` | string | Telegram username | Yes | Max 50 characters |
+| `discordId` | string | Discord username#tag | Yes | Max 50 characters |
+| `whyAmbassador` | string | Why you want to be an ambassador | Yes | Max 1000 characters |
+| `relevantExperience` | string | Previous relevant experience | Yes | Max 2000 characters |
+
+---
+
+### Submit Application
+
+**Endpoint:** `POST /api/v1/ambassador-programs/:id/apply`
+
+**Authentication:** Required (INDIVIDUAL or PUBLISHER)
+
+**Request Body:**
+```json
+{
+  "formResponses": {
+    "fullName": "John Doe",
+    "email": "john.doe@example.com",
+    "country": "Nigeria",
+    "twitterHandle": "@johndoe",
+    "telegramHandle": "@johndoe_tg",
+    "discordId": "johndoe#1234",
+    "whyAmbassador": "I am passionate about Web3 technology and have been actively involved in the blockchain community for over 3 years. I want to help spread awareness about decentralized technologies and onboard new users to the ecosystem.",
+    "relevantExperience": "- Community Manager at XYZ Protocol (2022-2023)\n- Organized 5 Web3 meetups in Lagos\n- Created educational content with 10K+ views\n- Active contributor to multiple DAOs"
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "programId": "uuid",
+    "applicantId": "uuid",
+    "formResponses": {
+      "fullName": "John Doe",
+      "email": "john.doe@example.com",
+      "country": "Nigeria",
+      "twitterHandle": "@johndoe",
+      "telegramHandle": "@johndoe_tg",
+      "discordId": "johndoe#1234",
+      "whyAmbassador": "I am passionate about Web3 technology...",
+      "relevantExperience": "- Community Manager at XYZ Protocol..."
+    },
+    "status": "pending",
+    "conversationId": "uuid",
+    "createdAt": "2024-01-15T10:30:00.000Z",
+    "applicant": {
+      "id": "uuid",
+      "email": "john.doe@example.com",
+      "profile": {
+        "firstName": "John",
+        "lastName": "Doe"
+      }
+    }
+  },
+  "message": "Application submitted successfully. The project owner will review your application."
+}
+```
+
+---
+
+## Application Management
+
+### List Applications (Owner/Admin Only)
+
+**Endpoint:** `GET /api/v1/ambassador-programs/:id/applications`
+
+**Authentication:** Required (Program Owner or ADMIN)
+
+**Query Parameters:**
+| Parameter | Type | Description | Default |
+|-----------|------|-------------|---------|
+| `page` | number | Page number | 1 |
+| `limit` | number | Items per page | 25 |
+| `status` | string | Filter by status | - |
+
+**Status Options:** `pending`, `shortlisted`, `selected`, `rejected`
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "uuid",
+      "programId": "uuid",
+      "applicantId": "uuid",
+      "formResponses": {
+        "fullName": "John Doe",
+        "email": "john.doe@example.com",
+        "country": "Nigeria",
+        "twitterHandle": "@johndoe",
+        "telegramHandle": "@johndoe_tg",
+        "discordId": "johndoe#1234",
+        "whyAmbassador": "I am passionate about Web3 technology...",
+        "relevantExperience": "- Community Manager at XYZ Protocol..."
+      },
+      "status": "pending",
+      "createdAt": "2024-01-15T10:30:00.000Z",
+      "applicant": {
+        "id": "uuid",
+        "email": "john.doe@example.com",
+        "profile": {
+          "firstName": "John",
+          "lastName": "Doe",
+          "country": "Nigeria"
+        }
+      }
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 25,
+    "total": 45,
+    "totalPages": 2
+  }
+}
+```
+
+---
+
+### Update Application Status
+
+**Endpoint:** `PATCH /api/v1/ambassador-programs/:id/applications/:appId`
+
+**Authentication:** Required (Program Owner or ADMIN)
+
+**Request Body:**
+```json
+{
+  "status": "shortlisted"
+}
+```
+
+**Valid Status Values:**
+- `pending` - Initial status
+- `shortlisted` - Moved to shortlist
+- `selected` - Accepted as ambassador
+- `rejected` - Application rejected
+
+**Response:**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "uuid",
+    "programId": "uuid",
+    "applicantId": "uuid",
+    "status": "shortlisted",
+    "updatedAt": "2024-01-16T14:20:00.000Z",
+    "applicant": {
+      "id": "uuid",
+      "email": "john.doe@example.com",
+      "profile": {
+        "firstName": "John",
+        "lastName": "Doe"
+      }
+    }
+  },
+  "message": "Application status updated successfully"
+}
+```
+
+---
+
+### Update Program
+
+**Endpoint:** `PATCH /api/v1/ambassador-programs/:id`
+
+**Authentication:** Required (Program Owner or ADMIN)
+
+**Request Body:**
+```json
+{
+  "title": "Updated Ambassador Program Title",
+  "description": "Updated description",
+  "maxParticipants": 150
+}
+```
+
+---
+
+### Delete Program
+
+**Endpoint:** `DELETE /api/v1/ambassador-programs/:id`
+
+**Authentication:** Required (Program Owner or ADMIN)
+
+**Response:**
+```json
+{
+  "success": true,
+  "message": "Ambassador program deleted"
+}
+```
+
+---
+
+## API Reference
+
+### Response Codes
+
+| Status Code | Description |
+|-------------|-------------|
+| `200` | Success |
+| `201` | Created successfully |
+| `400` | Bad request (validation errors) |
+| `401` | Unauthorized (authentication required) |
+| `403` | Forbidden (insufficient permissions) |
+| `404` | Resource not found |
+| `409` | Conflict (duplicate application) |
+| `500` | Internal server error |
+
+---
+
+### Error Response Format
+
+```json
+{
+  "success": false,
+  "error": {
+    "statusCode": 400,
+    "message": "Validation failed",
+    "details": [
+      {
+        "field": "email",
+        "message": "Invalid email format"
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Testing Examples
+
+### Create Program (cURL)
+```bash
+curl -X POST http://localhost:3000/api/v1/ambassador-programs \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -d '{
+    "title": "Web3Broadcast Ambassador Program 2024",
+    "description": "Join our global community of Web3 advocates",
+    "requirements": "Active on social media, passionate about Web3",
+    "rewards": "Monthly stipend, exclusive NFTs, early access",
+    "startDate": "2024-01-01T00:00:00Z",
+    "endDate": "2024-12-31T23:59:59Z",
+    "maxParticipants": 100
+  }'
+```
+
+### Submit Application (cURL)
+```bash
+curl -X POST http://localhost:3000/api/v1/ambassador-programs/PROGRAM_ID/apply \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -d '{
+    "formResponses": {
+      "fullName": "John Doe",
+      "email": "john.doe@example.com",
+      "country": "Nigeria",
+      "twitterHandle": "@johndoe",
+      "telegramHandle": "@johndoe_tg",
+      "discordId": "johndoe#1234",
+      "whyAmbassador": "I am passionate about Web3 technology and want to help spread awareness.",
+      "relevantExperience": "Community Manager at XYZ Protocol, organized 5 Web3 meetups"
+    }
+  }'
+```
+
+### List Applications (cURL)
+```bash
+curl -X GET "http://localhost:3000/api/v1/ambassador-programs/PROGRAM_ID/applications?status=pending&page=1&limit=25" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+### Update Application Status (cURL)
+```bash
+curl -X PATCH http://localhost:3000/api/v1/ambassador-programs/PROGRAM_ID/applications/APP_ID \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -d '{
+    "status": "shortlisted"
+  }'
+```
+
+---
+
+## Features
+
+### Automatic Conversation Thread
+When a user applies to an ambassador program, a conversation thread is automatically created between the applicant and the program owner. This allows for direct communication regarding the application.
+
+### Duplicate Prevention
+Users can only submit one application per program. Attempting to apply again will result in a 409 Conflict error.
+
+### Caching
+Program listings are cached for 60 seconds to improve performance. Cache is automatically invalidated when programs are created, updated, or deleted.
+
+### Soft Deletes
+Deleted programs are soft-deleted (marked with `deletedAt` timestamp) rather than permanently removed from the database.
+
+---
+
+## Validation Rules
+
+### Application Fields
+
+- **fullName:** Required, max 200 characters
+- **email:** Required, valid email format
+- **country:** Required, max 100 characters
+- **twitterHandle:** Required, max 50 characters
+- **telegramHandle:** Required, max 50 characters
+- **discordId:** Required, max 50 characters
+- **whyAmbassador:** Required, max 1000 characters
+- **relevantExperience:** Required, max 2000 characters
+
+---
+
+## FAQ
+
+**Q: Can I apply to multiple ambassador programs?**  
+A: Yes, you can apply to as many programs as you like, but only once per program.
+
+**Q: What happens after I submit my application?**  
+A: The program owner will review your application and update its status. You'll be able to communicate with them through the conversation thread.
+
+**Q: Can I edit my application after submission?**  
+A: No, applications cannot be edited after submission. Contact the program owner through the conversation thread if you need to provide additional information.
+
+**Q: Who can create ambassador programs?**  
+A: Only users with PROJECT_OWNER or ADMIN roles can create ambassador programs.
+
+**Q: How do I know if my application was accepted?**  
+A: You'll receive a notification when your application status changes. Check your notifications or the conversation thread for updates.
+
+---
+
+## Support
+
+For ambassador program questions:
+- **Email:** support@web3broadcast.com
+- **Documentation:** https://docs.web3broadcast.com/ambassador
+- **Community:** https://discord.gg/web3broadcast

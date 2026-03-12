@@ -61,7 +61,7 @@ export class AirdropsService {
         ]);
 
         // Add computed status to each airdrop
-        const enriched = items.map((a) => ({ ...a, status: this.computeStatus(a.startDate, a.endDate) }));
+        const enriched = items.map((a: any) => ({ ...a, status: this.computeStatus(a.startDate, a.endDate) }));
 
         const result = {
             data: enriched,

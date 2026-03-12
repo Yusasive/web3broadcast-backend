@@ -8,3 +8,8 @@ coverage/
 logs/
 *.log
 .DS_Store
+
+
+walkthrough.md
+Web3Broadcast_Backend_TRD.md
+AGENTS.md
