@@ -1,241 +1,266 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
-    IsEmail,
-    IsEnum,
-    IsNotEmpty,
-    IsOptional,
-    IsString,
-    MinLength,
-    MaxLength,
-    IsUrl,
-    IsArray,
-    ValidateIf,
-} from 'class-validator';
-import { Role } from '@prisma/client';
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MinLength,
+  MaxLength,
+  IsUrl,
+  IsArray,
+  ValidateIf,
+} from "class-validator";
+import { Role } from "@prisma/client";
 
 export class RegisterDto {
-    @ApiProperty({ example: 'John', description: 'First name of the user' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(100)
-    firstName: string;
+  @ApiProperty({ example: "John", description: "First name of the user" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  firstName: string;
 
-    @ApiProperty({ example: 'Doe', description: 'Last name of the user' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(100)
-    lastName: string;
+  @ApiProperty({ example: "Doe", description: "Last name of the user" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  lastName: string;
 
-    @ApiProperty({ example: 'user@example.com', description: 'Email address' })
-    @IsEmail()
-    @IsNotEmpty()
-    email: string;
+  @ApiProperty({ example: "user@example.com", description: "Email address" })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
 
-    @ApiProperty({ example: 'StrongP@ssw0rd', minLength: 8, description: 'Password (min 8 characters)' })
-    @IsString()
-    @MinLength(8)
-    @MaxLength(128)
-    password: string;
+  @ApiProperty({
+    example: "StrongP@ssw0rd",
+    minLength: 8,
+    description: "Password (min 8 characters)",
+  })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password: string;
 
-    @ApiProperty({ example: 'Nigeria', description: 'Country of residence' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(100)
-    country: string;
+  @ApiProperty({ example: "Nigeria", description: "Country of residence" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  country: string;
 
-    @ApiProperty({
-        enum: ['INDIVIDUAL', 'PUBLISHER', 'PROJECT_OWNER'],
-        default: 'INDIVIDUAL',
-        description: 'User role type'
-    })
-    @IsEnum(Role)
-    @IsNotEmpty()
-    role: Role;
+  @ApiProperty({
+    enum: ["INDIVIDUAL", "PUBLISHER", "PROJECT_OWNER"],
+    default: "INDIVIDUAL",
+    description: "User role type",
+  })
+  @IsEnum(Role)
+  @IsNotEmpty()
+  role: Role;
 
-    // Publisher-specific fields
-    @ApiPropertyOptional({
-        description: 'Required for PUBLISHER — Array of previous work URLs',
-        example: ['https://medium.com/@user/article1', 'https://blog.example.com/post'],
-        type: [String]
-    })
-    @ValidateIf(o => o.role === Role.PUBLISHER)
-    @IsArray()
-    @IsUrl({}, { each: true })
-    @IsNotEmpty()
-    previousWorkLinks?: string[];
+  // Publisher-specific fields
+  @ApiPropertyOptional({
+    description: "Required for PUBLISHER — Array of previous work URLs",
+    example: [
+      "https://medium.com/@user/article1",
+      "https://blog.example.com/post",
+    ],
+    type: [String],
+  })
+  @ValidateIf((o) => o.role === Role.PUBLISHER)
+  @IsArray()
+  @IsUrl({}, { each: true })
+  @IsNotEmpty()
+  previousWorkLinks?: string[];
 
-    // Project Owner-specific fields
-    @ApiPropertyOptional({
-        description: 'Required for PROJECT_OWNER — Position/title in the project',
-        example: 'CEO'
-    })
-    @ValidateIf(o => o.role === Role.PROJECT_OWNER)
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(100)
-    position?: string;
+  // Project Owner-specific fields
+  @ApiPropertyOptional({
+    description: "Required for PROJECT_OWNER — Position/title in the project",
+    example: "CEO",
+  })
+  @ValidateIf((o) => o.role === Role.PROJECT_OWNER)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  position?: string;
 
-    @ApiPropertyOptional({
-        description: 'Required for PROJECT_OWNER — Name of the project',
-        example: 'Web3Broadcast'
-    })
-    @ValidateIf(o => o.role === Role.PROJECT_OWNER)
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(200)
-    projectName?: string;
+  @ApiPropertyOptional({
+    description: "Required for PROJECT_OWNER — Name of the project",
+    example: "Web3Broadcast",
+  })
+  @ValidateIf((o) => o.role === Role.PROJECT_OWNER)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  projectName?: string;
 
-    @ApiPropertyOptional({
-        description: 'Required for PROJECT_OWNER — Project website URL',
-        example: 'https://web3broadcast.com'
-    })
-    @ValidateIf(o => o.role === Role.PROJECT_OWNER)
-    @IsUrl()
-    @IsNotEmpty()
-    projectWebsite?: string;
+  @ApiPropertyOptional({
+    description: "Required for PROJECT_OWNER — Project website URL",
+    example: "https://web3broadcast.com",
+  })
+  @ValidateIf((o) => o.role === Role.PROJECT_OWNER)
+  @IsUrl()
+  @IsNotEmpty()
+  projectWebsite?: string;
 
-    @ApiPropertyOptional({
-        description: 'Required for PROJECT_OWNER — Project contact email',
-        example: 'contact@web3broadcast.com'
-    })
-    @ValidateIf(o => o.role === Role.PROJECT_OWNER)
-    @IsEmail()
-    @IsNotEmpty()
-    projectEmail?: string;
+  @ApiPropertyOptional({
+    description: "Required for PROJECT_OWNER — Project contact email",
+    example: "contact@web3broadcast.com",
+  })
+  @ValidateIf((o) => o.role === Role.PROJECT_OWNER)
+  @IsEmail()
+  @IsNotEmpty()
+  projectEmail?: string;
 
-    @ApiPropertyOptional({
-        description: 'Optional for PROJECT_OWNER — Project logo (S3 key or URL)',
-        example: 'logos/project-logo.png'
-    })
-    @IsString()
-    @IsOptional()
-    projectLogo?: string;
+  @ApiPropertyOptional({
+    description: "Optional for PROJECT_OWNER — Project logo (S3 key or URL)",
+    example: "logos/project-logo.png",
+  })
+  @IsString()
+  @IsOptional()
+  projectLogo?: string;
 }
 
 export class RegisterResearcherDto {
-    @ApiProperty({ example: 'Dr. Jane Smith', description: 'Full name of the researcher' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(200)
-    fullName: string;
+  @ApiProperty({
+    example: "Dr. Jane Smith",
+    description: "Full name of the researcher",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  fullName: string;
 
-    @ApiProperty({ description: 'Invite token received via email' })
-    @IsString()
-    @IsNotEmpty()
-    inviteToken: string;
+  @ApiProperty({ description: "Invite token received via email" })
+  @IsString()
+  @IsNotEmpty()
+  inviteToken: string;
 
-    @ApiProperty({ example: 'researcher@university.edu', description: 'Email address' })
-    @IsEmail()
-    @IsNotEmpty()
-    email: string;
+  @ApiProperty({
+    example: "researcher@university.edu",
+    description: "Email address",
+  })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
 
-    @ApiProperty({ example: 'StrongP@ssw0rd', minLength: 8, description: 'Password (min 8 characters)' })
-    @IsString()
-    @MinLength(8)
-    @MaxLength(128)
-    password: string;
+  @ApiProperty({
+    example: "StrongP@ssw0rd",
+    minLength: 8,
+    description: "Password (min 8 characters)",
+  })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password: string;
 
-    @ApiProperty({ example: 'MIT', description: 'Academic or research institution affiliation' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(200)
-    affiliation: string;
+  @ApiProperty({
+    example: "MIT",
+    description: "Academic or research institution affiliation",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  affiliation: string;
 
-    @ApiProperty({ example: 'United States', description: 'Country of residence' })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(100)
-    country: string;
+  @ApiProperty({
+    example: "United States",
+    description: "Country of residence",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  country: string;
 
-    @ApiProperty({ 
-        example: 'Blockchain researcher specializing in consensus mechanisms and scalability solutions.',
-        description: 'Professional biography'
-    })
-    @IsString()
-    @IsNotEmpty()
-    @MaxLength(1000)
-    bio: string;
+  @ApiProperty({
+    example:
+      "Blockchain researcher specializing in consensus mechanisms and scalability solutions.",
+    description: "Professional biography",
+  })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  bio: string;
 
-    @ApiProperty({ 
-        example: '[{"degree": "PhD in Computer Science", "institution": "MIT", "year": 2020}]',
-        description: 'Educational background (JSON array)',
-        type: 'string'
-    })
-    @IsString()
-    @IsNotEmpty()
-    education: string;
+  @ApiProperty({
+    example:
+      '[{"degree": "PhD in Computer Science", "institution": "MIT", "year": 2020}]',
+    description: "Educational background (JSON array)",
+    type: "string",
+  })
+  @IsString()
+  @IsNotEmpty()
+  education: string;
 
-    @ApiPropertyOptional({ 
-        example: '0000-0002-1825-0097',
-        description: 'ORCID identifier (optional)'
-    })
-    @IsString()
-    @IsOptional()
-    @MaxLength(50)
-    orcid?: string;
+  @ApiPropertyOptional({
+    example: "0000-0002-1825-0097",
+    description: "ORCID identifier (optional)",
+  })
+  @IsString()
+  @IsOptional()
+  @MaxLength(50)
+  orcid?: string;
 }
 
 export class LoginDto {
-    @ApiProperty({ example: 'user@example.com' })
-    @IsEmail()
-    @IsNotEmpty()
-    email: string;
+  @ApiProperty({ example: "user@example.com" })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
 
-    @ApiProperty({ example: 'StrongP@ssw0rd' })
-    @IsString()
-    @IsNotEmpty()
-    password: string;
+  @ApiProperty({ example: "StrongP@ssw0rd" })
+  @IsString()
+  @IsNotEmpty()
+  password: string;
 
-    @ApiPropertyOptional({ description: 'TOTP code for admin MFA' })
-    @IsString()
-    @IsOptional()
-    totpCode?: string;
+  @ApiPropertyOptional({ description: "TOTP code for admin MFA" })
+  @IsString()
+  @IsOptional()
+  totpCode?: string;
 }
 
 export class RefreshTokenDto {
-    @ApiProperty({ description: 'Refresh token (or sent via httpOnly cookie)' })
-    @IsString()
-    @IsOptional()
-    refreshToken?: string;
+  @ApiProperty({ description: "Refresh token (or sent via httpOnly cookie)" })
+  @IsString()
+  @IsOptional()
+  refreshToken?: string;
 }
 
 export class VerifyEmailDto {
-    @ApiProperty()
-    @IsString()
-    @IsNotEmpty()
-    token: string;
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  token: string;
 }
 
 export class ResendVerificationDto {
-    @ApiProperty({ example: 'user@example.com' })
-    @IsEmail()
-    @IsNotEmpty()
-    email: string;
+  @ApiProperty({ example: "user@example.com" })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
 }
 
 export class ForgotPasswordDto {
-    @ApiProperty({ example: 'user@example.com' })
-    @IsEmail()
-    @IsNotEmpty()
-    email: string;
+  @ApiProperty({ example: "user@example.com" })
+  @IsEmail()
+  @IsNotEmpty()
+  email: string;
 }
 
 export class ResetPasswordDto {
-    @ApiProperty()
-    @IsString()
-    @IsNotEmpty()
-    token: string;
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  token: string;
 
-    @ApiProperty({ minLength: 8 })
-    @IsString()
-    @MinLength(8)
-    @MaxLength(128)
-    newPassword: string;
+  @ApiProperty({ minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  newPassword: string;
 }
 
 export class SetupMfaDto {
-    @ApiProperty({ description: 'TOTP code to verify setup' })
-    @IsString()
-    @IsNotEmpty()
-    totpCode: string;
+  @ApiProperty({ description: "TOTP code to verify setup" })
+  @IsString()
+  @IsNotEmpty()
+  totpCode: string;
 }
