@@ -2,9 +2,9 @@ name: CI — Lint, Typecheck & Build
 
 on:
   pull_request:
-    branches: [main, dev]
+    branches: [main, staging, dev]
   push:
-    branches: [dev]
+    branches: [dev, staging, main]
 
 jobs:
   ci:
