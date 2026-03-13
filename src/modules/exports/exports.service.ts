@@ -1,290 +1,369 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException } from '@nestjs/common';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
-import * as ExcelJS from 'exceljs';
-import { PrismaService } from '../../prisma/prisma.service';
-import { EXPORT_QUEUE } from '../../common/queue/queue.constants';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  ForbiddenException,
+} from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
+import { Queue } from "bullmq";
+import * as ExcelJS from "exceljs";
+import { PrismaService } from "../../prisma/prisma.service";
+import { EXPORT_QUEUE } from "../../common/queue/queue.constants";
 
-export type ExportFormat = 'pdf' | 'xlsx';
-export type ExportType = 'job_applicants' | 'ambassador_applicants' | 'admin_users';
+export type ExportFormat = "pdf" | "xlsx";
+export type ExportType =
+  | "job_applicants"
+  | "ambassador_applicants"
+  | "admin_users";
 
 export interface ExportJobData {
-    type: ExportType;
-    entityId?: string;
-    requestedBy: string;
+  type: ExportType;
+  entityId?: string;
+  requestedBy: string;
 }
 
 @Injectable()
 export class ExportsService {
-    private readonly logger = new Logger(ExportsService.name);
+  private readonly logger = new Logger(ExportsService.name);
 
-    constructor(
-        private readonly prisma: PrismaService,
-        @InjectQueue(EXPORT_QUEUE) private readonly exportQueue: Queue,
-    ) { }
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue(EXPORT_QUEUE) private readonly exportQueue: Queue,
+  ) {}
 
-    // ── Job Applicant Export ──────────────────────────────────────────
-    async exportJobApplicants(jobId: string, userId: string, userRole: string, format: ExportFormat) {
-        const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-        if (!job || job.deletedAt) throw new NotFoundException('Job not found');
-        if (job.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
+  // ── Job Applicant Export ──────────────────────────────────────────
+  async exportJobApplicants(
+    jobId: string,
+    userId: string,
+    userRole: string,
+    format: ExportFormat,
+  ) {
+    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
+    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
+    if (job.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
 
-        const count = await this.prisma.jobApplication.count({ where: { jobId } });
+    const count = await this.prisma.jobApplication.count({ where: { jobId } });
 
-        if (count >= 500) {
-            // Async: queue and return 202
-            const bullJob = await this.exportQueue.add('export', {
-                type: 'job_applicants',
-                entityId: jobId,
-                requestedBy: userId,
-            } as ExportJobData);
-            return { status: 'queued', jobId: bullJob.id, message: 'Large export queued. Poll /api/v1/exports/:jobId/status.' };
-        }
-
-        // Sync: generate inline
-        const applications = await this.prisma.jobApplication.findMany({
-            where: { jobId },
-            include: { applicant: { include: { profile: true } } },
-            orderBy: { createdAt: 'desc' },
-        });
-
-        if (format === 'xlsx') {
-            return this.buildJobApplicantsXlsx(job.title, applications);
-        }
-        return this.buildJobApplicantsPdfHtml(job.title, applications);
+    if (count >= 500) {
+      // Async: queue and return 202
+      const bullJob = await this.exportQueue.add("export", {
+        type: "job_applicants",
+        entityId: jobId,
+        requestedBy: userId,
+      } as ExportJobData);
+      return {
+        status: "queued",
+        jobId: bullJob.id,
+        message: "Large export queued. Poll /api/v1/exports/:jobId/status.",
+      };
     }
 
-    // ── Ambassador Applicant Export ──────────────────────────────────
-    async exportAmbassadorApplicants(programId: string, userId: string, userRole: string, format: ExportFormat) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id: programId } });
-        if (!program || program.deletedAt) throw new NotFoundException('Ambassador program not found');
-        if (program.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
+    // Sync: generate inline
+    const applications = await this.prisma.jobApplication.findMany({
+      where: { jobId },
+      include: { applicant: { include: { profile: true } } },
+      orderBy: { createdAt: "desc" },
+    });
 
-        const count = await this.prisma.ambassadorApplication.count({ where: { programId } });
+    if (format === "xlsx") {
+      return this.buildJobApplicantsXlsx(job.title, applications);
+    }
+    return this.buildJobApplicantsPdfHtml(job.title, applications);
+  }
 
-        if (count >= 500) {
-            const bullJob = await this.exportQueue.add('export', {
-                type: 'ambassador_applicants',
-                entityId: programId,
-                requestedBy: userId,
-            } as ExportJobData);
-            return { status: 'queued', jobId: bullJob.id, message: 'Large export queued. Poll /api/v1/exports/:jobId/status.' };
-        }
+  // ── Ambassador Applicant Export ──────────────────────────────────
+  async exportAmbassadorApplicants(
+    programId: string,
+    userId: string,
+    userRole: string,
+    format: ExportFormat,
+  ) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id: programId },
+    });
+    if (!program || program.deletedAt)
+      throw new NotFoundException("Ambassador program not found");
+    if (program.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
 
-        const applications = await this.prisma.ambassadorApplication.findMany({
-            where: { programId },
-            include: { applicant: { include: { profile: true } } },
-            orderBy: { createdAt: 'desc' },
-        });
+    const count = await this.prisma.ambassadorApplication.count({
+      where: { programId },
+    });
 
-        if (format === 'xlsx') {
-            return this.buildAmbassadorApplicantsXlsx(program.title, applications);
-        }
-        return this.buildAmbassadorApplicantsPdfHtml(program.title, applications);
+    if (count >= 500) {
+      const bullJob = await this.exportQueue.add("export", {
+        type: "ambassador_applicants",
+        entityId: programId,
+        requestedBy: userId,
+      } as ExportJobData);
+      return {
+        status: "queued",
+        jobId: bullJob.id,
+        message: "Large export queued. Poll /api/v1/exports/:jobId/status.",
+      };
     }
 
-    // ── Admin: User Export ───────────────────────────────────────────
-    async exportUsers(userId: string, format: ExportFormat) {
-        const count = await this.prisma.user.count({ where: { deletedAt: null } });
+    const applications = await this.prisma.ambassadorApplication.findMany({
+      where: { programId },
+      include: { applicant: { include: { profile: true } } },
+      orderBy: { createdAt: "desc" },
+    });
 
-        if (count >= 500) {
-            const bullJob = await this.exportQueue.add('export', {
-                type: 'admin_users',
-                requestedBy: userId,
-            } as ExportJobData);
-            return { status: 'queued', jobId: bullJob.id, message: 'Large export queued. Poll /api/v1/exports/:jobId/status.' };
-        }
+    if (format === "xlsx") {
+      return this.buildAmbassadorApplicantsXlsx(program.title, applications);
+    }
+    return this.buildAmbassadorApplicantsPdfHtml(program.title, applications);
+  }
 
-        const users = await this.prisma.user.findMany({
-            where: { deletedAt: null },
-            include: { profile: true },
-            orderBy: { createdAt: 'desc' },
-        });
+  // ── Admin: User Export ───────────────────────────────────────────
+  async exportUsers(userId: string, format: ExportFormat) {
+    const count = await this.prisma.user.count({ where: { deletedAt: null } });
 
-        if (format === 'xlsx') {
-            return this.buildUsersXlsx(users);
-        }
-        return this.buildUsersPdfHtml(users);
+    if (count >= 500) {
+      const bullJob = await this.exportQueue.add("export", {
+        type: "admin_users",
+        requestedBy: userId,
+      } as ExportJobData);
+      return {
+        status: "queued",
+        jobId: bullJob.id,
+        message: "Large export queued. Poll /api/v1/exports/:jobId/status.",
+      };
     }
 
-    // ── Poll async job status ────────────────────────────────────────
-    async getExportJobStatus(jobId: string) {
-        const job = await this.exportQueue.getJob(jobId);
-        if (!job) throw new NotFoundException('Export job not found');
+    const users = await this.prisma.user.findMany({
+      where: { deletedAt: null },
+      include: { profile: true },
+      orderBy: { createdAt: "desc" },
+    });
 
-        const state = await job.getState();
-        return {
-            jobId,
-            status: state,
-            progress: job.progress,
-            returnValue: state === 'completed' ? job.returnvalue : undefined,
-            failedReason: state === 'failed' ? job.failedReason : undefined,
-        };
+    if (format === "xlsx") {
+      return this.buildUsersXlsx(users);
     }
+    return this.buildUsersPdfHtml(users);
+  }
 
-    // ── XLSX Builders ────────────────────────────────────────────────
-    async buildJobApplicantsXlsx(jobTitle: string, applications: any[]): Promise<Buffer> {
-        const wb = new ExcelJS.Workbook();
-        wb.creator = 'Web3Broadcast';
-        const ws = wb.addWorksheet('Applicants');
+  // ── Poll async job status ────────────────────────────────────────
+  async getExportJobStatus(jobId: string) {
+    const job = await this.exportQueue.getJob(jobId);
+    if (!job) throw new NotFoundException("Export job not found");
 
-        ws.columns = [
-            { header: '#', key: 'num', width: 6 },
-            { header: 'Name', key: 'name', width: 28 },
-            { header: 'Email', key: 'email', width: 32 },
-            { header: 'Status', key: 'status', width: 14 },
-            { header: 'Cover Letter', key: 'coverLetter', width: 50 },
-            { header: 'Applied At', key: 'appliedAt', width: 20 },
-        ];
+    const state = await job.getState();
+    return {
+      jobId,
+      status: state,
+      progress: job.progress,
+      returnValue: state === "completed" ? job.returnvalue : undefined,
+      failedReason: state === "failed" ? job.failedReason : undefined,
+    };
+  }
 
-        // Style header row
-        ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-        ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6366F1' } };
+  // ── XLSX Builders ────────────────────────────────────────────────
+  async buildJobApplicantsXlsx(
+    jobTitle: string,
+    applications: any[],
+  ): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Web3Broadcast";
+    const ws = wb.addWorksheet("Applicants");
 
-        applications.forEach((app, i) => {
-            ws.addRow({
-                num: i + 1,
-                name: app.applicant?.profile?.fullName || app.applicant?.email || '—',
-                email: app.applicant?.email || '—',
-                status: app.status || 'PENDING',
-                coverLetter: app.coverLetter || '—',
-                appliedAt: app.createdAt?.toISOString().slice(0, 10) || '—',
-            });
-        });
+    ws.columns = [
+      { header: "#", key: "num", width: 6 },
+      { header: "Name", key: "name", width: 28 },
+      { header: "Email", key: "email", width: 32 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Cover Letter", key: "coverLetter", width: 50 },
+      { header: "Applied At", key: "appliedAt", width: 20 },
+    ];
 
-        // Title row above header
-        ws.spliceRows(1, 0, [`Job Applicants: ${jobTitle}`]);
-        ws.getRow(1).font = { bold: true, size: 14 };
-        ws.mergeCells(1, 1, 1, 6);
+    // Style header row
+    ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF6366F1" },
+    };
 
-        return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
-    }
+    applications.forEach((app, i) => {
+      ws.addRow({
+        num: i + 1,
+        name: app.applicant?.profile?.fullName || app.applicant?.email || "—",
+        email: app.applicant?.email || "—",
+        status: app.status || "PENDING",
+        coverLetter: app.coverLetter || "—",
+        appliedAt: app.createdAt?.toISOString().slice(0, 10) || "—",
+      });
+    });
 
-    async buildAmbassadorApplicantsXlsx(programTitle: string, applications: any[]): Promise<Buffer> {
-        const wb = new ExcelJS.Workbook();
-        wb.creator = 'Web3Broadcast';
-        const ws = wb.addWorksheet('Applicants');
+    // Title row above header
+    ws.spliceRows(1, 0, [`Job Applicants: ${jobTitle}`]);
+    ws.getRow(1).font = { bold: true, size: 14 };
+    ws.mergeCells(1, 1, 1, 6);
 
-        ws.columns = [
-            { header: '#', key: 'num', width: 6 },
-            { header: 'Name', key: 'name', width: 28 },
-            { header: 'Email', key: 'email', width: 32 },
-            { header: 'Status', key: 'status', width: 14 },
-            { header: 'Applied At', key: 'appliedAt', width: 20 },
-        ];
+    return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
+  }
 
-        ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-        ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF8B5CF6' } };
+  async buildAmbassadorApplicantsXlsx(
+    programTitle: string,
+    applications: any[],
+  ): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Web3Broadcast";
+    const ws = wb.addWorksheet("Applicants");
 
-        applications.forEach((app, i) => {
-            ws.addRow({
-                num: i + 1,
-                name: app.applicant?.profile?.fullName || app.applicant?.email || '—',
-                email: app.applicant?.email || '—',
-                status: app.status || 'PENDING',
-                appliedAt: app.createdAt?.toISOString().slice(0, 10) || '—',
-            });
-        });
+    ws.columns = [
+      { header: "#", key: "num", width: 6 },
+      { header: "Name", key: "name", width: 28 },
+      { header: "Email", key: "email", width: 32 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Applied At", key: "appliedAt", width: 20 },
+    ];
 
-        ws.spliceRows(1, 0, [`Ambassador Applicants: ${programTitle}`]);
-        ws.getRow(1).font = { bold: true, size: 14 };
-        ws.mergeCells(1, 1, 1, 5);
+    ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF8B5CF6" },
+    };
 
-        return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
-    }
+    applications.forEach((app, i) => {
+      ws.addRow({
+        num: i + 1,
+        name: app.applicant?.profile?.fullName || app.applicant?.email || "—",
+        email: app.applicant?.email || "—",
+        status: app.status || "PENDING",
+        appliedAt: app.createdAt?.toISOString().slice(0, 10) || "—",
+      });
+    });
 
-    async buildUsersXlsx(users: any[]): Promise<Buffer> {
-        const wb = new ExcelJS.Workbook();
-        wb.creator = 'Web3Broadcast';
-        const ws = wb.addWorksheet('Users');
+    ws.spliceRows(1, 0, [`Ambassador Applicants: ${programTitle}`]);
+    ws.getRow(1).font = { bold: true, size: 14 };
+    ws.mergeCells(1, 1, 1, 5);
 
-        ws.columns = [
-            { header: '#', key: 'num', width: 6 },
-            { header: 'Email', key: 'email', width: 32 },
-            { header: 'Role', key: 'role', width: 18 },
-            { header: 'Status', key: 'status', width: 14 },
-            { header: 'Verified', key: 'verified', width: 10 },
-            { header: 'Joined', key: 'joined', width: 20 },
-        ];
+    return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
+  }
 
-        ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-        ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6366F1' } };
+  async buildUsersXlsx(users: any[]): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Web3Broadcast";
+    const ws = wb.addWorksheet("Users");
 
-        users.forEach((u, i) => {
-            ws.addRow({
-                num: i + 1,
-                email: u.email,
-                role: u.role,
-                status: u.status,
-                verified: u.emailVerified ? 'Yes' : 'No',
-                joined: u.createdAt?.toISOString().slice(0, 10) || '—',
-            });
-        });
+    ws.columns = [
+      { header: "#", key: "num", width: 6 },
+      { header: "Email", key: "email", width: 32 },
+      { header: "Role", key: "role", width: 18 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Verified", key: "verified", width: 10 },
+      { header: "Joined", key: "joined", width: 20 },
+    ];
 
-        ws.spliceRows(1, 0, ['Web3Broadcast — User Export']);
-        ws.getRow(1).font = { bold: true, size: 14 };
-        ws.mergeCells(1, 1, 1, 6);
+    ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF6366F1" },
+    };
 
-        return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
-    }
+    users.forEach((u, i) => {
+      ws.addRow({
+        num: i + 1,
+        email: u.email,
+        role: u.role,
+        status: u.status,
+        verified: u.emailVerified ? "Yes" : "No",
+        joined: u.createdAt?.toISOString().slice(0, 10) || "—",
+      });
+    });
 
-    // ── PDF HTML Builders (for Puppeteer) ───────────────────────────
-    buildJobApplicantsPdfHtml(jobTitle: string, applications: any[]): string {
-        const rows = applications.map((app, i) => `
+    ws.spliceRows(1, 0, ["Web3Broadcast — User Export"]);
+    ws.getRow(1).font = { bold: true, size: 14 };
+    ws.mergeCells(1, 1, 1, 6);
+
+    return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
+  }
+
+  // ── PDF HTML Builders (for Puppeteer) ───────────────────────────
+  buildJobApplicantsPdfHtml(jobTitle: string, applications: any[]): string {
+    const rows = applications
+      .map(
+        (app, i) => `
           <tr>
             <td>${i + 1}</td>
-            <td>${app.applicant?.profile?.fullName || '—'}</td>
-            <td>${app.applicant?.email || '—'}</td>
-            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || 'PENDING'}</span></td>
-            <td>${app.createdAt?.toISOString().slice(0, 10) || '—'}</td>
-          </tr>`).join('');
+            <td>${app.applicant?.profile?.fullName || "—"}</td>
+            <td>${app.applicant?.email || "—"}</td>
+            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || "PENDING"}</span></td>
+            <td>${app.createdAt?.toISOString().slice(0, 10) || "—"}</td>
+          </tr>`,
+      )
+      .join("");
 
-        return this.wrapPdfHtml(`Job Applicants — ${jobTitle}`, `
+    return this.wrapPdfHtml(
+      `Job Applicants — ${jobTitle}`,
+      `
           <table>
             <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Status</th><th>Applied</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
-        `);
-    }
+        `,
+    );
+  }
 
-    buildAmbassadorApplicantsPdfHtml(programTitle: string, applications: any[]): string {
-        const rows = applications.map((app, i) => `
+  buildAmbassadorApplicantsPdfHtml(
+    programTitle: string,
+    applications: any[],
+  ): string {
+    const rows = applications
+      .map(
+        (app, i) => `
           <tr>
             <td>${i + 1}</td>
-            <td>${app.applicant?.profile?.fullName || '—'}</td>
-            <td>${app.applicant?.email || '—'}</td>
-            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || 'PENDING'}</span></td>
-            <td>${app.createdAt?.toISOString().slice(0, 10) || '—'}</td>
-          </tr>`).join('');
+            <td>${app.applicant?.profile?.fullName || "—"}</td>
+            <td>${app.applicant?.email || "—"}</td>
+            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || "PENDING"}</span></td>
+            <td>${app.createdAt?.toISOString().slice(0, 10) || "—"}</td>
+          </tr>`,
+      )
+      .join("");
 
-        return this.wrapPdfHtml(`Ambassador Applicants — ${programTitle}`, `
+    return this.wrapPdfHtml(
+      `Ambassador Applicants — ${programTitle}`,
+      `
           <table>
             <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Status</th><th>Applied</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
-        `);
-    }
+        `,
+    );
+  }
 
-    buildUsersPdfHtml(users: any[]): string {
-        const rows = users.map((u, i) => `
+  buildUsersPdfHtml(users: any[]): string {
+    const rows = users
+      .map(
+        (u, i) => `
           <tr>
             <td>${i + 1}</td>
             <td>${u.email}</td>
             <td>${u.role}</td>
             <td><span class="badge ${u.status?.toLowerCase()}">${u.status}</span></td>
-            <td>${u.createdAt?.toISOString().slice(0, 10) || '—'}</td>
-          </tr>`).join('');
+            <td>${u.createdAt?.toISOString().slice(0, 10) || "—"}</td>
+          </tr>`,
+      )
+      .join("");
 
-        return this.wrapPdfHtml('Web3Broadcast — User Export', `
+    return this.wrapPdfHtml(
+      "Web3Broadcast — User Export",
+      `
           <table>
             <thead><tr><th>#</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
-        `);
-    }
+        `,
+    );
+  }
 
-    private wrapPdfHtml(title: string, content: string): string {
-        return `<!DOCTYPE html><html>
+  private wrapPdfHtml(title: string, content: string): string {
+    return `<!DOCTYPE html><html>
 <head><meta charset="UTF-8"><style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: 'Segoe UI', Roboto, sans-serif; font-size: 11px; color: #1e293b; background: #fff; padding: 32px; }
@@ -308,5 +387,5 @@ export class ExportsService {
   ${content}
   <footer>© ${new Date().getFullYear()} Web3Broadcast — Confidential</footer>
 </body></html>`;
-    }
+  }
 }
