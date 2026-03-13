@@ -75,6 +75,6 @@ jobs:
         shell: bash
 
       - name: Deploy to Railway
-        run: railway up --detach --environment ${{ steps.env_name.outputs.name }}
+        run: railway up --detach --environment ${{ steps.env_name.outputs.name }} --service ${{ vars.RAILWAY_SERVICE_NAME }}
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
