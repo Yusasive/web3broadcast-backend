@@ -47,7 +47,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "cookie-parser": "^1.4.7",
-    "dompurify": "^3.2.0",
+    "dompurify": "^3.3.2",
     "exceljs": "^4.4.0",
     "helmet": "^8.0.0",
     "ioredis": "^5.4.0",
@@ -113,5 +113,15 @@
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
+  },
+  "overrides": {
+    "multer": ">=2.1.1",
+    "flatted": ">=3.4.0",
+    "serialize-javascript": ">=7.0.3",
+    "tar": ">=7.5.11",
+    "basic-ftp": ">=5.2.0",
+    "fast-xml-parser": ">=5.3.8",
+    "file-type": ">=21.3.2",
+    "minimatch": ">=10.2.3"
   }
 }
