@@ -43,9 +43,14 @@ jobs:
         run: npm audit --audit-level=high
         continue-on-error: true   # Don't block CI on audit warnings; review output
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Docker build (smoke test)
         uses: docker/build-push-action@v5
         with:
           context: .
           push: false
           tags: web3broadcast:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
