@@ -1,164 +1,276 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
-import slugify from 'slugify';
-import { PrismaService } from '../../prisma/prisma.service';
-import { RedisService } from '../../redis/redis.service';
-import { PaginationQueryDto } from '../../common/dto';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from "@nestjs/common";
+import slugify from "slugify";
+import { PrismaService } from "../../prisma/prisma.service";
+import { RedisService } from "../../redis/redis.service";
+import { PaginationQueryDto } from "../../common/dto";
 
 @Injectable()
 export class AmbassadorService {
-    constructor(private prisma: PrismaService, private redisService: RedisService) { }
+  constructor(
+    private prisma: PrismaService,
+    private redisService: RedisService,
+  ) {}
 
-    async create(ownerId: string, data: any) {
-        const slug = await this.generateUniqueSlug(data.title);
+  async create(ownerId: string, data: any) {
+    const slug = await this.generateUniqueSlug(data.title);
 
-        // Validate form field schema
-        if (data.formFields) this.validateFormSchema(data.formFields);
+    // Validate form field schema
+    if (data.formFields) this.validateFormSchema(data.formFields);
 
-        const program = await this.prisma.ambassadorProgram.create({
-            data: {
-                ownerId, title: data.title, slug, description: data.description,
-                requirements: data.requirements, rewards: data.rewards,
-                coverImageKey: data.coverImageKey, formFields: data.formFields || [],
-                startDate: data.startDate, endDate: data.endDate,
-                maxParticipants: data.maxParticipants,
-            },
-            include: { owner: { include: { profile: true } } },
-        });
-        await this.redisService.delPattern('ambassador:*');
-        return program;
+    const program = await this.prisma.ambassadorProgram.create({
+      data: {
+        ownerId,
+        title: data.title,
+        slug,
+        description: data.description,
+        requirements: data.requirements,
+        rewards: data.rewards,
+        coverImageKey: data.coverImageKey,
+        formFields: data.formFields || [],
+        startDate: data.startDate,
+        endDate: data.endDate,
+        maxParticipants: data.maxParticipants,
+      },
+      include: { owner: { include: { profile: true } } },
+    });
+    await this.redisService.delPattern("ambassador:*");
+    return program;
+  }
+
+  async findAll(query: PaginationQueryDto) {
+    const cacheKey = `ambassador:list:${JSON.stringify(query)}`;
+    const cached = await this.redisService.getJson(cacheKey);
+    if (cached) return cached;
+
+    const where: any = { deletedAt: null };
+    if (query.search) {
+      where.OR = [
+        { title: { contains: query.search, mode: "insensitive" } },
+        { description: { contains: query.search, mode: "insensitive" } },
+      ];
     }
 
-    async findAll(query: PaginationQueryDto) {
-        const cacheKey = `ambassador:list:${JSON.stringify(query)}`;
-        const cached = await this.redisService.getJson(cacheKey);
-        if (cached) return cached;
+    const [items, total] = await Promise.all([
+      this.prisma.ambassadorProgram.findMany({
+        where,
+        include: {
+          owner: { include: { profile: true } },
+          _count: { select: { applications: true } },
+        },
+        orderBy: {
+          [query.sort || "createdAt"]: query.order?.toLowerCase() || "desc",
+        },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.ambassadorProgram.count({ where }),
+    ]);
 
-        const where: any = { deletedAt: null };
-        if (query.search) {
-            where.OR = [
-                { title: { contains: query.search, mode: 'insensitive' } },
-                { description: { contains: query.search, mode: 'insensitive' } },
-            ];
-        }
+    const result = {
+      data: items,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / (query.limit || 12)),
+      },
+    };
+    await this.redisService.setJson(cacheKey, result, 60);
+    return result;
+  }
 
-        const [items, total] = await Promise.all([
-            this.prisma.ambassadorProgram.findMany({
-                where, include: { owner: { include: { profile: true } }, _count: { select: { applications: true } } },
-                orderBy: { [query.sort || 'createdAt']: query.order?.toLowerCase() || 'desc' },
-                skip: query.skip, take: query.limit,
-            }),
-            this.prisma.ambassadorProgram.count({ where }),
-        ]);
+  async findOne(id: string) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id, deletedAt: null },
+      include: {
+        owner: { include: { profile: true } },
+        _count: { select: { applications: true } },
+      },
+    });
+    if (!program) throw new NotFoundException("Ambassador program not found");
+    return program;
+  }
 
-        const result = { data: items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / (query.limit || 12)) } };
-        await this.redisService.setJson(cacheKey, result, 60);
-        return result;
+  async update(id: string, userId: string, userRole: string, data: any) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id },
+    });
+    if (!program || program.deletedAt) throw new NotFoundException("Not found");
+    if (program.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
+    if (data.formFields) this.validateFormSchema(data.formFields);
+    const updated = await this.prisma.ambassadorProgram.update({
+      where: { id },
+      data,
+      include: { owner: { include: { profile: true } } },
+    });
+    await this.redisService.delPattern("ambassador:*");
+    return updated;
+  }
+
+  async remove(id: string, userId: string, userRole: string) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id },
+    });
+    if (!program || program.deletedAt) throw new NotFoundException("Not found");
+    if (program.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
+    await this.prisma.ambassadorProgram.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+    await this.redisService.delPattern("ambassador:*");
+    return { message: "Ambassador program deleted" };
+  }
+
+  async apply(programId: string, applicantId: string, formResponses: any) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id: programId },
+    });
+    if (!program || program.deletedAt) throw new NotFoundException("Not found");
+
+    const existing = await this.prisma.ambassadorApplication.findUnique({
+      where: { programId_applicantId: { programId, applicantId } },
+    });
+    if (existing) throw new BadRequestException("You have already applied");
+
+    // Validate form responses against schema
+    if (program.formFields)
+      this.validateFormResponses(program.formFields as any[], formResponses);
+
+    // Create conversation
+    const conversation = await this.prisma.conversation.create({
+      data: {
+        participants: {
+          createMany: {
+            data: [{ userId: program.ownerId }, { userId: applicantId }],
+          },
+        },
+      },
+    });
+
+    return this.prisma.ambassadorApplication.create({
+      data: {
+        programId,
+        applicantId,
+        formResponses,
+        conversationId: conversation.id,
+      },
+      include: { applicant: { include: { profile: true } } },
+    });
+  }
+
+  async getApplications(
+    programId: string,
+    userId: string,
+    userRole: string,
+    query: PaginationQueryDto & { status?: string },
+  ) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id: programId },
+    });
+    if (!program) throw new NotFoundException("Not found");
+    if (program.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
+
+    const where: any = { programId };
+    if (query.status) where.status = query.status;
+
+    const [items, total] = await Promise.all([
+      this.prisma.ambassadorApplication.findMany({
+        where,
+        include: { applicant: { include: { profile: true } } },
+        orderBy: { createdAt: "desc" },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.ambassadorApplication.count({ where }),
+    ]);
+    return {
+      data: items,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / (query.limit || 25)),
+      },
+    };
+  }
+
+  async updateApplicationStatus(
+    programId: string,
+    appId: string,
+    userId: string,
+    userRole: string,
+    status: string,
+  ) {
+    const program = await this.prisma.ambassadorProgram.findUnique({
+      where: { id: programId },
+    });
+    if (!program) throw new NotFoundException("Not found");
+    if (program.ownerId !== userId && userRole !== "ADMIN")
+      throw new ForbiddenException("Insufficient permissions");
+
+    const validStatuses = ["pending", "shortlisted", "selected", "rejected"];
+    if (!validStatuses.includes(status))
+      throw new BadRequestException("Invalid status");
+
+    return this.prisma.ambassadorApplication.update({
+      where: { id: appId },
+      data: { status },
+      include: { applicant: { include: { profile: true } } },
+    });
+  }
+
+  private validateFormSchema(fields: any[]) {
+    const validTypes = [
+      "text",
+      "textarea",
+      "select",
+      "multi-select",
+      "radio",
+      "checkbox",
+      "file upload",
+      "url",
+      "email",
+      "phone",
+    ];
+    for (const field of fields) {
+      if (!field.label || !field.type)
+        throw new BadRequestException(
+          "Each form field must have a label and type",
+        );
+      if (!validTypes.includes(field.type))
+        throw new BadRequestException(`Invalid field type: ${field.type}`);
     }
+  }
 
-    async findOne(id: string) {
-        const program = await this.prisma.ambassadorProgram.findUnique({
-            where: { id, deletedAt: null },
-            include: { owner: { include: { profile: true } }, _count: { select: { applications: true } } },
-        });
-        if (!program) throw new NotFoundException('Ambassador program not found');
-        return program;
+  private validateFormResponses(schema: any[], responses: any) {
+    for (const field of schema) {
+      if (field.required && !responses[field.id]) {
+        throw new BadRequestException(`Field "${field.label}" is required`);
+      }
     }
+  }
 
-    async update(id: string, userId: string, userRole: string, data: any) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id } });
-        if (!program || program.deletedAt) throw new NotFoundException('Not found');
-        if (program.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
-        if (data.formFields) this.validateFormSchema(data.formFields);
-        const updated = await this.prisma.ambassadorProgram.update({ where: { id }, data, include: { owner: { include: { profile: true } } } });
-        await this.redisService.delPattern('ambassador:*');
-        return updated;
+  private async generateUniqueSlug(title: string): Promise<string> {
+    let slug = slugify(title, { lower: true, strict: true });
+    let existing = await this.prisma.ambassadorProgram.findUnique({
+      where: { slug },
+    });
+    let counter = 1;
+    while (existing) {
+      slug = `${slugify(title, { lower: true, strict: true })}-${counter}`;
+      existing = await this.prisma.ambassadorProgram.findUnique({
+        where: { slug },
+      });
+      counter++;
     }
-
-    async remove(id: string, userId: string, userRole: string) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id } });
-        if (!program || program.deletedAt) throw new NotFoundException('Not found');
-        if (program.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
-        await this.prisma.ambassadorProgram.update({ where: { id }, data: { deletedAt: new Date() } });
-        await this.redisService.delPattern('ambassador:*');
-        return { message: 'Ambassador program deleted' };
-    }
-
-    async apply(programId: string, applicantId: string, formResponses: any) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id: programId } });
-        if (!program || program.deletedAt) throw new NotFoundException('Not found');
-
-        const existing = await this.prisma.ambassadorApplication.findUnique({
-            where: { programId_applicantId: { programId, applicantId } },
-        });
-        if (existing) throw new BadRequestException('You have already applied');
-
-        // Validate form responses against schema
-        if (program.formFields) this.validateFormResponses(program.formFields as any[], formResponses);
-
-        // Create conversation
-        const conversation = await this.prisma.conversation.create({
-            data: { participants: { createMany: { data: [{ userId: program.ownerId }, { userId: applicantId }] } } },
-        });
-
-        return this.prisma.ambassadorApplication.create({
-            data: { programId, applicantId, formResponses, conversationId: conversation.id },
-            include: { applicant: { include: { profile: true } } },
-        });
-    }
-
-    async getApplications(programId: string, userId: string, userRole: string, query: PaginationQueryDto & { status?: string }) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id: programId } });
-        if (!program) throw new NotFoundException('Not found');
-        if (program.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
-
-        const where: any = { programId };
-        if (query.status) where.status = query.status;
-
-        const [items, total] = await Promise.all([
-            this.prisma.ambassadorApplication.findMany({
-                where, include: { applicant: { include: { profile: true } } },
-                orderBy: { createdAt: 'desc' }, skip: query.skip, take: query.limit,
-            }),
-            this.prisma.ambassadorApplication.count({ where }),
-        ]);
-        return { data: items, meta: { page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / (query.limit || 25)) } };
-    }
-
-    async updateApplicationStatus(programId: string, appId: string, userId: string, userRole: string, status: string) {
-        const program = await this.prisma.ambassadorProgram.findUnique({ where: { id: programId } });
-        if (!program) throw new NotFoundException('Not found');
-        if (program.ownerId !== userId && userRole !== 'ADMIN') throw new ForbiddenException('Insufficient permissions');
-
-        const validStatuses = ['pending', 'shortlisted', 'selected', 'rejected'];
-        if (!validStatuses.includes(status)) throw new BadRequestException('Invalid status');
-
-        return this.prisma.ambassadorApplication.update({
-            where: { id: appId }, data: { status },
-            include: { applicant: { include: { profile: true } } },
-        });
-    }
-
-    private validateFormSchema(fields: any[]) {
-        const validTypes = ['text', 'textarea', 'select', 'multi-select', 'radio', 'checkbox', 'file upload', 'url', 'email', 'phone'];
-        for (const field of fields) {
-            if (!field.label || !field.type) throw new BadRequestException('Each form field must have a label and type');
-            if (!validTypes.includes(field.type)) throw new BadRequestException(`Invalid field type: ${field.type}`);
-        }
-    }
-
-    private validateFormResponses(schema: any[], responses: any) {
-        for (const field of schema) {
-            if (field.required && !responses[field.id]) {
-                throw new BadRequestException(`Field "${field.label}" is required`);
-            }
-        }
-    }
-
-    private async generateUniqueSlug(title: string): Promise<string> {
-        let slug = slugify(title, { lower: true, strict: true });
-        let existing = await this.prisma.ambassadorProgram.findUnique({ where: { slug } });
-        let counter = 1;
-        while (existing) { slug = `${slugify(title, { lower: true, strict: true })}-${counter}`; existing = await this.prisma.ambassadorProgram.findUnique({ where: { slug } }); counter++; }
-        return slug;
-    }
+    return slug;
+  }
 }

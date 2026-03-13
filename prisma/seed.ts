@@ -1,197 +1,273 @@
-import { PrismaClient, Role, AccountStatus } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
+import { PrismaClient, Role, AccountStatus } from "@prisma/client";
+import * as bcrypt from "bcrypt";
 
 const prisma = new PrismaClient();
 
 async function main() {
-    console.log('🌱 Seeding Web3Broadcast database...\n');
+  console.log("🌱 Seeding Web3Broadcast database...\n");
 
-    // ── Admin User ──
-    const adminPasswordHash = await bcrypt.hash('Admin@1234', 12);
-    const admin = await prisma.user.upsert({
-        where: { email: 'admin@web3broadcast.com' },
-        update: {},
+  // ── Admin User ──
+  const adminPasswordHash = await bcrypt.hash("Admin@1234", 12);
+  const admin = await prisma.user.upsert({
+    where: { email: "admin@web3broadcast.com" },
+    update: {},
+    create: {
+      email: "admin@web3broadcast.com",
+      passwordHash: adminPasswordHash,
+      role: Role.ADMIN,
+      status: AccountStatus.ACTIVE,
+      isVerified: true,
+      badgeType: "admin",
+      canPostArticles: true,
+      canPostNews: true,
+      profile: {
         create: {
-            email: 'admin@web3broadcast.com',
-            passwordHash: adminPasswordHash,
-            role: Role.ADMIN,
-            status: AccountStatus.ACTIVE,
-            isVerified: true,
-            badgeType: 'admin',
-            canPostArticles: true,
-            canPostNews: true,
-            profile: {
-                create: {
-                    firstName: 'Admin',
-                    lastName: 'User',
-                    displayName: 'Admin',
-                    bio: 'Web3Broadcast Platform Administrator',
-                },
-            },
+          firstName: "Admin",
+          lastName: "User",
+          displayName: "Admin",
+          bio: "Web3Broadcast Platform Administrator",
         },
-    });
-    console.log(`✅ Admin user: ${admin.email}`);
+      },
+    },
+  });
+  console.log(`✅ Admin user: ${admin.email}`);
 
-    // ── Sample Publisher ──
-    const publisherHash = await bcrypt.hash('Publisher@1234', 12);
-    const publisher = await prisma.user.upsert({
-        where: { email: 'publisher@web3broadcast.com' },
-        update: {},
+  // ── Sample Publisher ──
+  const publisherHash = await bcrypt.hash("Publisher@1234", 12);
+  const publisher = await prisma.user.upsert({
+    where: { email: "publisher@web3broadcast.com" },
+    update: {},
+    create: {
+      email: "publisher@web3broadcast.com",
+      passwordHash: publisherHash,
+      role: Role.PUBLISHER,
+      status: AccountStatus.ACTIVE,
+      isVerified: true,
+      badgeType: "publisher",
+      canPostArticles: true,
+      canPostNews: true,
+      profile: {
         create: {
-            email: 'publisher@web3broadcast.com',
-            passwordHash: publisherHash,
-            role: Role.PUBLISHER,
-            status: AccountStatus.ACTIVE,
-            isVerified: true,
-            badgeType: 'publisher',
-            canPostArticles: true,
-            canPostNews: true,
-            profile: {
-                create: {
-                    firstName: 'John',
-                    lastName: 'Publisher',
-                    displayName: 'John Publisher',
-                    bio: 'Web3 content creator and blockchain journalist',
-                },
-            },
+          firstName: "John",
+          lastName: "Publisher",
+          displayName: "John Publisher",
+          bio: "Web3 content creator and blockchain journalist",
         },
-    });
-    console.log(`✅ Publisher: ${publisher.email}`);
+      },
+    },
+  });
+  console.log(`✅ Publisher: ${publisher.email}`);
 
-    // ── Sample Project Owner ──
-    const ownerHash = await bcrypt.hash('ProjectOwner@1234', 12);
-    const projectOwner = await prisma.user.upsert({
-        where: { email: 'owner@myproject.com' },
-        update: {},
+  // ── Sample Project Owner ──
+  const ownerHash = await bcrypt.hash("ProjectOwner@1234", 12);
+  const projectOwner = await prisma.user.upsert({
+    where: { email: "owner@myproject.com" },
+    update: {},
+    create: {
+      email: "owner@myproject.com",
+      passwordHash: ownerHash,
+      role: Role.PROJECT_OWNER,
+      status: AccountStatus.ACTIVE,
+      isVerified: true,
+      badgeType: "project_owner",
+      canPostArticles: true,
+      profile: {
         create: {
-            email: 'owner@myproject.com',
-            passwordHash: ownerHash,
-            role: Role.PROJECT_OWNER,
-            status: AccountStatus.ACTIVE,
-            isVerified: true,
-            badgeType: 'project_owner',
-            canPostArticles: true,
-            profile: {
-                create: {
-                    firstName: 'Jane',
-                    lastName: 'Owner',
-                    displayName: 'Jane Owner',
-                    bio: 'Building the future of DeFi',
-                    projectWebsite: 'https://myproject.com',
-                },
-            },
+          firstName: "Jane",
+          lastName: "Owner",
+          displayName: "Jane Owner",
+          bio: "Building the future of DeFi",
+          projectWebsite: "https://myproject.com",
         },
+      },
+    },
+  });
+  console.log(`✅ Project Owner: ${projectOwner.email}`);
+
+  // ── Article Categories ──
+  const categories = [
+    { name: "DeFi", slug: "defi" },
+    { name: "NFTs", slug: "nfts" },
+    { name: "Layer 2", slug: "layer-2" },
+    { name: "DAOs", slug: "daos" },
+    { name: "GameFi", slug: "gamefi" },
+    { name: "Security", slug: "security" },
+    { name: "Regulation", slug: "regulation" },
+    { name: "Infrastructure", slug: "infrastructure" },
+  ];
+
+  for (const cat of categories) {
+    await prisma.articleCategory.upsert({
+      where: { slug: cat.slug },
+      update: {},
+      create: cat,
     });
-    console.log(`✅ Project Owner: ${projectOwner.email}`);
+  }
+  console.log(`✅ Created ${categories.length} article categories`);
 
-    // ── Article Categories ──
-    const categories = [
-        { name: 'DeFi', slug: 'defi' },
-        { name: 'NFTs', slug: 'nfts' },
-        { name: 'Layer 2', slug: 'layer-2' },
-        { name: 'DAOs', slug: 'daos' },
-        { name: 'GameFi', slug: 'gamefi' },
-        { name: 'Security', slug: 'security' },
-        { name: 'Regulation', slug: 'regulation' },
-        { name: 'Infrastructure', slug: 'infrastructure' },
-    ];
+  // ── Job Categories ──
+  const jobCategories = [
+    { name: "Engineering", slug: "engineering" },
+    { name: "Design", slug: "design" },
+    { name: "Marketing", slug: "marketing" },
+    { name: "Community", slug: "community" },
+    { name: "Product", slug: "product" },
+    { name: "Operations", slug: "operations" },
+    { name: "Research", slug: "research" },
+  ];
 
-    for (const cat of categories) {
-        await prisma.articleCategory.upsert({
-            where: { slug: cat.slug },
-            update: {},
-            create: cat,
-        });
-    }
-    console.log(`✅ Created ${categories.length} article categories`);
+  for (const cat of jobCategories) {
+    await prisma.jobCategory.upsert({
+      where: { slug: cat.slug },
+      update: {},
+      create: cat,
+    });
+  }
+  console.log(`✅ Created ${jobCategories.length} job categories`);
 
-    // ── Job Categories ──
-    const jobCategories = [
-        { name: 'Engineering', slug: 'engineering' },
-        { name: 'Design', slug: 'design' },
-        { name: 'Marketing', slug: 'marketing' },
-        { name: 'Community', slug: 'community' },
-        { name: 'Product', slug: 'product' },
-        { name: 'Operations', slug: 'operations' },
-        { name: 'Research', slug: 'research' },
-    ];
+  // ── Static Pages ──
+  const pages = [
+    {
+      slug: "about",
+      title: "About Us",
+      content:
+        "<h1>About Web3Broadcast</h1><p>Your trusted source for Web3 news, jobs, and project discovery.</p>",
+    },
+    {
+      slug: "privacy",
+      title: "Privacy Policy",
+      content:
+        "<h1>Privacy Policy</h1><p>We are committed to protecting your data.</p>",
+    },
+    {
+      slug: "terms",
+      title: "Terms of Service",
+      content:
+        "<h1>Terms of Service</h1><p>By using Web3Broadcast, you agree to these terms.</p>",
+    },
+    {
+      slug: "disclaimer",
+      title: "Disclaimer",
+      content:
+        "<h1>Disclaimer</h1><p>Content on Web3Broadcast is for informational purposes only.</p>",
+    },
+    {
+      slug: "dmca",
+      title: "DMCA",
+      content:
+        "<h1>DMCA Policy</h1><p>We respect intellectual property rights.</p>",
+    },
+  ];
 
-    for (const cat of jobCategories) {
-        await prisma.jobCategory.upsert({
-            where: { slug: cat.slug },
-            update: {},
-            create: cat,
-        });
-    }
-    console.log(`✅ Created ${jobCategories.length} job categories`);
+  for (const page of pages) {
+    await prisma.staticPage.upsert({
+      where: { slug: page.slug },
+      update: {},
+      create: page,
+    });
+  }
+  console.log(`✅ Created ${pages.length} static pages`);
 
-    // ── Static Pages ──
-    const pages = [
-        { slug: 'about', title: 'About Us', content: '<h1>About Web3Broadcast</h1><p>Your trusted source for Web3 news, jobs, and project discovery.</p>' },
-        { slug: 'privacy', title: 'Privacy Policy', content: '<h1>Privacy Policy</h1><p>We are committed to protecting your data.</p>' },
-        { slug: 'terms', title: 'Terms of Service', content: '<h1>Terms of Service</h1><p>By using Web3Broadcast, you agree to these terms.</p>' },
-        { slug: 'disclaimer', title: 'Disclaimer', content: '<h1>Disclaimer</h1><p>Content on Web3Broadcast is for informational purposes only.</p>' },
-        { slug: 'dmca', title: 'DMCA', content: '<h1>DMCA Policy</h1><p>We respect intellectual property rights.</p>' },
-    ];
+  // ── Feature Flags ──
+  const flags = [
+    {
+      key: "maintenance_mode",
+      value: false,
+      description: "Enable maintenance mode — blocks all non-admin access",
+    },
+    {
+      key: "registration_open",
+      value: true,
+      description: "Allow new user registration",
+    },
+    {
+      key: "article_posting",
+      value: true,
+      description: "Allow article posting by users",
+    },
+    {
+      key: "job_posting",
+      value: true,
+      description: "Allow job posting by project owners",
+    },
+    {
+      key: "airdrop_listing",
+      value: true,
+      description: "Allow airdrop listings",
+    },
+  ];
 
-    for (const page of pages) {
-        await prisma.staticPage.upsert({
-            where: { slug: page.slug },
-            update: {},
-            create: page,
-        });
-    }
-    console.log(`✅ Created ${pages.length} static pages`);
+  for (const flag of flags) {
+    await prisma.featureFlag.upsert({
+      where: { key: flag.key },
+      update: {},
+      create: flag,
+    });
+  }
+  console.log(`✅ Created ${flags.length} feature flags`);
 
-    // ── Feature Flags ──
-    const flags = [
-        { key: 'maintenance_mode', value: false, description: 'Enable maintenance mode — blocks all non-admin access' },
-        { key: 'registration_open', value: true, description: 'Allow new user registration' },
-        { key: 'article_posting', value: true, description: 'Allow article posting by users' },
-        { key: 'job_posting', value: true, description: 'Allow job posting by project owners' },
-        { key: 'airdrop_listing', value: true, description: 'Allow airdrop listings' },
-    ];
+  // ── Languages ──
+  const languages = [
+    {
+      code: "en-US",
+      name: "English (US)",
+      nativeName: "English",
+      isRtl: false,
+      isActive: true,
+    },
+    {
+      code: "ar-SA",
+      name: "Arabic",
+      nativeName: "العربية",
+      isRtl: true,
+      isActive: true,
+    },
+    {
+      code: "fr-FR",
+      name: "French",
+      nativeName: "Français",
+      isRtl: false,
+      isActive: false,
+    },
+    {
+      code: "es-ES",
+      name: "Spanish",
+      nativeName: "Español",
+      isRtl: false,
+      isActive: false,
+    },
+    {
+      code: "zh-CN",
+      name: "Chinese (Simplified)",
+      nativeName: "中文",
+      isRtl: false,
+      isActive: false,
+    },
+  ];
 
-    for (const flag of flags) {
-        await prisma.featureFlag.upsert({
-            where: { key: flag.key },
-            update: {},
-            create: flag,
-        });
-    }
-    console.log(`✅ Created ${flags.length} feature flags`);
+  for (const lang of languages) {
+    await prisma.language.upsert({
+      where: { code: lang.code },
+      update: {},
+      create: lang,
+    });
+  }
+  console.log(`✅ Created ${languages.length} languages`);
 
-    // ── Languages ──
-    const languages = [
-        { code: 'en-US', name: 'English (US)', nativeName: 'English', isRtl: false, isActive: true },
-        { code: 'ar-SA', name: 'Arabic', nativeName: 'العربية', isRtl: true, isActive: true },
-        { code: 'fr-FR', name: 'French', nativeName: 'Français', isRtl: false, isActive: false },
-        { code: 'es-ES', name: 'Spanish', nativeName: 'Español', isRtl: false, isActive: false },
-        { code: 'zh-CN', name: 'Chinese (Simplified)', nativeName: '中文', isRtl: false, isActive: false },
-    ];
-
-    for (const lang of languages) {
-        await prisma.language.upsert({
-            where: { code: lang.code },
-            update: {},
-            create: lang,
-        });
-    }
-    console.log(`✅ Created ${languages.length} languages`);
-
-    console.log('\n🎉 Seeding complete!');
-    console.log('\n📋 Test Credentials:');
-    console.log('   Admin:         admin@web3broadcast.com / Admin@1234');
-    console.log('   Publisher:      publisher@web3broadcast.com / Publisher@1234');
-    console.log('   Project Owner:  owner@myproject.com / ProjectOwner@1234\n');
+  console.log("\n🎉 Seeding complete!");
+  console.log("\n📋 Test Credentials:");
+  console.log("   Admin:         admin@web3broadcast.com / Admin@1234");
+  console.log(
+    "   Publisher:      publisher@web3broadcast.com / Publisher@1234",
+  );
+  console.log("   Project Owner:  owner@myproject.com / ProjectOwner@1234\n");
 }
 
 main()
-    .catch((e) => {
-        console.error('Seed error:', e);
-        process.exit(1);
-    })
-    .finally(async () => {
-        await prisma.$disconnect();
-    });
+  .catch((e) => {
+    console.error("Seed error:", e);
+    process.exit(1);
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, staging, dev]
   push:
-    branches: [dev, staging]
+    branches: [dev, staging, main]
 
 jobs:
   ci:

@@ -1,592 +1,606 @@
 import {
-    Injectable,
-    BadRequestException,
-    UnauthorizedException,
-    ConflictException,
-    ForbiddenException,
-} from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { ConfigService } from '@nestjs/config';
-import * as bcrypt from 'bcrypt';
-import { v4 as uuidv4 } from 'uuid';
-import { randomBytes, createHash } from 'crypto';
-import * as OTPAuth from 'otpauth';
-import { PrismaService } from '../../prisma/prisma.service';
-import { RedisService } from '../../redis/redis.service';
-import { EmailService } from '../email/email.service';
+  Injectable,
+  BadRequestException,
+  UnauthorizedException,
+  ConflictException,
+  ForbiddenException,
+} from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { ConfigService } from "@nestjs/config";
+import * as bcrypt from "bcrypt";
+import { v4 as uuidv4 } from "uuid";
+import { randomBytes, createHash } from "crypto";
+import * as OTPAuth from "otpauth";
+import { PrismaService } from "../../prisma/prisma.service";
+import { RedisService } from "../../redis/redis.service";
+import { EmailService } from "../email/email.service";
 import {
-    RegisterDto,
-    RegisterResearcherDto,
-    LoginDto,
-    ForgotPasswordDto,
-    ResetPasswordDto,
-} from './dto';
-import { Role, AccountStatus } from '@prisma/client';
+  RegisterDto,
+  RegisterResearcherDto,
+  LoginDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from "./dto";
+import { Role, AccountStatus } from "@prisma/client";
 
 @Injectable()
 export class AuthService {
-    constructor(
-        private prisma: PrismaService,
-        private jwtService: JwtService,
-        private configService: ConfigService,
-        private redisService: RedisService,
-        private emailService: EmailService,
-    ) { }
+  constructor(
+    private prisma: PrismaService,
+    private jwtService: JwtService,
+    private configService: ConfigService,
+    private redisService: RedisService,
+    private emailService: EmailService,
+  ) {}
 
-    // ═══════════════════════════════════════════════════════════════
-    // REGISTRATION
-    // ═══════════════════════════════════════════════════════════════
+  // ═══════════════════════════════════════════════════════════════
+  // REGISTRATION
+  // ═══════════════════════════════════════════════════════════════
 
-    async register(dto: RegisterDto) {
-        const email = dto.email.toLowerCase().trim();
+  async register(dto: RegisterDto) {
+    const email = dto.email.toLowerCase().trim();
 
-        // Check existing user
-        const existing = await this.prisma.user.findUnique({
-            where: { email },
-        });
-        if (existing) {
-            throw new ConflictException('An account with this email already exists');
-        }
+    // Check existing user
+    const existing = await this.prisma.user.findUnique({
+      where: { email },
+    });
+    if (existing) {
+      throw new ConflictException("An account with this email already exists");
+    }
 
-        // Validate project owner email domain
-        if (dto.role === Role.PROJECT_OWNER) {
-            if (!dto.projectWebsite) {
-                throw new BadRequestException(
-                    'Project website is required for project owner registration',
-                );
-            }
-            this.validateProjectOwnerEmail(email, dto.projectWebsite);
-        }
-
-        // Hash password
-        const passwordHash = await bcrypt.hash(dto.password, 12);
-
-        // Create user + profile
-        const user = await this.prisma.user.create({
-            data: {
-                email,
-                passwordHash,
-                role: dto.role || Role.INDIVIDUAL,
-                status: AccountStatus.PENDING_VERIFICATION,
-                profile: {
-                    create: {
-                        firstName: dto.firstName,
-                        lastName: dto.lastName,
-                        displayName: `${dto.firstName} ${dto.lastName}`,
-                        projectWebsite: dto.projectWebsite,
-                    },
-                },
-            },
-            include: { profile: true },
-        });
-
-        // Generate email verification token
-        const verificationToken = randomBytes(32).toString('hex');
-        await this.prisma.emailVerification.create({
-            data: {
-                userId: user.id,
-                token: verificationToken,
-                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
-            },
-        });
-
-        // Send verification email via queue
-        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
-        const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
-        await this.emailService.sendVerificationEmail(
-            user.email,
-            user.profile?.firstName || 'User',
-            verifyUrl,
+    // Validate project owner email domain
+    if (dto.role === Role.PROJECT_OWNER) {
+      if (!dto.projectWebsite) {
+        throw new BadRequestException(
+          "Project website is required for project owner registration",
         );
-
-        return {
-            message:
-                'Registration successful. Please check your email to verify your account.',
-            userId: user.id,
-        };
+      }
+      this.validateProjectOwnerEmail(email, dto.projectWebsite);
     }
 
-    async registerResearcher(dto: RegisterResearcherDto) {
-        // Validate invite token
-        const invite = await this.prisma.researcherInvite.findUnique({
-            where: { token: dto.inviteToken },
-        });
+    // Hash password
+    const passwordHash = await bcrypt.hash(dto.password, 12);
 
-        if (!invite) {
-            throw new BadRequestException('Invalid invite token');
-        }
-        if (invite.usedAt) {
-            throw new BadRequestException('Invite token has already been used');
-        }
-        if (invite.expiresAt < new Date()) {
-            throw new BadRequestException('Invite token has expired');
-        }
+    // Create user + profile
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        passwordHash,
+        role: dto.role || Role.INDIVIDUAL,
+        status: AccountStatus.PENDING_VERIFICATION,
+        profile: {
+          create: {
+            firstName: dto.firstName,
+            lastName: dto.lastName,
+            displayName: `${dto.firstName} ${dto.lastName}`,
+            projectWebsite: dto.projectWebsite,
+          },
+        },
+      },
+      include: { profile: true },
+    });
 
-        const email = dto.email.toLowerCase().trim();
+    // Generate email verification token
+    const verificationToken = randomBytes(32).toString("hex");
+    await this.prisma.emailVerification.create({
+      data: {
+        userId: user.id,
+        token: verificationToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours
+      },
+    });
 
-        // Check existing user
-        const existing = await this.prisma.user.findUnique({
-            where: { email },
-        });
-        if (existing) {
-            throw new ConflictException('An account with this email already exists');
-        }
+    // Send verification email via queue
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+    await this.emailService.sendVerificationEmail(
+      user.email,
+      user.profile?.firstName || "User",
+      verifyUrl,
+    );
 
-        const passwordHash = await bcrypt.hash(dto.password, 12);
+    return {
+      message:
+        "Registration successful. Please check your email to verify your account.",
+      userId: user.id,
+    };
+  }
 
-        // Create user + researcher profile in a transaction
-        const user = await this.prisma.$transaction(async (tx: any) => {
-            const newUser = await tx.user.create({
-                data: {
-                    email,
-                    passwordHash,
-                    role: Role.RESEARCHER,
-                    status: AccountStatus.ACTIVE, // Pre-verified via invite
-                    isVerified: true,
-                    profile: {
-                        create: {
-                            firstName: dto.fullName.split(' ')[0],
-                            lastName: dto.fullName.split(' ').slice(1).join(' ') || '',
-                            displayName: dto.fullName,
-                        },
-                    },
-                    researcherProfile: {
-                        create: {
-                            fullName: dto.fullName,
-                        },
-                    },
-                },
-            });
+  async registerResearcher(dto: RegisterResearcherDto) {
+    // Validate invite token
+    const invite = await this.prisma.researcherInvite.findUnique({
+      where: { token: dto.inviteToken },
+    });
 
-            // Mark invite as used
-            await tx.researcherInvite.update({
-                where: { id: invite.id },
-                data: { usedAt: new Date() },
-            });
-
-            return newUser;
-        });
-
-        return {
-            message: 'Researcher registration successful.',
-            userId: user.id,
-        };
+    if (!invite) {
+      throw new BadRequestException("Invalid invite token");
+    }
+    if (invite.usedAt) {
+      throw new BadRequestException("Invite token has already been used");
+    }
+    if (invite.expiresAt < new Date()) {
+      throw new BadRequestException("Invite token has expired");
     }
 
-    // ═══════════════════════════════════════════════════════════════
-    // EMAIL VERIFICATION
-    // ═══════════════════════════════════════════════════════════════
+    const email = dto.email.toLowerCase().trim();
 
-    async verifyEmail(token: string) {
-        const verification = await this.prisma.emailVerification.findUnique({
-            where: { token },
-        });
-
-        if (!verification) {
-            throw new BadRequestException('Invalid verification token');
-        }
-        if (verification.usedAt) {
-            throw new BadRequestException('Token has already been used');
-        }
-        if (verification.expiresAt < new Date()) {
-            throw new BadRequestException('Verification token has expired');
-        }
-
-        await this.prisma.$transaction(async (tx: any) => {
-            await tx.user.update({
-                where: { id: verification.userId },
-                data: { status: AccountStatus.ACTIVE },
-            });
-            await tx.emailVerification.update({
-                where: { id: verification.id },
-                data: { usedAt: new Date() },
-            });
-        });
-
-        return { message: 'Email verified successfully' };
+    // Check existing user
+    const existing = await this.prisma.user.findUnique({
+      where: { email },
+    });
+    if (existing) {
+      throw new ConflictException("An account with this email already exists");
     }
 
-    async resendVerificationEmail(email: string) {
-        if (!email) {
-            throw new BadRequestException('Email is required');
-        }
-        const user = await this.prisma.user.findUnique({
-            where: { email: email.toLowerCase().trim() },
-            include: { profile: true },
-        });
+    const passwordHash = await bcrypt.hash(dto.password, 12);
 
-        if (!user) return { message: 'If the account exists, a verification email has been sent.' };
-        if (user.status !== AccountStatus.PENDING_VERIFICATION) {
-            return { message: 'Account is already verified.' };
-        }
-
-        const verificationToken = randomBytes(32).toString('hex');
-        await this.prisma.emailVerification.create({
-            data: {
-                userId: user.id,
-                token: verificationToken,
-                expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    // Create user + researcher profile in a transaction
+    const user = await this.prisma.$transaction(async (tx: any) => {
+      const newUser = await tx.user.create({
+        data: {
+          email,
+          passwordHash,
+          role: Role.RESEARCHER,
+          status: AccountStatus.ACTIVE, // Pre-verified via invite
+          isVerified: true,
+          profile: {
+            create: {
+              firstName: dto.fullName.split(" ")[0],
+              lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
+              displayName: dto.fullName,
             },
-        });
+          },
+          researcherProfile: {
+            create: {
+              fullName: dto.fullName,
+            },
+          },
+        },
+      });
 
-        // Send email via queue
-        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
-        const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
-        await this.emailService.sendVerificationEmail(
-            user.email,
-            user.profile?.firstName || 'User',
-            verifyUrl,
+      // Mark invite as used
+      await tx.researcherInvite.update({
+        where: { id: invite.id },
+        data: { usedAt: new Date() },
+      });
+
+      return newUser;
+    });
+
+    return {
+      message: "Researcher registration successful.",
+      userId: user.id,
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // EMAIL VERIFICATION
+  // ═══════════════════════════════════════════════════════════════
+
+  async verifyEmail(token: string) {
+    const verification = await this.prisma.emailVerification.findUnique({
+      where: { token },
+    });
+
+    if (!verification) {
+      throw new BadRequestException("Invalid verification token");
+    }
+    if (verification.usedAt) {
+      throw new BadRequestException("Token has already been used");
+    }
+    if (verification.expiresAt < new Date()) {
+      throw new BadRequestException("Verification token has expired");
+    }
+
+    await this.prisma.$transaction(async (tx: any) => {
+      await tx.user.update({
+        where: { id: verification.userId },
+        data: { status: AccountStatus.ACTIVE },
+      });
+      await tx.emailVerification.update({
+        where: { id: verification.id },
+        data: { usedAt: new Date() },
+      });
+    });
+
+    return { message: "Email verified successfully" };
+  }
+
+  async resendVerificationEmail(email: string) {
+    if (!email) {
+      throw new BadRequestException("Email is required");
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { email: email.toLowerCase().trim() },
+      include: { profile: true },
+    });
+
+    if (!user)
+      return {
+        message: "If the account exists, a verification email has been sent.",
+      };
+    if (user.status !== AccountStatus.PENDING_VERIFICATION) {
+      return { message: "Account is already verified." };
+    }
+
+    const verificationToken = randomBytes(32).toString("hex");
+    await this.prisma.emailVerification.create({
+      data: {
+        userId: user.id,
+        token: verificationToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    // Send email via queue
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+    await this.emailService.sendVerificationEmail(
+      user.email,
+      user.profile?.firstName || "User",
+      verifyUrl,
+    );
+
+    return {
+      message: "If the account exists, a verification email has been sent.",
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // LOGIN
+  // ═══════════════════════════════════════════════════════════════
+
+  async login(dto: LoginDto) {
+    const email = dto.email.toLowerCase().trim();
+
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { profile: true },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException("Invalid email or password");
+    }
+
+    // Check account status
+    if (user.status === AccountStatus.PENDING_VERIFICATION) {
+      throw new ForbiddenException(
+        "Please verify your email before logging in",
+      );
+    }
+    if (user.status === AccountStatus.FROZEN) {
+      throw new ForbiddenException("Your account has been suspended");
+    }
+    if (user.status === AccountStatus.DEACTIVATED) {
+      throw new ForbiddenException("Your account has been deactivated");
+    }
+    if (user.deletedAt) {
+      throw new UnauthorizedException("Invalid email or password");
+    }
+
+    // Verify password
+    const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
+    if (!passwordValid) {
+      throw new UnauthorizedException("Invalid email or password");
+    }
+
+    // Admin MFA check
+    if (user.role === Role.ADMIN && user.totpEnabled) {
+      if (!dto.totpCode) {
+        throw new BadRequestException("TOTP code is required for admin login");
+      }
+      const isValidTotp = this.verifyTotp(user.totpSecret!, dto.totpCode);
+      if (!isValidTotp) {
+        throw new UnauthorizedException("Invalid TOTP code");
+      }
+    }
+
+    // Generate tokens
+    const { accessToken, refreshToken } = await this.generateTokens(user);
+
+    return {
+      accessToken,
+      refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.profile?.firstName,
+        lastName: user.profile?.lastName,
+        displayName: user.profile?.displayName,
+        avatarKey: user.profile?.avatarKey,
+        isVerified: user.isVerified,
+        badgeType: user.badgeType,
+      },
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // TOKEN MANAGEMENT
+  // ═══════════════════════════════════════════════════════════════
+
+  async refreshAccessToken(refreshTokenValue: string) {
+    if (!refreshTokenValue) {
+      throw new UnauthorizedException("Refresh token is required");
+    }
+
+    const tokenHash = this.hashToken(refreshTokenValue);
+
+    // Find session with this refresh token
+    const session = await this.prisma.session.findFirst({
+      where: {
+        refreshTokenHash: tokenHash,
+        expiresAt: { gt: new Date() },
+      },
+      include: {
+        user: { include: { profile: true } },
+      },
+    });
+
+    if (!session) {
+      throw new UnauthorizedException("Invalid or expired refresh token");
+    }
+
+    // Check user status
+    if (
+      session.user.status !== AccountStatus.ACTIVE ||
+      session.user.deletedAt
+    ) {
+      throw new ForbiddenException("Account is not active");
+    }
+
+    // Delete old session (token rotation)
+    await this.prisma.session.delete({ where: { id: session.id } });
+
+    // Generate new tokens
+    const { accessToken, refreshToken } = await this.generateTokens(
+      session.user,
+    );
+
+    return {
+      accessToken,
+      refreshToken,
+      user: {
+        id: session.user.id,
+        email: session.user.email,
+        role: session.user.role,
+        firstName: session.user.profile?.firstName,
+        lastName: session.user.profile?.lastName,
+        displayName: session.user.profile?.displayName,
+      },
+    };
+  }
+
+  async logout(jti: string, userId: string) {
+    // Blacklist access token
+    const accessExpiry = this.configService.get<string>(
+      "JWT_ACCESS_EXPIRY",
+      "15m",
+    );
+    const expirySeconds = this.parseExpiryToSeconds(accessExpiry);
+    await this.redisService.blacklistToken(jti, expirySeconds);
+
+    // Delete all sessions for this user (optional: only current session)
+    await this.prisma.session.deleteMany({ where: { userId } });
+
+    return { message: "Logged out successfully" };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // PASSWORD RESET
+  // ═══════════════════════════════════════════════════════════════
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase().trim() },
+      include: { profile: true },
+    });
+
+    // Always return success to prevent email enumeration
+    if (!user || user.deletedAt) {
+      return {
+        message: "If the account exists, a password reset email has been sent.",
+      };
+    }
+
+    const token = randomBytes(32).toString("hex");
+    await this.prisma.passwordReset.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
+      },
+    });
+
+    // Send password reset email via queue
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
+    await this.emailService.sendPasswordResetEmail(
+      user.email,
+      user.profile?.firstName || "User",
+      resetUrl,
+    );
+
+    return {
+      message: "If the account exists, a password reset email has been sent.",
+    };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    const reset = await this.prisma.passwordReset.findUnique({
+      where: { token: dto.token },
+    });
+
+    if (!reset) {
+      throw new BadRequestException("Invalid reset token");
+    }
+    if (reset.usedAt) {
+      throw new BadRequestException("Reset token has already been used");
+    }
+    if (reset.expiresAt < new Date()) {
+      throw new BadRequestException("Reset token has expired");
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 12);
+
+    await this.prisma.$transaction(async (tx: any) => {
+      await tx.user.update({
+        where: { id: reset.userId },
+        data: { passwordHash },
+      });
+      await tx.passwordReset.update({
+        where: { id: reset.id },
+        data: { usedAt: new Date() },
+      });
+      // Invalidate all sessions
+      await tx.session.deleteMany({ where: { userId: reset.userId } });
+    });
+
+    return { message: "Password has been reset successfully" };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // MFA (TOTP)
+  // ═══════════════════════════════════════════════════════════════
+
+  async generateMfaSecret(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new BadRequestException("User not found");
+
+    const totp = new OTPAuth.TOTP({
+      issuer: "Web3Broadcast",
+      label: user.email,
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+      secret: new OTPAuth.Secret(),
+    });
+
+    // Store secret temporarily until verified
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpSecret: totp.secret.base32 },
+    });
+
+    return {
+      secret: totp.secret.base32,
+      uri: totp.toString(),
+    };
+  }
+
+  async verifyAndEnableMfa(userId: string, totpCode: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.totpSecret) {
+      throw new BadRequestException("MFA setup not initiated");
+    }
+
+    const isValid = this.verifyTotp(user.totpSecret, totpCode);
+    if (!isValid) {
+      throw new BadRequestException("Invalid TOTP code");
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { totpEnabled: true },
+    });
+
+    return { message: "MFA enabled successfully" };
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // HELPERS
+  // ═══════════════════════════════════════════════════════════════
+
+  private async generateTokens(user: any) {
+    const jti = uuidv4();
+
+    // Access token
+    const accessToken = this.jwtService.sign({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      jti,
+    });
+
+    // Refresh token (opaque)
+    const refreshToken = randomBytes(32).toString("hex");
+    const refreshTokenHash = this.hashToken(refreshToken);
+
+    // Parse refresh expiry
+    const refreshExpiry = this.configService.get<string>(
+      "JWT_REFRESH_EXPIRY",
+      "30d",
+    );
+    const refreshExpiryMs = this.parseExpiryToMs(refreshExpiry);
+
+    // Store session
+    await this.prisma.session.create({
+      data: {
+        userId: user.id,
+        refreshTokenHash,
+        expiresAt: new Date(Date.now() + refreshExpiryMs),
+      },
+    });
+
+    return { accessToken, refreshToken };
+  }
+
+  private hashToken(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  private validateProjectOwnerEmail(email: string, projectWebsite: string) {
+    try {
+      const url = new URL(projectWebsite);
+      const websiteDomain = url.hostname.replace(/^www\./, "");
+      const emailDomain = email.split("@")[1];
+
+      if (emailDomain !== websiteDomain) {
+        throw new BadRequestException(
+          `Email domain (${emailDomain}) must match project website domain (${websiteDomain})`,
         );
-
-        return { message: 'If the account exists, a verification email has been sent.' };
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException("Invalid project website URL");
     }
+  }
 
-    // ═══════════════════════════════════════════════════════════════
-    // LOGIN
-    // ═══════════════════════════════════════════════════════════════
+  private verifyTotp(secret: string, token: string): boolean {
+    const totp = new OTPAuth.TOTP({
+      secret: OTPAuth.Secret.fromBase32(secret),
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+    });
+    const delta = totp.validate({ token, window: 1 });
+    return delta !== null;
+  }
 
-    async login(dto: LoginDto) {
-        const email = dto.email.toLowerCase().trim();
+  private parseExpiryToSeconds(expiry: string): number {
+    const match = expiry.match(/^(\d+)([smhd])$/);
+    if (!match) return 900; // default 15 min
+    const value = parseInt(match[1]);
+    const unit = match[2];
+    const multipliers: Record<string, number> = {
+      s: 1,
+      m: 60,
+      h: 3600,
+      d: 86400,
+    };
+    return value * (multipliers[unit] || 60);
+  }
 
-        const user = await this.prisma.user.findUnique({
-            where: { email },
-            include: { profile: true },
-        });
-
-        if (!user) {
-            throw new UnauthorizedException('Invalid email or password');
-        }
-
-        // Check account status
-        if (user.status === AccountStatus.PENDING_VERIFICATION) {
-            throw new ForbiddenException(
-                'Please verify your email before logging in',
-            );
-        }
-        if (user.status === AccountStatus.FROZEN) {
-            throw new ForbiddenException('Your account has been suspended');
-        }
-        if (user.status === AccountStatus.DEACTIVATED) {
-            throw new ForbiddenException('Your account has been deactivated');
-        }
-        if (user.deletedAt) {
-            throw new UnauthorizedException('Invalid email or password');
-        }
-
-        // Verify password
-        const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
-        if (!passwordValid) {
-            throw new UnauthorizedException('Invalid email or password');
-        }
-
-        // Admin MFA check
-        if (user.role === Role.ADMIN && user.totpEnabled) {
-            if (!dto.totpCode) {
-                throw new BadRequestException('TOTP code is required for admin login');
-            }
-            const isValidTotp = this.verifyTotp(user.totpSecret!, dto.totpCode);
-            if (!isValidTotp) {
-                throw new UnauthorizedException('Invalid TOTP code');
-            }
-        }
-
-        // Generate tokens
-        const { accessToken, refreshToken } = await this.generateTokens(user);
-
-        return {
-            accessToken,
-            refreshToken,
-            user: {
-                id: user.id,
-                email: user.email,
-                role: user.role,
-                firstName: user.profile?.firstName,
-                lastName: user.profile?.lastName,
-                displayName: user.profile?.displayName,
-                avatarKey: user.profile?.avatarKey,
-                isVerified: user.isVerified,
-                badgeType: user.badgeType,
-            },
-        };
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // TOKEN MANAGEMENT
-    // ═══════════════════════════════════════════════════════════════
-
-    async refreshAccessToken(refreshTokenValue: string) {
-        if (!refreshTokenValue) {
-            throw new UnauthorizedException('Refresh token is required');
-        }
-
-        const tokenHash = this.hashToken(refreshTokenValue);
-
-        // Find session with this refresh token
-        const session = await this.prisma.session.findFirst({
-            where: {
-                refreshTokenHash: tokenHash,
-                expiresAt: { gt: new Date() },
-            },
-            include: {
-                user: { include: { profile: true } },
-            },
-        });
-
-        if (!session) {
-            throw new UnauthorizedException('Invalid or expired refresh token');
-        }
-
-        // Check user status
-        if (
-            session.user.status !== AccountStatus.ACTIVE ||
-            session.user.deletedAt
-        ) {
-            throw new ForbiddenException('Account is not active');
-        }
-
-        // Delete old session (token rotation)
-        await this.prisma.session.delete({ where: { id: session.id } });
-
-        // Generate new tokens
-        const { accessToken, refreshToken } = await this.generateTokens(
-            session.user,
-        );
-
-        return {
-            accessToken,
-            refreshToken,
-            user: {
-                id: session.user.id,
-                email: session.user.email,
-                role: session.user.role,
-                firstName: session.user.profile?.firstName,
-                lastName: session.user.profile?.lastName,
-                displayName: session.user.profile?.displayName,
-            },
-        };
-    }
-
-    async logout(jti: string, userId: string) {
-        // Blacklist access token
-        const accessExpiry = this.configService.get<string>(
-            'JWT_ACCESS_EXPIRY',
-            '15m',
-        );
-        const expirySeconds = this.parseExpiryToSeconds(accessExpiry);
-        await this.redisService.blacklistToken(jti, expirySeconds);
-
-        // Delete all sessions for this user (optional: only current session)
-        await this.prisma.session.deleteMany({ where: { userId } });
-
-        return { message: 'Logged out successfully' };
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // PASSWORD RESET
-    // ═══════════════════════════════════════════════════════════════
-
-    async forgotPassword(dto: ForgotPasswordDto) {
-        const user = await this.prisma.user.findUnique({
-            where: { email: dto.email.toLowerCase().trim() },
-            include: { profile: true },
-        });
-
-        // Always return success to prevent email enumeration
-        if (!user || user.deletedAt) {
-            return {
-                message: 'If the account exists, a password reset email has been sent.',
-            };
-        }
-
-        const token = randomBytes(32).toString('hex');
-        await this.prisma.passwordReset.create({
-            data: {
-                userId: user.id,
-                token,
-                expiresAt: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
-            },
-        });
-
-        // Send password reset email via queue
-        const frontendUrl = this.configService.get<string>('FRONTEND_URL', 'http://localhost:5173');
-        const resetUrl = `${frontendUrl}/reset-password?token=${token}`;
-        await this.emailService.sendPasswordResetEmail(
-            user.email,
-            user.profile?.firstName || 'User',
-            resetUrl,
-        );
-
-        return {
-            message: 'If the account exists, a password reset email has been sent.',
-        };
-    }
-
-    async resetPassword(dto: ResetPasswordDto) {
-        const reset = await this.prisma.passwordReset.findUnique({
-            where: { token: dto.token },
-        });
-
-        if (!reset) {
-            throw new BadRequestException('Invalid reset token');
-        }
-        if (reset.usedAt) {
-            throw new BadRequestException('Reset token has already been used');
-        }
-        if (reset.expiresAt < new Date()) {
-            throw new BadRequestException('Reset token has expired');
-        }
-
-        const passwordHash = await bcrypt.hash(dto.newPassword, 12);
-
-        await this.prisma.$transaction(async (tx: any) => {
-            await tx.user.update({
-                where: { id: reset.userId },
-                data: { passwordHash },
-            });
-            await tx.passwordReset.update({
-                where: { id: reset.id },
-                data: { usedAt: new Date() },
-            });
-            // Invalidate all sessions
-            await tx.session.deleteMany({ where: { userId: reset.userId } });
-        });
-
-        return { message: 'Password has been reset successfully' };
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // MFA (TOTP)
-    // ═══════════════════════════════════════════════════════════════
-
-    async generateMfaSecret(userId: string) {
-        const user = await this.prisma.user.findUnique({ where: { id: userId } });
-        if (!user) throw new BadRequestException('User not found');
-
-        const totp = new OTPAuth.TOTP({
-            issuer: 'Web3Broadcast',
-            label: user.email,
-            algorithm: 'SHA1',
-            digits: 6,
-            period: 30,
-            secret: new OTPAuth.Secret(),
-        });
-
-        // Store secret temporarily until verified
-        await this.prisma.user.update({
-            where: { id: userId },
-            data: { totpSecret: totp.secret.base32 },
-        });
-
-        return {
-            secret: totp.secret.base32,
-            uri: totp.toString(),
-        };
-    }
-
-    async verifyAndEnableMfa(userId: string, totpCode: string) {
-        const user = await this.prisma.user.findUnique({ where: { id: userId } });
-        if (!user || !user.totpSecret) {
-            throw new BadRequestException('MFA setup not initiated');
-        }
-
-        const isValid = this.verifyTotp(user.totpSecret, totpCode);
-        if (!isValid) {
-            throw new BadRequestException('Invalid TOTP code');
-        }
-
-        await this.prisma.user.update({
-            where: { id: userId },
-            data: { totpEnabled: true },
-        });
-
-        return { message: 'MFA enabled successfully' };
-    }
-
-    // ═══════════════════════════════════════════════════════════════
-    // HELPERS
-    // ═══════════════════════════════════════════════════════════════
-
-    private async generateTokens(user: any) {
-        const jti = uuidv4();
-
-        // Access token
-        const accessToken = this.jwtService.sign({
-            sub: user.id,
-            email: user.email,
-            role: user.role,
-            jti,
-        });
-
-        // Refresh token (opaque)
-        const refreshToken = randomBytes(32).toString('hex');
-        const refreshTokenHash = this.hashToken(refreshToken);
-
-        // Parse refresh expiry
-        const refreshExpiry = this.configService.get<string>(
-            'JWT_REFRESH_EXPIRY',
-            '30d',
-        );
-        const refreshExpiryMs = this.parseExpiryToMs(refreshExpiry);
-
-        // Store session
-        await this.prisma.session.create({
-            data: {
-                userId: user.id,
-                refreshTokenHash,
-                expiresAt: new Date(Date.now() + refreshExpiryMs),
-            },
-        });
-
-        return { accessToken, refreshToken };
-    }
-
-    private hashToken(token: string): string {
-        return createHash('sha256').update(token).digest('hex');
-    }
-
-    private validateProjectOwnerEmail(email: string, projectWebsite: string) {
-        try {
-            const url = new URL(projectWebsite);
-            const websiteDomain = url.hostname.replace(/^www\./, '');
-            const emailDomain = email.split('@')[1];
-
-            if (emailDomain !== websiteDomain) {
-                throw new BadRequestException(
-                    `Email domain (${emailDomain}) must match project website domain (${websiteDomain})`,
-                );
-            }
-        } catch (error) {
-            if (error instanceof BadRequestException) throw error;
-            throw new BadRequestException('Invalid project website URL');
-        }
-    }
-
-    private verifyTotp(secret: string, token: string): boolean {
-        const totp = new OTPAuth.TOTP({
-            secret: OTPAuth.Secret.fromBase32(secret),
-            algorithm: 'SHA1',
-            digits: 6,
-            period: 30,
-        });
-        const delta = totp.validate({ token, window: 1 });
-        return delta !== null;
-    }
-
-    private parseExpiryToSeconds(expiry: string): number {
-        const match = expiry.match(/^(\d+)([smhd])$/);
-        if (!match) return 900; // default 15 min
-        const value = parseInt(match[1]);
-        const unit = match[2];
-        const multipliers: Record<string, number> = {
-            s: 1,
-            m: 60,
-            h: 3600,
-            d: 86400,
-        };
-        return value * (multipliers[unit] || 60);
-    }
-
-    private parseExpiryToMs(expiry: string): number {
-        return this.parseExpiryToSeconds(expiry) * 1000;
-    }
+  private parseExpiryToMs(expiry: string): number {
+    return this.parseExpiryToSeconds(expiry) * 1000;
+  }
 }

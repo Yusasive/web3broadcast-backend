@@ -1,16 +1,13 @@
-import { Module } from '@nestjs/common';
-import { BullModule } from '@nestjs/bullmq';
-import { EMAIL_QUEUE } from '../../common/queue/queue.constants';
-import { QueueModule } from '../../common/queue/queue.module';
-import { EmailService } from './email.service';
-import { EmailProcessor } from './email.processor';
+import { Module } from "@nestjs/common";
+import { BullModule } from "@nestjs/bullmq";
+import { EMAIL_QUEUE } from "../../common/queue/queue.constants";
+import { QueueModule } from "../../common/queue/queue.module";
+import { EmailService } from "./email.service";
+import { EmailProcessor } from "./email.processor";
 
 @Module({
-    imports: [
-        QueueModule,
-        BullModule.registerQueue({ name: EMAIL_QUEUE }),
-    ],
-    providers: [EmailService, EmailProcessor],
-    exports: [EmailService],
+  imports: [QueueModule, BullModule.registerQueue({ name: EMAIL_QUEUE })],
+  providers: [EmailService, EmailProcessor],
+  exports: [EmailService],
 })
-export class EmailModule { }
+export class EmailModule {}
