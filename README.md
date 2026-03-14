@@ -380,7 +380,7 @@ npm run test:cov
 
 ```bash
 docker compose up -d    # Start Postgres + Redis
-npm run start:dev       # Start the app
+npm run start:dev      
 ```
 
 ### Production Build
