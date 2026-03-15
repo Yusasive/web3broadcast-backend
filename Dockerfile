@@ -5,6 +5,10 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
+# Skip Puppeteer's Chromium download — Alpine (musl) is incompatible with the
+# glibc-based Chrome binary, and Chromium is not needed during the build phase.
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+
 # Install dependencies (including devDependencies for build)
 COPY package*.json ./
 RUN npm ci
