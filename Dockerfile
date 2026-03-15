@@ -8,6 +8,8 @@ WORKDIR /app
 # Skip Puppeteer's Chromium download — Alpine (musl) is incompatible with the
 # glibc-based Chrome binary, and Chromium is not needed during the build phase.
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+# Dummy DATABASE_URL so prisma generate works at build time (no real DB needed)
+ENV DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public"
 
 # Install dependencies (including devDependencies for build)
 COPY package*.json ./
@@ -21,6 +23,9 @@ RUN npx prisma generate
 
 # Build NestJS
 RUN npm run build
+
+# Verify build output exists
+RUN test -f dist/main.js || (echo "ERROR: dist/main.js not found after build" && exit 1)
 
 # ─────────────────────────────────────────────
 # Stage 2: Runner (production image)
