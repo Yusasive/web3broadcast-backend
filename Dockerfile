@@ -44,6 +44,9 @@ COPY --from=builder /app/prisma ./prisma
 # Copy locale JSON files needed at runtime
 COPY --from=builder /app/src/modules/i18n/locales ./dist/modules/i18n/locales
 
+# Ensure deployment script is executable
+RUN chmod +x ./prisma/deploy.sh
+
 # Remove devDependencies to shrink image
 RUN npm prune --production
 
