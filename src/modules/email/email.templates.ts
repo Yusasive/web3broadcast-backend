@@ -20,26 +20,26 @@ export interface EmailTemplateData {
 
 const baseStyle = `
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: #0f172a; color: #e2e8f0; margin: 0; padding: 0;
+  background: #0B1220; color: #e2e8f0; margin: 0; padding: 0;
 `;
 const cardStyle = `
-  max-width: 580px; margin: 40px auto; background: #1e293b;
-  border-radius: 12px; overflow: hidden; border: 1px solid #334155;
+  max-width: 580px; margin: 40px auto; background: #0e1628;
+  border: 1px solid #1c2d44;
 `;
 const headerStyle = `
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  padding: 32px 40px; text-align: center;
+  background: #0B1220; padding: 28px 40px; text-align: center;
+  border-bottom: 1px solid #1c2d44;
 `;
 const bodyStyle = `padding: 32px 40px;`;
 const btnStyle = `
-  display: inline-block; padding: 14px 32px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  color: #ffffff; text-decoration: none; border-radius: 8px;
-  font-weight: 600; font-size: 15px; margin: 16px 0;
+  display: inline-block; padding: 12px 28px;
+  background: #0B1220; border: 1px solid #2c3f5a;
+  color: #e2e8f0; text-decoration: none;
+  font-weight: 600; font-size: 14px; margin: 16px 0; letter-spacing: 0.4px;
 `;
 const footerStyle = `
-  padding: 20px 40px; border-top: 1px solid #334155;
-  font-size: 12px; color: #64748b; text-align: center;
+  padding: 20px 40px; border-top: 1px solid #1c2d44;
+  font-size: 12px; color: #4b5a6e; text-align: center;
 `;
 
 function wrap(headerTitle: string, content: string): string {
@@ -48,7 +48,7 @@ function wrap(headerTitle: string, content: string): string {
   <div style="${cardStyle}">
     <div style="${headerStyle}">
       <h1 style="margin:0;font-size:22px;font-weight:700;color:#ffffff;">Web3Broadcast</h1>
-      <p style="margin:6px 0 0;font-size:14px;color:#c7d2fe;">${headerTitle}</p>
+      <p style="margin:6px 0 0;font-size:13px;color:#6b7e96;">${headerTitle}</p>
     </div>
     <div style="${bodyStyle}">${content}</div>
     <div style="${footerStyle}">
@@ -123,7 +123,7 @@ export function renderTemplate<T extends EmailTemplate>(
           "Researcher Invitation",
           `
                     <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">You've Been Invited! 🎉</h2>
-                    <p style="color:#94a3b8;line-height:1.6;">You have been invited to join Web3Broadcast as a <strong style="color:#818cf8;">Researcher</strong>. Use the link below to create your account and start publishing research papers.</p>
+                    <p style="color:#94a3b8;line-height:1.6;">You have been invited to join Web3Broadcast as a <strong style="color:#a0b0c4;">Researcher</strong>. Use the link below to create your account and start publishing research papers.</p>
                     <div style="text-align:center;margin:28px 0;">
                       <a href="${d.inviteUrl}" style="${btnStyle}">Accept Invitation</a>
                     </div>
@@ -145,7 +145,7 @@ export function renderTemplate<T extends EmailTemplate>(
                       <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Email:</td><td style="padding:8px 0;color:#6366f1;">${d.email}</td></tr>
                       <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Subject:</td><td style="padding:8px 0;color:#e2e8f0;">${d.subject}</td></tr>
                     </table>
-                    <div style="background:#0f172a;border-radius:8px;padding:16px;border:1px solid #334155;">
+                    <div style="background:#0B1220;padding:16px;border:1px solid #1c2d44;">
                       <p style="margin:0;color:#cbd5e1;line-height:1.7;white-space:pre-wrap;">${d.message}</p>
                     </div>
                 `,

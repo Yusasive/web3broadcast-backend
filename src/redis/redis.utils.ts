@@ -29,7 +29,7 @@ export function getRedisConfig(
     connectTimeout,
     maxRetriesPerRequest: null,
     keepAlive: 30000,
-    family: 0,
+    family: 4,
     retryStrategy: (times: number) => {
       const delay = Math.min(times * 1000, 30000);
       return delay;

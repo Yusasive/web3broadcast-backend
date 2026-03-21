@@ -10,11 +10,14 @@ export class RedisService implements OnModuleDestroy {
   constructor(private configService: ConfigService) {
     const config = getRedisConfig(this.configService);
 
-    // Log connection attempt (masked)
-    const connectionInfo = config.url
+    // Log connection diagnostics (mask password)
+    const maskedUrl = config.url
       ? config.url.replace(/:[^:@]+@/, ":****@")
       : `${config.host}:${config.port}`;
-    console.log(`[Redis] Connecting to ${connectionInfo}...`);
+    console.log(`[Redis] Connecting to ${maskedUrl}...`);
+    console.log(
+      `[Redis] Config: TLS=${!!config.tls}, Family=${config.family}, MaxRetries=null`,
+    );
 
     this.client = config.url
       ? new Redis(config.url, {
