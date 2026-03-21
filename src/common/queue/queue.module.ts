@@ -10,19 +10,21 @@ import { getRedisConfig } from "../../redis/redis.utils";
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const config = getRedisConfig(configService);
+        const options = {
+          host: config.host,
+          port: config.port,
+          username: config.username,
+          password: config.password,
+          tls: config.tls,
+          connectTimeout: config.connectTimeout,
+          maxRetriesPerRequest: null,
+          keepAlive: config.keepAlive,
+          retryStrategy: config.retryStrategy,
+          family: config.family,
+        };
+
         return {
-          connection: {
-            host: config.host,
-            port: config.port,
-            username: config.username,
-            password: config.password,
-            tls: config.tls,
-            connectTimeout: config.connectTimeout,
-            maxRetriesPerRequest: null, // Required for BullMQ
-            keepAlive: config.keepAlive,
-            retryStrategy: config.retryStrategy,
-            family: config.family,
-          },
+          connection: config.url ? { ...options, url: config.url } : options,
         };
       },
       inject: [ConfigService],

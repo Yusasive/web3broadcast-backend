@@ -9,18 +9,34 @@ export class RedisService implements OnModuleDestroy {
 
   constructor(private configService: ConfigService) {
     const config = getRedisConfig(this.configService);
-    this.client = new Redis({
-      host: config.host,
-      port: config.port,
-      password: config.password,
-      username: config.username,
-      tls: config.tls,
-      connectTimeout: config.connectTimeout,
-      maxRetriesPerRequest: config.maxRetriesPerRequest,
-      keepAlive: config.keepAlive,
-      retryStrategy: config.retryStrategy,
-      family: config.family,
-    });
+
+    // Log connection attempt (masked)
+    const connectionInfo = config.url
+      ? config.url.replace(/:[^:@]+@/, ":****@")
+      : `${config.host}:${config.port}`;
+    console.log(`[Redis] Connecting to ${connectionInfo}...`);
+
+    this.client = config.url
+      ? new Redis(config.url, {
+          tls: config.tls,
+          connectTimeout: config.connectTimeout,
+          maxRetriesPerRequest: config.maxRetriesPerRequest,
+          keepAlive: config.keepAlive,
+          retryStrategy: config.retryStrategy,
+          family: config.family,
+        })
+      : new Redis({
+          host: config.host,
+          port: config.port,
+          password: config.password,
+          username: config.username,
+          tls: config.tls,
+          connectTimeout: config.connectTimeout,
+          maxRetriesPerRequest: config.maxRetriesPerRequest,
+          keepAlive: config.keepAlive,
+          retryStrategy: config.retryStrategy,
+          family: config.family,
+        });
 
     this.client.on("error", (error) => {
       console.error("[Redis] Error:", error);
