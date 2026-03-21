@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { HealthController } from "./health.controller";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -28,6 +29,7 @@ import { I18nModule } from "./modules/i18n/i18n.module";
 import { GeoModule } from "./modules/geo/geo.module";
 
 @Module({
+  controllers: [HealthController],
   imports: [
     // ── Config ──
     ConfigModule.forRoot({
