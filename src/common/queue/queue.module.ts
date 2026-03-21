@@ -21,6 +21,7 @@ import { getRedisConfig } from "../../redis/redis.utils";
             maxRetriesPerRequest: null, // Required for BullMQ
             keepAlive: config.keepAlive,
             retryStrategy: config.retryStrategy,
+            family: config.family,
           },
         };
       },

@@ -19,6 +19,7 @@ export class RedisService implements OnModuleDestroy {
       maxRetriesPerRequest: config.maxRetriesPerRequest,
       keepAlive: config.keepAlive,
       retryStrategy: config.retryStrategy,
+      family: config.family,
     });
 
     this.client.on("error", (error) => {
@@ -26,7 +27,23 @@ export class RedisService implements OnModuleDestroy {
     });
 
     this.client.on("connect", () => {
-      console.log("[Redis] Connected to server");
+      console.log("[Redis] Connected to server (TCP established)");
+    });
+
+    this.client.on("ready", () => {
+      console.log("[Redis] Ready to accept commands");
+    });
+
+    this.client.on("reconnecting", (delay: number) => {
+      console.log(`[Redis] Reconnecting in ${delay}ms...`);
+    });
+
+    this.client.on("close", () => {
+      console.warn("[Redis] Connection closed");
+    });
+
+    this.client.on("end", () => {
+      console.error("[Redis] Connection ended permanently");
     });
   }
 

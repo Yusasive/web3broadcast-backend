@@ -10,6 +10,7 @@ export interface RedisConnectionOptions {
   maxRetriesPerRequest?: number | null;
   keepAlive?: number;
   retryStrategy?: (times: number) => number | null;
+  family?: number;
 }
 
 export function getRedisConfig(
@@ -23,8 +24,9 @@ export function getRedisConfig(
 
   const commonOptions: Partial<RedisConnectionOptions> = {
     connectTimeout,
-    maxRetriesPerRequest: 20, // Default for non-BullMQ cases
-    keepAlive: 30000, // 30s TCP Keep-Alive
+    maxRetriesPerRequest: null, // Allow infinite retries to prevent MaxRetriesPerRequestError
+    keepAlive: 30000,
+    family: 0, // IPv4 or IPv6 auto-selection
     retryStrategy: (times: number) => {
       // Reconnect after 1s, 2s, 5s, 10s, 30s, then every 30s
       const delay = Math.min(times * 1000, 30000);
