@@ -1,22 +1,33 @@
 import { Injectable, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Redis from "ioredis";
+import { getRedisConfig } from "./redis.utils";
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   public readonly client: Redis;
 
   constructor(private configService: ConfigService) {
-    const redisUrl = this.configService.get<string>("REDIS_URL");
-    this.client = redisUrl
-      ? new Redis(redisUrl, { maxRetriesPerRequest: null })
-      : new Redis({
-          host: this.configService.get<string>("REDIS_HOST", "localhost"),
-          port: this.configService.get<number>("REDIS_PORT", 6379),
-          password:
-            this.configService.get<string>("REDIS_PASSWORD") || undefined,
-          maxRetriesPerRequest: null,
-        });
+    const config = getRedisConfig(this.configService);
+    this.client = new Redis({
+      host: config.host,
+      port: config.port,
+      password: config.password,
+      username: config.username,
+      tls: config.tls,
+      connectTimeout: config.connectTimeout,
+      maxRetriesPerRequest: config.maxRetriesPerRequest,
+      keepAlive: config.keepAlive,
+      retryStrategy: config.retryStrategy,
+    });
+
+    this.client.on("error", (error) => {
+      console.error("[Redis] Error:", error);
+    });
+
+    this.client.on("connect", () => {
+      console.log("[Redis] Connected to server");
+    });
   }
 
   async onModuleDestroy() {
