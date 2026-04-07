@@ -67,7 +67,7 @@ describe("ArticlesController", () => {
 
   describe("create", () => {
     it("should call articlesService.create", async () => {
-      const data = { title: "New Article" };
+      const data = { title: "New Article", content: "Article content" };
       const result = { id: "2", ...data };
       mockArticlesService.create.mockResolvedValue(result);
 

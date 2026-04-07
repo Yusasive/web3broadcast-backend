@@ -83,7 +83,7 @@ describe("AmbassadorController", () => {
 
   describe("create", () => {
     it("should call ambassadorService.create", async () => {
-      const data = { title: "New Program" };
+      const data = { title: "New Program", description: "Program description" };
       const result = { id: "2", ...data };
       mockAmbassadorService.create.mockResolvedValue(result);
 

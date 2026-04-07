@@ -17,6 +17,15 @@ import {
   ApiTags,
   ApiOperation,
   ApiBearerAuth,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiNotFoundResponse,
+  ApiForbiddenResponse,
+  ApiUnauthorizedResponse,
+  ApiBadRequestResponse,
+  ApiAcceptedResponse,
+  ApiParam,
+  ApiBody,
   ApiQuery,
 } from "@nestjs/swagger";
 import { AmbassadorService } from "./ambassador.service";
@@ -25,6 +34,11 @@ import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import { ExportsService, ExportFormat } from "../exports/exports.service";
 import { ShareService } from "../exports/share.service";
+import {
+  AmbassadorQueryDto,
+  CreateAmbassadorProgramDto,
+  UpdateAmbassadorProgramDto,
+} from "./dto/ambassador.dto";
 
 @ApiTags("Ambassador")
 @Controller("ambassador-programs")
@@ -39,21 +53,52 @@ export class AmbassadorController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Create ambassador program" })
-  async create(@CurrentUser("sub") userId: string, @Body() data: any) {
+  @ApiOperation({
+    summary: "Create ambassador program",
+    description:
+      "Creates a new ambassador program with an optional custom application form schema. Only Project Owners and Admins can create programs.",
+  })
+  @ApiCreatedResponse({
+    description: "Ambassador program created successfully",
+  })
+  @ApiBadRequestResponse({ description: "Validation error" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
+  @ApiForbiddenResponse({
+    description: "Forbidden — Project Owner or Admin role required",
+  })
+  async create(
+    @CurrentUser("sub") userId: string,
+    @Body() data: CreateAmbassadorProgramDto,
+  ) {
     return this.ambassadorService.create(userId, data);
   }
 
   @Get()
   @Public()
-  @ApiOperation({ summary: "List ambassador programs" })
-  async findAll(@Query() query: PaginationQueryDto) {
+  @ApiOperation({
+    summary: "List ambassador programs",
+    description:
+      "Returns a paginated list of ambassador programs. Supports filtering by status, blockchain, and search keyword.",
+  })
+  @ApiOkResponse({ description: "Paginated list of ambassador programs" })
+  async findAll(@Query() query: AmbassadorQueryDto) {
     return this.ambassadorService.findAll(query);
   }
 
   @Get(":id")
   @Public()
-  @ApiOperation({ summary: "Program detail + form schema" })
+  @ApiOperation({
+    summary: "Get ambassador program detail",
+    description:
+      "Returns the full detail of an ambassador program including its custom application form schema (fields, types, and validation rules).",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiOkResponse({
+    description: "Ambassador program detail returned successfully",
+  })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
   async findOne(@Param("id") id: string) {
     return this.ambassadorService.findOne(id);
   }
@@ -61,11 +106,23 @@ export class AmbassadorController {
   @Patch(":id")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Edit program" })
+  @ApiOperation({
+    summary: "Update ambassador program",
+    description:
+      "Partially updates an ambassador program. The requesting user must be the program owner or an Admin.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiOkResponse({ description: "Ambassador program updated successfully" })
+  @ApiBadRequestResponse({ description: "Validation error" })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
+  @ApiForbiddenResponse({ description: "You can only edit your own programs" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async update(
     @Param("id") id: string,
     @CurrentUser() user: JwtPayload,
-    @Body() data: any,
+    @Body() data: UpdateAmbassadorProgramDto,
   ) {
     return this.ambassadorService.update(id, user.sub, user.role, data);
   }
@@ -73,7 +130,18 @@ export class AmbassadorController {
   @Delete(":id")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Soft delete program" })
+  @ApiOperation({
+    summary: "Soft delete ambassador program",
+    description:
+      "Marks an ambassador program as deleted. The requesting user must be the program owner or an Admin. Data is not permanently removed.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiOkResponse({ description: "Ambassador program deleted successfully" })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
+  @ApiForbiddenResponse({ description: "Insufficient permissions" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async remove(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
     return this.ambassadorService.remove(id, user.sub, user.role);
   }
@@ -83,7 +151,35 @@ export class AmbassadorController {
   @Roles(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
   @ApiBearerAuth("access-token")
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: "Submit application + form responses" })
+  @ApiOperation({
+    summary: "Apply to ambassador program",
+    description:
+      "Submits an application to an ambassador program along with responses to the program's custom form. Available to Individual and Publisher roles only.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        formResponses: {
+          type: "object",
+          description: "Key-value map of form field IDs to applicant responses",
+          example: { motivation: "I love Web3", experience: "3 years" },
+        },
+      },
+    },
+  })
+  @ApiCreatedResponse({ description: "Application submitted successfully" })
+  @ApiBadRequestResponse({
+    description: "Already applied or required form fields missing",
+  })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
+  @ApiForbiddenResponse({
+    description: "Forbidden — Individual or Publisher role required",
+  })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async apply(
     @Param("id") id: string,
     @CurrentUser("sub") userId: string,
@@ -95,7 +191,20 @@ export class AmbassadorController {
   @Get(":id/applications")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "List applicants (Owner/Admin)" })
+  @ApiOperation({
+    summary: "List applicants",
+    description:
+      "Returns a paginated list of users who have applied to the ambassador program. Only accessible to the program owner or an Admin.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiOkResponse({ description: "Paginated list of applicants" })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
+  @ApiForbiddenResponse({
+    description: "Forbidden — owner or Admin access required",
+  })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async getApplications(
     @Param("id") id: string,
     @CurrentUser() user: JwtPayload,
@@ -112,7 +221,35 @@ export class AmbassadorController {
   @Patch(":id/applications/:appId")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Update applicant status" })
+  @ApiOperation({
+    summary: "Update application status",
+    description:
+      "Updates the review status of a specific applicant (e.g. approve, reject, waitlist). Only accessible to the program owner or an Admin.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiParam({ name: "appId", description: "UUID of the application to update" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["status"],
+      properties: {
+        status: {
+          type: "string",
+          enum: ["PENDING", "APPROVED", "REJECTED", "WAITLISTED"],
+          description: "New application status",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Application status updated successfully" })
+  @ApiBadRequestResponse({ description: "Invalid status value" })
+  @ApiNotFoundResponse({ description: "Program or application not found" })
+  @ApiForbiddenResponse({
+    description: "Forbidden — owner or Admin access required",
+  })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async updateStatus(
     @Param("id") id: string,
     @Param("appId") appId: string,
@@ -131,8 +268,32 @@ export class AmbassadorController {
   @Get(":id/applications/export")
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
-  @ApiOperation({ summary: "Export ambassador applicants (PDF or XLSX)" })
-  @ApiQuery({ name: "format", enum: ["pdf", "xlsx"], required: false })
+  @ApiOperation({
+    summary: "Export ambassador applicants",
+    description:
+      "Exports the full list of applicants as an XLSX spreadsheet or PDF. For large exports (>500 rows) the job is queued and a 202 response is returned with a job ID that can be polled via GET /exports/:jobId/status.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiQuery({
+    name: "format",
+    enum: ["pdf", "xlsx"],
+    required: false,
+    description: "Export format. Defaults to xlsx.",
+  })
+  @ApiOkResponse({
+    description: "Export file returned as binary attachment (small exports)",
+  })
+  @ApiAcceptedResponse({
+    description:
+      "Export queued — poll /exports/:jobId/status for completion (large exports)",
+  })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
+  @ApiForbiddenResponse({
+    description: "Forbidden — owner or Admin access required",
+  })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
   async exportApplicants(
     @Param("id") id: string,
     @CurrentUser() user: JwtPayload,
@@ -170,8 +331,13 @@ export class AmbassadorController {
   @Get(":id/share")
   @Public()
   @ApiOperation({
-    summary: "Get share link and Open Graph meta for this ambassador program",
+    summary: "Get share metadata",
+    description:
+      "Returns the canonical share URL and Open Graph meta tags (title, description, image) for embedding or social sharing of this ambassador program.",
   })
+  @ApiParam({ name: "id", description: "UUID of the ambassador program" })
+  @ApiOkResponse({ description: "Share metadata returned successfully" })
+  @ApiNotFoundResponse({ description: "Ambassador program not found" })
   async getShareMeta(@Param("id") id: string) {
     const program = await this.ambassadorService.findOne(id);
     return this.shareService.forAmbassador(program);

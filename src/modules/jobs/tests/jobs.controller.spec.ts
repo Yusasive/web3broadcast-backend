@@ -82,7 +82,11 @@ describe("JobsController", () => {
 
   describe("create", () => {
     it("should call jobsService.create", async () => {
-      const data = { title: "New Job" };
+      const data = {
+        title: "New Job",
+        company: "Acme Corp",
+        description: "Job description",
+      };
       const result = { id: "2", ...data };
       mockJobsService.create.mockResolvedValue(result);
 

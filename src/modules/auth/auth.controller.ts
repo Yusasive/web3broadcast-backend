@@ -9,7 +9,16 @@ import {
   HttpStatus,
   Query,
 } from "@nestjs/common";
-import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiUnauthorizedResponse,
+  ApiBadRequestResponse,
+  ApiTooManyRequestsResponse,
+} from "@nestjs/swagger";
 import { Response, Request } from "express";
 import { AuthService } from "./auth.service";
 import {
@@ -21,6 +30,11 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
   SetupMfaDto,
+  AuthResponseDto,
+  RegisterResponseDto,
+  MessageResponseDto,
+  MfaSetupResponseDto,
+  MfaVerifyResponseDto,
 } from "./dto";
 import { Public } from "../../common/decorators";
 import { JwtAuthGuard, JwtPayload } from "../../common/guards";
@@ -38,6 +52,11 @@ export class AuthController {
   @ApiOperation({
     summary: "Register a new user (Individual, Publisher, or Project Owner)",
   })
+  @ApiCreatedResponse({ type: RegisterResponseDto })
+  @ApiBadRequestResponse({
+    description: "Validation error or email already exists",
+  })
+  @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -48,6 +67,11 @@ export class AuthController {
   @ApiOperation({
     summary: "Register a researcher (invite-only, token via query param)",
   })
+  @ApiCreatedResponse({ type: RegisterResponseDto })
+  @ApiBadRequestResponse({
+    description: "Invalid invite token or validation error",
+  })
+  @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async registerResearcher(
     @Body() dto: RegisterResearcherDto,
     @Query("token") inviteToken: string,
@@ -62,6 +86,10 @@ export class AuthController {
   @ApiOperation({
     summary: "Login with email/password (+ optional TOTP for admin)",
   })
+  @ApiOkResponse({ type: AuthResponseDto })
+  @ApiUnauthorizedResponse({ description: "Invalid credentials" })
+  @ApiBadRequestResponse({ description: "Validation error" })
+  @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
@@ -87,6 +115,8 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Refresh access token using refresh token cookie" })
+  @ApiOkResponse({ type: AuthResponseDto })
+  @ApiUnauthorizedResponse({ description: "Missing or invalid refresh token" })
   async refreshToken(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
@@ -113,6 +143,8 @@ export class AuthController {
   @ApiBearerAuth("access-token")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Logout — blacklists token and clears session" })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
   async logout(
     @CurrentUser() user: JwtPayload,
     @Res({ passthrough: true }) res: Response,
@@ -128,6 +160,8 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Verify email with token" })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ description: "Invalid or expired token" })
   async verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.authService.verifyEmail(dto.token);
   }
@@ -137,6 +171,9 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 3 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Resend email verification" })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ description: "Email not found or already verified" })
+  @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerificationEmail(dto.email);
   }
@@ -146,6 +183,8 @@ export class AuthController {
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Request password reset email" })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
@@ -154,6 +193,8 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Reset password with token" })
+  @ApiOkResponse({ type: MessageResponseDto })
+  @ApiBadRequestResponse({ description: "Invalid or expired token" })
   async resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
@@ -162,6 +203,8 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth("access-token")
   @ApiOperation({ summary: "Generate TOTP secret for MFA setup" })
+  @ApiOkResponse({ type: MfaSetupResponseDto })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
   async setupMfa(@CurrentUser("sub") userId: string) {
     return this.authService.generateMfaSecret(userId);
   }
@@ -171,6 +214,9 @@ export class AuthController {
   @ApiBearerAuth("access-token")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Verify TOTP code and enable MFA" })
+  @ApiOkResponse({ type: MfaVerifyResponseDto })
+  @ApiBadRequestResponse({ description: "Invalid TOTP code" })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
   async verifyMfa(
     @CurrentUser("sub") userId: string,
     @Body() dto: SetupMfaDto,

@@ -37,7 +37,13 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
   "coverImageKey": "ambassadors/cover-2024.jpg",
   "startDate": "2024-01-01T00:00:00Z",
   "endDate": "2024-12-31T23:59:59Z",
-  "maxParticipants": 100
+  "applicationDeadline": "2024-03-31T23:59:59Z",
+  "openSpots": 50,
+  "perksAndBenefits": "Exclusive swag, token bonuses...",
+  "requiredSkills": ["Social Media", "Community Management"],
+  "regionTags": ["Africa", "EU"],
+  "requireApplicationLetter": true,
+  "status": "PUBLISHED"
 }
 ```
 
@@ -388,6 +394,55 @@ All ambassador applications include the following standardized fields:
 {
   "success": true,
   "message": "Ambassador program deleted"
+}
+```
+
+---
+
+### Export Applicants
+
+**Endpoint:** `GET /api/v1/ambassador-programs/:id/applications/export`
+
+**Authentication:** Required (Program Owner or ADMIN)
+
+Exports the full applicant list as an XLSX spreadsheet or PDF.
+
+> **Large exports:** If the applicant count exceeds the sync threshold, the export is queued and a `202 Accepted` response is returned. Poll `GET /exports/:jobId/status` until `status` is `completed`, then use the `downloadUrl` from that response.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `format` | `"xlsx"` \| `"pdf"` | `"xlsx"` | Export format |
+
+**Response `200`:** Binary file attachment.
+
+**Response `202`** (large export queued):
+```json
+{
+  "status": "queued",
+  "jobId": "export-job-uuid",
+  "message": "Export is being processed. Poll /exports/export-job-uuid/status for the download link."
+}
+```
+
+---
+
+### Get Share Metadata
+
+**Endpoint:** `GET /api/v1/ambassador-programs/:id/share`
+
+**Authentication:** Public
+
+Returns Open Graph metadata for embedding this program in social media or link previews.
+
+**Response `200`:**
+```json
+{
+  "url": "https://web3broadcast.com/ambassador-programs/uuid",
+  "title": "Web3Broadcast Ambassador Program 2024",
+  "description": "Join our global community of Web3 advocates...",
+  "image": "https://cdn.web3broadcast.com/ambassadors/cover-2024.jpg"
 }
 ```
 

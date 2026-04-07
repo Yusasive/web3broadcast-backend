@@ -37,8 +37,15 @@ describe("ContactController", () => {
 
   describe("submit", () => {
     it("should call contactService.submit", async () => {
-      const data = { name: "Test", message: "Hello" };
-      const result = { success: true };
+      const data = {
+        name: "Test User",
+        email: "test@example.com",
+        subject: "Test Subject",
+        message: "This is a test message",
+      };
+      const result = {
+        message: "Your message has been sent. We will get back to you soon.",
+      };
       mockContactService.submit.mockResolvedValue(result);
 
       expect(await controller.submit(data, mockRequest)).toEqual(result);

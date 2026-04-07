@@ -8,6 +8,11 @@ import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  AmbassadorQueryDto,
+  CreateAmbassadorProgramDto,
+  UpdateAmbassadorProgramDto,
+} from "./dto/ambassador.dto";
 
 @Injectable()
 export class AmbassadorService {
@@ -16,7 +21,7 @@ export class AmbassadorService {
     private redisService: RedisService,
   ) {}
 
-  async create(ownerId: string, data: any) {
+  async create(ownerId: string, data: CreateAmbassadorProgramDto) {
     const slug = await this.generateUniqueSlug(data.title);
 
     // Validate form field schema
@@ -35,6 +40,15 @@ export class AmbassadorService {
         startDate: data.startDate,
         endDate: data.endDate,
         maxParticipants: data.maxParticipants,
+        openSpots: data.openSpots,
+        applicationDeadline: data.applicationDeadline,
+        perksAndBenefits: data.perksAndBenefits,
+        requiredSkills: data.requiredSkills,
+        regionTags: data.regionTags || [],
+        requireApplicationLetter: data.requireApplicationLetter || false,
+        status: (data.status as any) || "DRAFT",
+        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        scheduledAt: data.scheduledAt,
       },
       include: { owner: { include: { profile: true } } },
     });
@@ -42,12 +56,15 @@ export class AmbassadorService {
     return program;
   }
 
-  async findAll(query: PaginationQueryDto) {
+  async findAll(query: AmbassadorQueryDto) {
     const cacheKey = `ambassador:list:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
-    const where: any = { deletedAt: null };
+    const where: any = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
+    };
     if (query.search) {
       where.OR = [
         { title: { contains: query.search, mode: "insensitive" } },
@@ -96,7 +113,12 @@ export class AmbassadorService {
     return program;
   }
 
-  async update(id: string, userId: string, userRole: string, data: any) {
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateAmbassadorProgramDto,
+  ) {
     const program = await this.prisma.ambassadorProgram.findUnique({
       where: { id },
     });
@@ -106,7 +128,11 @@ export class AmbassadorService {
     if (data.formFields) this.validateFormSchema(data.formFields);
     const updated = await this.prisma.ambassadorProgram.update({
       where: { id },
-      data,
+      data: {
+        ...(data as any),
+        publishedAt:
+          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+      },
       include: { owner: { include: { profile: true } } },
     });
     await this.redisService.delPattern("ambassador:*");

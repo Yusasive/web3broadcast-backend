@@ -8,7 +8,6 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
 import { PaginationQueryDto } from "../../common/dto";
-import { randomBytes } from "crypto";
 
 @Injectable()
 export class AdminService {
@@ -85,27 +84,6 @@ export class AdminService {
     return { message: "User account has been soft-deleted" };
   }
 
-  // ── Researcher Invites ──
-  async createResearcherInvite(email: string) {
-    const token = randomBytes(32).toString("hex");
-    await this.prisma.researcherInvite.create({
-      data: {
-        email,
-        token,
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      }, // 7 days
-    });
-
-    const frontendUrl = this.configService.get<string>(
-      "FRONTEND_URL",
-      "http://localhost:5173",
-    );
-    const inviteUrl = `${frontendUrl}/researcher/register?token=${token}`;
-    await this.emailService.sendResearcherInviteEmail(email, inviteUrl);
-
-    return { token, message: `Invite created for ${email}` };
-  }
-
   // ── Feature Flags ──
   async getFeatureFlags() {
     return this.prisma.featureFlag.findMany({ orderBy: { key: "asc" } });
@@ -165,21 +143,17 @@ export class AdminService {
     const [
       totalUsers,
       activeUsers,
-      totalNews,
       totalArticles,
       totalJobs,
       totalAirdrops,
-      totalEvents,
       totalProjects,
       contactSubmissions,
     ] = await Promise.all([
       this.prisma.user.count({ where: { deletedAt: null } }),
       this.prisma.user.count({ where: { status: "ACTIVE", deletedAt: null } }),
-      this.prisma.news.count({ where: { deletedAt: null } }),
       this.prisma.article.count({ where: { deletedAt: null } }),
       this.prisma.jobPost.count({ where: { deletedAt: null } }),
       this.prisma.airdrop.count({ where: { deletedAt: null } }),
-      this.prisma.event.count({ where: { deletedAt: null } }),
       this.prisma.project.count({ where: { deletedAt: null } }),
       this.prisma.contactSubmission.count(),
     ]);
@@ -187,11 +161,9 @@ export class AdminService {
     const stats = {
       totalUsers,
       activeUsers,
-      totalNews,
       totalArticles,
       totalJobs,
       totalAirdrops,
-      totalEvents,
       totalProjects,
       contactSubmissions,
     };
@@ -256,16 +228,12 @@ export class AdminService {
 
   private getModelByType(type: string) {
     switch (type) {
-      case "news":
-        return this.prisma.news;
       case "article":
         return this.prisma.article;
       case "job":
         return this.prisma.jobPost;
       case "airdrop":
         return this.prisma.airdrop;
-      case "event":
-        return this.prisma.event;
       case "project":
         return this.prisma.project;
       case "ambassador":

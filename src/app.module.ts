@@ -7,12 +7,10 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
-import { NewsModule } from "./modules/news/news.module";
 import { ArticlesModule } from "./modules/articles/articles.module";
 import { JobsModule } from "./modules/jobs/jobs.module";
 import { AirdropsModule } from "./modules/airdrops/airdrops.module";
 import { AmbassadorModule } from "./modules/ambassador/ambassador.module";
-import { EventsModule } from "./modules/events/events.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { ResearchModule } from "./modules/research/research.module";
 import { ContactModule } from "./modules/contact/contact.module";
@@ -53,12 +51,10 @@ import { GeoModule } from "./modules/geo/geo.module";
     // ── Feature Modules ──
     AuthModule,
     UsersModule,
-    NewsModule,
     ArticlesModule,
     JobsModule,
     AirdropsModule,
     AmbassadorModule,
-    EventsModule,
     ProjectsModule,
     ResearchModule,
     ContactModule,

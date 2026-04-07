@@ -18,8 +18,6 @@ async function main() {
       status: AccountStatus.ACTIVE,
       isVerified: true,
       badgeType: "admin",
-      canPostArticles: true,
-      canPostNews: true,
       profile: {
         create: {
           firstName: "Admin",
@@ -44,8 +42,6 @@ async function main() {
       status: AccountStatus.ACTIVE,
       isVerified: true,
       badgeType: "publisher",
-      canPostArticles: true,
-      canPostNews: true,
       profile: {
         create: {
           firstName: "John",
@@ -70,7 +66,6 @@ async function main() {
       status: AccountStatus.ACTIVE,
       isVerified: true,
       badgeType: "project_owner",
-      canPostArticles: true,
       profile: {
         create: {
           firstName: "Jane",
@@ -94,6 +89,12 @@ async function main() {
     { name: "Security", slug: "security" },
     { name: "Regulation", slug: "regulation" },
     { name: "Infrastructure", slug: "infrastructure" },
+    { name: "Project Update", slug: "project-update" },
+    { name: "Tokenomics", slug: "tokenomics" },
+    { name: "Technology", slug: "technology" },
+    { name: "Community", slug: "community" },
+    { name: "Announcement", slug: "announcement" },
+    { name: "Tutorial", slug: "tutorial" },
   ];
 
   for (const cat of categories) {

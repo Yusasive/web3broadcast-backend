@@ -198,7 +198,7 @@ export class AuthService {
     await this.prisma.$transaction(async (tx: any) => {
       await tx.user.update({
         where: { id: verification.userId },
-        data: { status: AccountStatus.ACTIVE },
+        data: { status: AccountStatus.ACTIVE, isVerified: true },
       });
       await tx.emailVerification.update({
         where: { id: verification.id },

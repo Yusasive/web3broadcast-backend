@@ -57,10 +57,11 @@ describe("StorageController", () => {
 
   describe("getPresignedDownload", () => {
     it("should call storageService.getPresignedDownloadUrl", async () => {
+      const query = { key: "test-key" };
       const result = "http://s3.download.url";
       mockStorageService.getPresignedDownloadUrl.mockResolvedValue(result);
 
-      expect(await controller.getPresignedDownload("test-key")).toEqual({
+      expect(await controller.getPresignedDownload(query)).toEqual({
         url: result,
       });
       expect(service.getPresignedDownloadUrl).toHaveBeenCalledWith("test-key");
