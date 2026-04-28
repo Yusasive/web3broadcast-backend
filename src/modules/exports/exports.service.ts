@@ -290,16 +290,16 @@ export class ExportsService {
         (app, i) => `
           <tr>
             <td>${i + 1}</td>
-            <td>${app.applicant?.profile?.fullName || "—"}</td>
-            <td>${app.applicant?.email || "—"}</td>
-            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || "PENDING"}</span></td>
+            <td>${this.escapeHtml(app.applicant?.profile?.fullName || "—")}</td>
+            <td>${this.escapeHtml(app.applicant?.email || "—")}</td>
+            <td><span class="badge ${this.escapeHtml((app.status || "PENDING").toLowerCase())}">${this.escapeHtml(app.status || "PENDING")}</span></td>
             <td>${app.createdAt?.toISOString().slice(0, 10) || "—"}</td>
           </tr>`,
       )
       .join("");
 
     return this.wrapPdfHtml(
-      `Job Applicants — ${jobTitle}`,
+      `Job Applicants — ${this.escapeHtml(jobTitle)}`,
       `
           <table>
             <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Status</th><th>Applied</th></tr></thead>
@@ -318,16 +318,16 @@ export class ExportsService {
         (app, i) => `
           <tr>
             <td>${i + 1}</td>
-            <td>${app.applicant?.profile?.fullName || "—"}</td>
-            <td>${app.applicant?.email || "—"}</td>
-            <td><span class="badge ${app.status?.toLowerCase()}">${app.status || "PENDING"}</span></td>
+            <td>${this.escapeHtml(app.applicant?.profile?.fullName || "—")}</td>
+            <td>${this.escapeHtml(app.applicant?.email || "—")}</td>
+            <td><span class="badge ${this.escapeHtml((app.status || "PENDING").toLowerCase())}">${this.escapeHtml(app.status || "PENDING")}</span></td>
             <td>${app.createdAt?.toISOString().slice(0, 10) || "—"}</td>
           </tr>`,
       )
       .join("");
 
     return this.wrapPdfHtml(
-      `Ambassador Applicants — ${programTitle}`,
+      `Ambassador Applicants — ${this.escapeHtml(programTitle)}`,
       `
           <table>
             <thead><tr><th>#</th><th>Name</th><th>Email</th><th>Status</th><th>Applied</th></tr></thead>
@@ -343,9 +343,9 @@ export class ExportsService {
         (u, i) => `
           <tr>
             <td>${i + 1}</td>
-            <td>${u.email}</td>
-            <td>${u.role}</td>
-            <td><span class="badge ${u.status?.toLowerCase()}">${u.status}</span></td>
+            <td>${this.escapeHtml(u.email || "—")}</td>
+            <td>${this.escapeHtml(u.role || "—")}</td>
+            <td><span class="badge ${this.escapeHtml((u.status || "").toLowerCase())}">${this.escapeHtml(u.status || "—")}</span></td>
             <td>${u.createdAt?.toISOString().slice(0, 10) || "—"}</td>
           </tr>`,
       )
@@ -360,6 +360,15 @@ export class ExportsService {
           </table>
         `,
     );
+  }
+
+  private escapeHtml(str: string): string {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
   }
 
   private wrapPdfHtml(title: string, content: string): string {

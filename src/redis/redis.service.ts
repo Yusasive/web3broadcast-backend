@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Redis from "ioredis";
 import { getRedisConfig } from "./redis.utils";
@@ -6,17 +6,17 @@ import { getRedisConfig } from "./redis.utils";
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   public readonly client: Redis;
+  private readonly logger = new Logger(RedisService.name);
 
   constructor(private configService: ConfigService) {
     const config = getRedisConfig(this.configService);
 
-    // Log connection diagnostics (mask password)
     const maskedUrl = config.url
       ? config.url.replace(/:[^:@]+@/, ":****@")
       : `${config.host}:${config.port}`;
-    console.log(`[Redis] Connecting to ${maskedUrl}...`);
-    console.log(
-      `[Redis] Config: TLS=${!!config.tls}, Family=${config.family}, MaxRetries=null`,
+    this.logger.log(`Connecting to ${maskedUrl}...`);
+    this.logger.log(
+      `Config: TLS=${!!config.tls}, Family=${config.family}, MaxRetries=null`,
     );
 
     this.client = config.url
@@ -42,27 +42,27 @@ export class RedisService implements OnModuleDestroy {
         });
 
     this.client.on("error", (error) => {
-      console.error("[Redis] Error:", error);
+      this.logger.error("Error:", error);
     });
 
     this.client.on("connect", () => {
-      console.log("[Redis] Connected to server (TCP established)");
+      this.logger.log("Connected to server (TCP established)");
     });
 
     this.client.on("ready", () => {
-      console.log("[Redis] Ready to accept commands");
+      this.logger.log("Ready to accept commands");
     });
 
     this.client.on("reconnecting", (delay: number) => {
-      console.log(`[Redis] Reconnecting in ${delay}ms...`);
+      this.logger.log(`Reconnecting in ${delay}ms...`);
     });
 
     this.client.on("close", () => {
-      console.warn("[Redis] Connection closed");
+      this.logger.warn("Connection closed");
     });
 
     this.client.on("end", () => {
-      console.error("[Redis] Connection ended permanently");
+      this.logger.error("Connection ended permanently");
     });
   }
 
@@ -89,10 +89,20 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async delPattern(pattern: string): Promise<void> {
-    const keys = await this.client.keys(pattern);
-    if (keys.length > 0) {
-      await this.client.del(...keys);
-    }
+    let cursor = "0";
+    do {
+      const [nextCursor, keys] = await this.client.scan(
+        cursor,
+        "MATCH",
+        pattern,
+        "COUNT",
+        100,
+      );
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        await this.client.del(...keys);
+      }
+    } while (cursor !== "0");
   }
 
   async getJson<T>(key: string): Promise<T | null> {

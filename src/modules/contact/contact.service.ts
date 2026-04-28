@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, BadRequestException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EmailService } from "../email/email.service";
@@ -12,7 +12,10 @@ export class ContactService {
   ) {}
 
   async submit(data: any, ipAddress: string) {
-    // TODO: Verify reCAPTCHA token server-side
+    if (data.recaptchaToken) {
+      await this.verifyRecaptcha(data.recaptchaToken);
+    }
+
     await this.prisma.contactSubmission.create({
       data: {
         name: data.name,
@@ -39,5 +42,18 @@ export class ContactService {
     return {
       message: "Your message has been sent. We will get back to you soon.",
     };
+  }
+
+  private async verifyRecaptcha(token: string): Promise<void> {
+    const secret = this.configService.get<string>("RECAPTCHA_SECRET_KEY");
+    if (!secret) return; // skip if not configured
+    const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method: "POST",
+      body: new URLSearchParams({ secret, response: token }),
+    });
+    const data: any = await res.json();
+    if (!data.success || data.score < 0.5) {
+      throw new BadRequestException("reCAPTCHA verification failed");
+    }
   }
 }

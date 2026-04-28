@@ -7,7 +7,6 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
-  Query,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -40,11 +39,15 @@ import { Public } from "../../common/decorators";
 import { JwtAuthGuard, JwtPayload } from "../../common/guards";
 import { CurrentUser } from "../../common/decorators";
 import { Throttle } from "@nestjs/throttler";
+import { ConfigService } from "@nestjs/config";
 
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Post("register")
   @Public()
@@ -65,18 +68,15 @@ export class AuthController {
   @Public()
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiOperation({
-    summary: "Register a researcher (invite-only, token via query param)",
+    summary: "Register a researcher (invite-only)",
   })
   @ApiCreatedResponse({ type: RegisterResponseDto })
   @ApiBadRequestResponse({
     description: "Invalid invite token or validation error",
   })
   @ApiTooManyRequestsResponse({ description: "Too many requests" })
-  async registerResearcher(
-    @Body() dto: RegisterResearcherDto,
-    @Query("token") inviteToken: string,
-  ) {
-    return this.authService.registerResearcher({ ...dto, inviteToken });
+  async registerResearcher(@Body() dto: RegisterResearcherDto) {
+    return this.authService.registerResearcher(dto);
   }
 
   @Post("login")
@@ -99,7 +99,7 @@ export class AuthController {
     // Set refresh token as httpOnly cookie
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: this.configService.get("NODE_ENV") === "production",
       sameSite: "strict",
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       path: "/",
@@ -126,7 +126,7 @@ export class AuthController {
 
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: this.configService.get("NODE_ENV") === "production",
       sameSite: "strict",
       maxAge: 30 * 24 * 60 * 60 * 1000,
       path: "/",

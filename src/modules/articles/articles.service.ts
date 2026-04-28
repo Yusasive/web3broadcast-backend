@@ -44,37 +44,71 @@ export class ArticlesService {
 
     const slug = await this.generateUniqueSlug(data.title);
 
-    const article = await this.prisma.article.create({
-      data: {
-        authorId,
-        type: data.type ?? "ARTICLE",
-        title: data.title,
-        slug,
-        summary: data.summary,
-        content: data.content,
-        excerpt: data.excerpt,
-        coverImageKey: data.coverImageKey,
-        categoryId: data.categoryId,
-        tags: data.tags || [],
-        commentsEnabled: data.commentsEnabled ?? true,
-        moderateBeforePublish: data.moderateBeforePublish ?? false,
-        status: (data.status as any) || "DRAFT",
-        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
-        scheduledAt: data.scheduledAt,
-      },
-      include: {
-        author: { include: { profile: true } },
-        category: true,
-        _count: { select: { likes: true, comments: true } },
-      },
-    });
+    try {
+      const article = await this.prisma.article.create({
+        data: {
+          authorId,
+          type: data.type ?? "ARTICLE",
+          title: data.title,
+          slug,
+          summary: data.summary,
+          content: data.content,
+          excerpt: data.excerpt,
+          coverImageKey: data.coverImageKey,
+          categoryId: data.categoryId,
+          tags: data.tags || [],
+          commentsEnabled: data.commentsEnabled ?? true,
+          moderateBeforePublish: data.moderateBeforePublish ?? false,
+          status: (data.status as any) || "DRAFT",
+          publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+          scheduledAt: data.scheduledAt,
+        },
+        include: {
+          author: { include: { profile: true } },
+          category: true,
+          _count: { select: { likes: true, comments: true } },
+        },
+      });
 
-    await this.redisService.delPattern("articles:list:*");
-    return article;
+      await this.redisService.delPattern("articles:list:*");
+      return article;
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        // Slug collision from concurrent insert — retry with timestamp suffix
+        const fallbackSlug = `${slug}-${Date.now()}`;
+        const article = await this.prisma.article.create({
+          data: {
+            authorId,
+            type: data.type ?? "ARTICLE",
+            title: data.title,
+            slug: fallbackSlug,
+            summary: data.summary,
+            content: data.content,
+            excerpt: data.excerpt,
+            coverImageKey: data.coverImageKey,
+            categoryId: data.categoryId,
+            tags: data.tags || [],
+            commentsEnabled: data.commentsEnabled ?? true,
+            moderateBeforePublish: data.moderateBeforePublish ?? false,
+            status: (data.status as any) || "DRAFT",
+            publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+            scheduledAt: data.scheduledAt,
+          },
+          include: {
+            author: { include: { profile: true } },
+            category: true,
+            _count: { select: { likes: true, comments: true } },
+          },
+        });
+        await this.redisService.delPattern("articles:list:*");
+        return article;
+      }
+      throw err;
+    }
   }
 
-  async findAll(query: ArticleQueryDto) {
-    const cacheKey = `articles:list:${JSON.stringify(query)}`;
+  async findAll(query: ArticleQueryDto, userRole?: string) {
+    const cacheKey = `articles:list:${userRole ?? 'public'}:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
@@ -82,6 +116,11 @@ export class ArticlesService {
       deletedAt: null,
       ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
     };
+
+    // Non-admins can only see published articles
+    if (userRole !== "ADMIN" && query.status && query.status !== "PUBLISHED") {
+      where.status = "PUBLISHED";
+    }
 
     if (query.search) {
       where.OR = [
@@ -93,6 +132,9 @@ export class ArticlesService {
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.authorId) where.authorId = query.authorId;
 
+    const ALLOWED_SORT = ['createdAt', 'publishedAt', 'viewCount', 'likesCount'] as const;
+    const sortField = ALLOWED_SORT.includes(query.sort as any) ? query.sort : 'createdAt';
+
     const [items, total] = await Promise.all([
       this.prisma.article.findMany({
         where,
@@ -102,7 +144,7 @@ export class ArticlesService {
           _count: { select: { likes: true, comments: true } },
         },
         orderBy: {
-          [query.sort || "createdAt"]: query.order?.toLowerCase() || "desc",
+          [sortField as string]: query.order?.toLowerCase() || "desc",
         },
         skip: query.skip,
         take: query.limit,
@@ -235,36 +277,29 @@ export class ArticlesService {
     }
   }
 
-  // ── View count (debounced) ──
+  // ── View count (debounced via Redis) ──
   async incrementView(articleId: string, ipAddress: string, userId?: string) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId, deletedAt: null },
     });
     if (!article) throw new NotFoundException("Article not found");
 
-    // Check if this IP has viewed in the last hour
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const recentView = await this.prisma.articleView.findFirst({
-      where: {
-        articleId,
-        ipAddress,
-        viewedAt: { gte: oneHourAgo },
-      },
-    });
+    const dedupeKey = `view:${articleId}:${ipAddress}`;
+    const alreadySeen = await this.redisService.get(dedupeKey);
+    if (alreadySeen) return { viewCount: article.viewCount };
 
-    if (!recentView) {
-      await this.prisma.$transaction([
-        this.prisma.articleView.create({
-          data: { articleId, ipAddress, userId },
-        }),
-        this.prisma.article.update({
-          where: { id: articleId },
-          data: { viewCount: { increment: 1 } },
-        }),
-      ]);
-    }
+    await this.redisService.set(dedupeKey, "1", 3600); // 1-hour TTL
+    await this.prisma.$transaction([
+      this.prisma.articleView.create({
+        data: { articleId, ipAddress, userId },
+      }),
+      this.prisma.article.update({
+        where: { id: articleId },
+        data: { viewCount: { increment: 1 } },
+      }),
+    ]);
 
-    return { viewCount: article.viewCount + (recentView ? 0 : 1) };
+    return { viewCount: article.viewCount + 1 };
   }
 
   // ── Comments ──

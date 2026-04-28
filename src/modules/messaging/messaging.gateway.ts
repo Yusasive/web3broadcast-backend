@@ -6,10 +6,17 @@ import {
   OnGatewayDisconnect,
 } from "@nestjs/websockets";
 import { Server, Socket } from "socket.io";
+import { JwtService } from "@nestjs/jwt";
+import { ConfigService } from "@nestjs/config";
 import { MessagingService } from "./messaging.service";
 
 @WebSocketGateway({
-  cors: { origin: "*", credentials: true },
+  cors: {
+    origin: (process.env.CORS_ORIGINS || "http://localhost:5173")
+      .split(",")
+      .map((o) => o.trim()),
+    credentials: true,
+  },
   namespace: "/messages",
 })
 export class MessagingGateway
@@ -18,17 +25,27 @@ export class MessagingGateway
   @WebSocketServer()
   server: Server;
 
-  private userSockets = new Map<string, string[]>(); // userId -> socketIds
+  private userSockets = new Map<string, string[]>();
 
-  constructor(private messagingService: MessagingService) {}
+  constructor(
+    private messagingService: MessagingService,
+    private jwtService: JwtService,
+    private configService: ConfigService,
+  ) {}
 
   handleConnection(client: Socket) {
-    const userId = client.handshake.query.userId as string;
-    if (userId) {
+    try {
+      const token = client.handshake.auth?.token;
+      const payload = this.jwtService.verify<{ sub: string }>(token, {
+        secret: this.configService.get<string>("JWT_ACCESS_SECRET"),
+      });
+      const userId = payload.sub;
       const existing = this.userSockets.get(userId) || [];
       existing.push(client.id);
       this.userSockets.set(userId, existing);
       client.data.userId = userId;
+    } catch {
+      client.disconnect();
     }
   }
 
@@ -57,7 +74,6 @@ export class MessagingGateway
       payload.body,
     );
 
-    // Emit to all participants
     this.server.to(payload.conversationId).emit("newMessage", message);
     return message;
   }
@@ -72,8 +88,7 @@ export class MessagingGateway
     client.leave(payload.conversationId);
   }
 
-  // Notify a specific user (called from services)
-  notifyUser(userId: string, event: string, data: any) {
+  notifyUser(userId: string, event: string, data: unknown) {
     const socketIds = this.userSockets.get(userId) || [];
     socketIds.forEach((socketId) => {
       this.server.to(socketId).emit(event, data);

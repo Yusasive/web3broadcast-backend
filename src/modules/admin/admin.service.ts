@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { AccountStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
@@ -56,15 +57,17 @@ export class AdminService {
   }
 
   async updateUserStatus(userId: string, status: string, actorId: string) {
-    const validStatuses = ["ACTIVE", "FROZEN", "DEACTIVATED"];
-    if (!validStatuses.includes(status))
+    const validStatuses = Object.values(AccountStatus).filter(
+      (s) => s !== AccountStatus.PENDING_VERIFICATION,
+    );
+    if (!(validStatuses as AccountStatus[]).includes(status as AccountStatus))
       throw new BadRequestException("Invalid status");
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException("User not found");
 
     await this.prisma.user.update({
       where: { id: userId },
-      data: { status: status as any },
+      data: { status: status as AccountStatus },
     });
     await this.logAction(
       actorId,
@@ -78,7 +81,7 @@ export class AdminService {
   async deleteUser(userId: string, actorId: string) {
     await this.prisma.user.update({
       where: { id: userId },
-      data: { deletedAt: new Date(), status: "DEACTIVATED" as any },
+      data: { deletedAt: new Date(), status: AccountStatus.DEACTIVATED },
     });
     await this.logAction(actorId, "user.delete", "user", userId);
     return { message: "User account has been soft-deleted" };
@@ -109,25 +112,27 @@ export class AdminService {
     action: string,
     actorId: string,
   ) {
-    // Soft-delete content (news, articles, jobs, etc.)
-    const model = this.getModelByType(entityType);
-    if (!model) throw new BadRequestException("Invalid entity type");
+    const DELETABLE = ['article', 'job', 'airdrop', 'project', 'ambassador'];
+    const FEATURABLE = ['article', 'job', 'airdrop', 'project'];
 
-    if (action === "delete") {
-      await (model as any).update({
+    if (!DELETABLE.includes(entityType))
+      throw new BadRequestException('Invalid entity type');
+
+    if (action === 'delete') {
+      const model = this.getModelByType(entityType);
+      await model.update({ where: { id: entityId }, data: { deletedAt: new Date() } });
+    } else if (action === 'feature' || action === 'unfeature') {
+      if (!FEATURABLE.includes(entityType))
+        throw new BadRequestException(`Entity type '${entityType}' does not support featuring`);
+      const model = this.getFeaturableModel(entityType);
+      await model.update({
         where: { id: entityId },
-        data: { deletedAt: new Date() },
+        data: action === 'feature'
+          ? { isFeatured: true, featuredAt: new Date() }
+          : { isFeatured: false, featuredAt: null },
       });
-    } else if (action === "feature") {
-      await (model as any).update({
-        where: { id: entityId },
-        data: { isFeatured: true, featuredAt: new Date() },
-      });
-    } else if (action === "unfeature") {
-      await (model as any).update({
-        where: { id: entityId },
-        data: { isFeatured: false, featuredAt: null },
-      });
+    } else {
+      throw new BadRequestException('Invalid action');
     }
 
     await this.logAction(actorId, `content.${action}`, entityType, entityId);
@@ -150,7 +155,7 @@ export class AdminService {
       contactSubmissions,
     ] = await Promise.all([
       this.prisma.user.count({ where: { deletedAt: null } }),
-      this.prisma.user.count({ where: { status: "ACTIVE", deletedAt: null } }),
+      this.prisma.user.count({ where: { status: AccountStatus.ACTIVE, deletedAt: null } }),
       this.prisma.article.count({ where: { deletedAt: null } }),
       this.prisma.jobPost.count({ where: { deletedAt: null } }),
       this.prisma.airdrop.count({ where: { deletedAt: null } }),
@@ -227,19 +232,23 @@ export class AdminService {
   }
 
   private getModelByType(type: string) {
-    switch (type) {
-      case "article":
-        return this.prisma.article;
-      case "job":
-        return this.prisma.jobPost;
-      case "airdrop":
-        return this.prisma.airdrop;
-      case "project":
-        return this.prisma.project;
-      case "ambassador":
-        return this.prisma.ambassadorProgram;
-      default:
-        return null;
-    }
+    const map: Record<string, { update: (args: any) => Promise<any> }> = {
+      article: this.prisma.article,
+      job: this.prisma.jobPost,
+      airdrop: this.prisma.airdrop,
+      project: this.prisma.project,
+      ambassador: this.prisma.ambassadorProgram,
+    };
+    return map[type];
+  }
+
+  private getFeaturableModel(type: string) {
+    const map: Record<string, { update: (args: any) => Promise<any> }> = {
+      article: this.prisma.article,
+      job: this.prisma.jobPost,
+      airdrop: this.prisma.airdrop,
+      project: this.prisma.project,
+    };
+    return map[type];
   }
 }

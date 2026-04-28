@@ -2,15 +2,16 @@ import { Injectable, BadRequestException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   S3Client,
-  PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v4 as uuidv4 } from "uuid";
 
 interface PresignedUploadResult {
   uploadUrl: string;
+  fields: Record<string, string>;
   key: string;
   expiresIn: number;
 }
@@ -19,13 +20,14 @@ interface PresignedUploadResult {
 export class StorageService {
   private s3Client: S3Client;
   private bucketName: string;
+  private endpoint: string;
 
   constructor(private configService: ConfigService) {
     const accessKeyId = this.configService.get<string>("S3_ACCESS_KEY_ID");
     const secretAccessKey = this.configService.get<string>(
       "S3_SECRET_ACCESS_KEY",
     );
-    const endpoint = this.configService.get<string>("S3_ENDPOINT");
+    this.endpoint = this.configService.get<string>("S3_ENDPOINT", "");
 
     if (!accessKeyId || !secretAccessKey) {
       throw new Error(
@@ -35,7 +37,7 @@ export class StorageService {
 
     this.s3Client = new S3Client({
       region: this.configService.get<string>("S3_REGION", "auto"),
-      endpoint,
+      endpoint: this.endpoint || undefined,
       forcePathStyle: true,
       credentials: {
         accessKeyId,
@@ -52,10 +54,8 @@ export class StorageService {
     folder: string,
     filename: string,
     contentType: string,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _maxSizeMb: number = 5,
+    maxSizeMb: number = 5,
   ): Promise<PresignedUploadResult> {
-    // Validate content type
     const allowedTypes = [
       "image/jpeg",
       "image/png",
@@ -71,16 +71,21 @@ export class StorageService {
 
     const ext = filename.split(".").pop() || "";
     const key = `${folder}/${uuidv4()}.${ext}`;
-    const expiresIn = 3600; // 1 hour
+    const expiresIn = 3600;
+    const maxBytes = maxSizeMb * 1024 * 1024;
 
-    const command = new PutObjectCommand({
+    const { url, fields } = await createPresignedPost(this.s3Client, {
       Bucket: this.bucketName,
       Key: key,
-      ContentType: contentType,
+      Conditions: [
+        ["content-length-range", 0, maxBytes],
+        ["eq", "$Content-Type", contentType],
+      ],
+      Fields: { "Content-Type": contentType },
+      Expires: expiresIn,
     });
 
-    const uploadUrl = await getSignedUrl(this.s3Client, command, { expiresIn });
-    return { uploadUrl, key, expiresIn };
+    return { uploadUrl: url, fields, key, expiresIn };
   }
 
   async getPresignedDownloadUrl(
@@ -103,7 +108,6 @@ export class StorageService {
   }
 
   getPublicUrl(key: string): string {
-    const endpoint = this.configService.get<string>("AWS_S3_ENDPOINT", "");
-    return `${endpoint}/${this.bucketName}/${key}`;
+    return `${this.endpoint}/${this.bucketName}/${key}`;
   }
 }

@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { createHash } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 
@@ -25,8 +26,10 @@ export class SearchService {
     limit: number = 10,
   ): Promise<{ data: SearchResult[]; total: number }> {
     if (!query || query.length < 2) return { data: [], total: 0 };
+    if (query.length > 200) return { data: [], total: 0 };
 
-    const cacheKey = `search:${query}:${types?.join(",")}:${page}:${limit}`;
+    const queryHash = createHash('sha256').update(query).digest('hex');
+    const cacheKey = `search:${queryHash}:${types?.join(",")}:${page}:${limit}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached as any;
 

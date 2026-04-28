@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: web3broadcast_dev
       POSTGRES_DB: web3broadcast
     ports:
-      - '5432:5432'
+      - '5434:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
     container_name: web3broadcast_redis
     restart: unless-stopped
     ports:
-      - '6379:6379'
+      - '6380:6379'
     volumes:
       - redis_data:/data
     healthcheck:

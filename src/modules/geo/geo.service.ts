@@ -102,7 +102,11 @@ export class GeoService {
     // Private IPv4 ranges
     if (ip.startsWith("192.168.")) return true;
     if (ip.startsWith("10.")) return true;
-    if (ip.startsWith("172.")) return true; // 172.16.0.0 - 172.31.255.255
+    // RFC 1918: 172.16.0.0/12 (172.16.x.x – 172.31.x.x)
+    if (ip.startsWith("172.")) {
+      const second = parseInt(ip.split(".")[1], 10);
+      if (second >= 16 && second <= 31) return true;
+    }
     if (ip.startsWith("169.254.")) return true; // Link-local
 
     // IPv6 private ranges
@@ -113,7 +117,7 @@ export class GeoService {
   }
 
   private async fetchFromIpApi(ip: string): Promise<GeoResult> {
-    const url = `http://ip-api.com/json/${ip}?fields=status,country,countryCode,regionName,city`;
+    const url = `https://ip-api.com/json/${ip}?fields=status,country,countryCode,regionName,city`;
     const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
     const data: any = await response.json();
 

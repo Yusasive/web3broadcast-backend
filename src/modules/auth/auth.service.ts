@@ -21,7 +21,7 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
 } from "./dto";
-import { Role, AccountStatus } from "@prisma/client";
+import { Role, AccountStatus, Prisma, User } from "@prisma/client";
 
 @Injectable()
 export class AuthService {
@@ -138,7 +138,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     // Create user + researcher profile in a transaction
-    const user = await this.prisma.$transaction(async (tx: any) => {
+    const user = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const newUser = await tx.user.create({
         data: {
           email,
@@ -195,7 +195,7 @@ export class AuthService {
       throw new BadRequestException("Verification token has expired");
     }
 
-    await this.prisma.$transaction(async (tx: any) => {
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await tx.user.update({
         where: { id: verification.userId },
         data: { status: AccountStatus.ACTIVE, isVerified: true },
@@ -225,6 +225,12 @@ export class AuthService {
     if (user.status !== AccountStatus.PENDING_VERIFICATION) {
       return { message: "Account is already verified." };
     }
+
+    // Invalidate all previous unused tokens
+    await this.prisma.emailVerification.updateMany({
+      where: { userId: user.id, usedAt: null },
+      data: { expiresAt: new Date() },
+    });
 
     const verificationToken = randomBytes(32).toString("hex");
     await this.prisma.emailVerification.create({
@@ -259,6 +265,16 @@ export class AuthService {
   async login(dto: LoginDto) {
     const email = dto.email.toLowerCase().trim();
 
+    // Check brute-force lockout
+    const lockKey = `login:lock:${email}`;
+    const failKey = `login:fail:${email}`;
+    const isLocked = await this.redisService.get(lockKey);
+    if (isLocked) {
+      throw new ForbiddenException(
+        'Account temporarily locked due to too many failed attempts. Try again later.',
+      );
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { email },
       include: { profile: true },
@@ -287,8 +303,19 @@ export class AuthService {
     // Verify password
     const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!passwordValid) {
+      const fails = await this.redisService.get(failKey);
+      const count = parseInt(fails || '0', 10) + 1;
+      if (count >= 5) {
+        await this.redisService.set(lockKey, '1', 900); // 15-min lockout
+        await this.redisService.del(failKey);
+      } else {
+        await this.redisService.set(failKey, String(count), 900);
+      }
       throw new UnauthorizedException("Invalid email or password");
     }
+
+    // Clear fail counter on success
+    await this.redisService.del(failKey);
 
     // Admin MFA check
     if (user.role === Role.ADMIN && user.totpEnabled) {
@@ -386,8 +413,8 @@ export class AuthService {
     const expirySeconds = this.parseExpiryToSeconds(accessExpiry);
     await this.redisService.blacklistToken(jti, expirySeconds);
 
-    // Delete all sessions for this user (optional: only current session)
-    await this.prisma.session.deleteMany({ where: { userId } });
+    // Delete only the current session (identified by jti stored at creation)
+    await this.prisma.session.deleteMany({ where: { userId, jti } });
 
     return { message: "Logged out successfully" };
   }
@@ -452,7 +479,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
 
-    await this.prisma.$transaction(async (tx: any) => {
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await tx.user.update({
         where: { id: reset.userId },
         data: { passwordHash },
@@ -485,11 +512,12 @@ export class AuthService {
       secret: new OTPAuth.Secret(),
     });
 
-    // Store secret temporarily until verified
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { totpSecret: totp.secret.base32 },
-    });
+    // Store pending secret in Redis with 10-min TTL — only persisted after verification
+    await this.redisService.set(
+      `mfa:pending:${userId}`,
+      totp.secret.base32,
+      600,
+    );
 
     return {
       secret: totp.secret.base32,
@@ -498,20 +526,21 @@ export class AuthService {
   }
 
   async verifyAndEnableMfa(userId: string, totpCode: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || !user.totpSecret) {
-      throw new BadRequestException("MFA setup not initiated");
+    const pendingSecret = await this.redisService.get(`mfa:pending:${userId}`);
+    if (!pendingSecret) {
+      throw new BadRequestException("MFA setup not initiated or expired");
     }
 
-    const isValid = this.verifyTotp(user.totpSecret, totpCode);
+    const isValid = this.verifyTotp(pendingSecret, totpCode);
     if (!isValid) {
       throw new BadRequestException("Invalid TOTP code");
     }
 
     await this.prisma.user.update({
       where: { id: userId },
-      data: { totpEnabled: true },
+      data: { totpSecret: pendingSecret, totpEnabled: true },
     });
+    await this.redisService.del(`mfa:pending:${userId}`);
 
     return { message: "MFA enabled successfully" };
   }
@@ -520,7 +549,7 @@ export class AuthService {
   // HELPERS
   // ═══════════════════════════════════════════════════════════════
 
-  private async generateTokens(user: any) {
+  private async generateTokens(user: Pick<User, 'id' | 'email' | 'role'>) {
     const jti = uuidv4();
 
     // Access token
@@ -546,6 +575,7 @@ export class AuthService {
     await this.prisma.session.create({
       data: {
         userId: user.id,
+        jti,
         refreshTokenHash,
         expiresAt: new Date(Date.now() + refreshExpiryMs),
       },

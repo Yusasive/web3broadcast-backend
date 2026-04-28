@@ -1,0 +1,119 @@
+services:
+  # ── Web Service (NestJS API) ───────────────────────────────────────────────────
+  - type: web
+    name: web3broadcast-api
+    env: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: oregon
+    plan: starter
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: API_PREFIX
+        value: api/v1
+      - key: APP_NAME
+        value: Web3Broadcast
+
+      # Set APP_URL and FRONTEND_URL in Render dashboard after first deploy
+      - key: APP_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+
+      # Database - auto-wired from managed PostgreSQL below
+      - key: DATABASE_URL
+        fromDatabase:
+          name: web3broadcast-db
+          property: connectionString
+
+      # Redis - auto-wired from managed Redis below
+      - key: REDIS_HOST
+        fromService:
+          name: web3broadcast-redis
+          type: redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          name: web3broadcast-redis
+          type: redis
+          property: port
+      - key: REDIS_PASSWORD
+        fromService:
+          name: web3broadcast-redis
+          type: redis
+          property: password
+
+      # JWT - set secrets in Render dashboard
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_ACCESS_EXPIRY
+        value: 15m
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_REFRESH_EXPIRY
+        value: 30d
+
+      # SendGrid - set in Render dashboard
+      - key: SENDGRID_API_KEY
+        sync: false
+      - key: SENDGRID_FROM_EMAIL
+        sync: false
+      - key: SENDGRID_FROM_NAME
+        value: Web3Broadcast
+
+      # Cloudflare R2 / S3 - set in Render dashboard
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: S3_BUCKET
+        value: web3broadcast-media
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: CDN_BASE_URL
+        sync: false
+
+      # reCAPTCHA - set in Render dashboard
+      - key: RECAPTCHA_SECRET_KEY
+        sync: false
+
+      # GeoIP
+      - key: GEOIP_PROVIDER
+        value: ip-api
+      - key: MAXMIND_LICENSE_KEY
+        sync: false
+
+      # Rate Limiting
+      - key: THROTTLE_TTL
+        value: 60000
+      - key: THROTTLE_LIMIT
+        value: 300
+
+      # Puppeteer - skip Chromium download on build
+      - key: PUPPETEER_SKIP_CHROMIUM_DOWNLOAD
+        value: true
+
+  # ── Redis ─────────────────────────────────────────────────────────────────────
+  - type: redis
+    name: web3broadcast-redis
+    region: oregon
+    plan: starter
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+# ── PostgreSQL ────────────────────────────────────────────────────────────────
+databases:
+  - name: web3broadcast-db
+    region: oregon
+    plan: starter
+    databaseName: web3broadcast
+    user: web3broadcast
