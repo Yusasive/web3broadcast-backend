@@ -6,6 +6,7 @@ import { JwtAuthGuard, RolesGuard } from "../../../common/guards";
 describe("ArticlesController", () => {
   let controller: ArticlesController;
   let service: ArticlesService;
+  let module: TestingModule;
 
   const mockArticlesService = {
     create: jest.fn(),
@@ -21,7 +22,8 @@ describe("ArticlesController", () => {
   };
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    jest.clearAllMocks();
+    module = await Test.createTestingModule({
       controllers: [ArticlesController],
       providers: [
         {
@@ -38,6 +40,10 @@ describe("ArticlesController", () => {
 
     controller = module.get<ArticlesController>(ArticlesController);
     service = module.get<ArticlesService>(ArticlesService);
+  });
+
+  afterEach(async () => {
+    await module.close();
   });
 
   it("should be defined", () => {
