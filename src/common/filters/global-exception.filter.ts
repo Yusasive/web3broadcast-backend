@@ -16,7 +16,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
-    const requestId = request.headers['x-request-id'] as string | undefined;
+    const requestId = request.headers["x-request-id"] as string | undefined;
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = "INTERNAL_SERVER_ERROR";

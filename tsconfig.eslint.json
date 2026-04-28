@@ -6,7 +6,6 @@
   "include": [
     "src/**/*",
     "prisma/seed.ts",
-    "test/**/*",
-    "eslint.config.mjs"
+    "test/**/*"
   ]
 }

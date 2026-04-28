@@ -73,7 +73,7 @@ export class ArticlesService {
       await this.redisService.delPattern("articles:list:*");
       return article;
     } catch (err: any) {
-      if (err?.code === 'P2002') {
+      if (err?.code === "P2002") {
         // Slug collision from concurrent insert — retry with timestamp suffix
         const fallbackSlug = `${slug}-${Date.now()}`;
         const article = await this.prisma.article.create({
@@ -91,7 +91,8 @@ export class ArticlesService {
             commentsEnabled: data.commentsEnabled ?? true,
             moderateBeforePublish: data.moderateBeforePublish ?? false,
             status: (data.status as any) || "DRAFT",
-            publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+            publishedAt:
+              data.status === ("PUBLISHED" as any) ? new Date() : null,
             scheduledAt: data.scheduledAt,
           },
           include: {
@@ -108,7 +109,7 @@ export class ArticlesService {
   }
 
   async findAll(query: ArticleQueryDto, userRole?: string) {
-    const cacheKey = `articles:list:${userRole ?? 'public'}:${JSON.stringify(query)}`;
+    const cacheKey = `articles:list:${userRole ?? "public"}:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
@@ -132,8 +133,15 @@ export class ArticlesService {
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.authorId) where.authorId = query.authorId;
 
-    const ALLOWED_SORT = ['createdAt', 'publishedAt', 'viewCount', 'likesCount'] as const;
-    const sortField = ALLOWED_SORT.includes(query.sort as any) ? query.sort : 'createdAt';
+    const ALLOWED_SORT = [
+      "createdAt",
+      "publishedAt",
+      "viewCount",
+      "likesCount",
+    ] as const;
+    const sortField = ALLOWED_SORT.includes(query.sort as any)
+      ? query.sort
+      : "createdAt";
 
     const [items, total] = await Promise.all([
       this.prisma.article.findMany({

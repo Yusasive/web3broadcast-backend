@@ -112,27 +112,33 @@ export class AdminService {
     action: string,
     actorId: string,
   ) {
-    const DELETABLE = ['article', 'job', 'airdrop', 'project', 'ambassador'];
-    const FEATURABLE = ['article', 'job', 'airdrop', 'project'];
+    const DELETABLE = ["article", "job", "airdrop", "project", "ambassador"];
+    const FEATURABLE = ["article", "job", "airdrop", "project"];
 
     if (!DELETABLE.includes(entityType))
-      throw new BadRequestException('Invalid entity type');
+      throw new BadRequestException("Invalid entity type");
 
-    if (action === 'delete') {
+    if (action === "delete") {
       const model = this.getModelByType(entityType);
-      await model.update({ where: { id: entityId }, data: { deletedAt: new Date() } });
-    } else if (action === 'feature' || action === 'unfeature') {
+      await model.update({
+        where: { id: entityId },
+        data: { deletedAt: new Date() },
+      });
+    } else if (action === "feature" || action === "unfeature") {
       if (!FEATURABLE.includes(entityType))
-        throw new BadRequestException(`Entity type '${entityType}' does not support featuring`);
+        throw new BadRequestException(
+          `Entity type '${entityType}' does not support featuring`,
+        );
       const model = this.getFeaturableModel(entityType);
       await model.update({
         where: { id: entityId },
-        data: action === 'feature'
-          ? { isFeatured: true, featuredAt: new Date() }
-          : { isFeatured: false, featuredAt: null },
+        data:
+          action === "feature"
+            ? { isFeatured: true, featuredAt: new Date() }
+            : { isFeatured: false, featuredAt: null },
       });
     } else {
-      throw new BadRequestException('Invalid action');
+      throw new BadRequestException("Invalid action");
     }
 
     await this.logAction(actorId, `content.${action}`, entityType, entityId);
@@ -155,7 +161,9 @@ export class AdminService {
       contactSubmissions,
     ] = await Promise.all([
       this.prisma.user.count({ where: { deletedAt: null } }),
-      this.prisma.user.count({ where: { status: AccountStatus.ACTIVE, deletedAt: null } }),
+      this.prisma.user.count({
+        where: { status: AccountStatus.ACTIVE, deletedAt: null },
+      }),
       this.prisma.article.count({ where: { deletedAt: null } }),
       this.prisma.jobPost.count({ where: { deletedAt: null } }),
       this.prisma.airdrop.count({ where: { deletedAt: null } }),

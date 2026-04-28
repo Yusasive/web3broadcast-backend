@@ -138,37 +138,39 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     // Create user + researcher profile in a transaction
-    const user = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const newUser = await tx.user.create({
-        data: {
-          email,
-          passwordHash,
-          role: Role.RESEARCHER,
-          status: AccountStatus.ACTIVE, // Pre-verified via invite
-          isVerified: true,
-          profile: {
-            create: {
-              firstName: dto.fullName.split(" ")[0],
-              lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
-              displayName: dto.fullName,
+    const user = await this.prisma.$transaction(
+      async (tx: Prisma.TransactionClient) => {
+        const newUser = await tx.user.create({
+          data: {
+            email,
+            passwordHash,
+            role: Role.RESEARCHER,
+            status: AccountStatus.ACTIVE, // Pre-verified via invite
+            isVerified: true,
+            profile: {
+              create: {
+                firstName: dto.fullName.split(" ")[0],
+                lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
+                displayName: dto.fullName,
+              },
+            },
+            researcherProfile: {
+              create: {
+                fullName: dto.fullName,
+              },
             },
           },
-          researcherProfile: {
-            create: {
-              fullName: dto.fullName,
-            },
-          },
-        },
-      });
+        });
 
-      // Mark invite as used
-      await tx.researcherInvite.update({
-        where: { id: invite.id },
-        data: { usedAt: new Date() },
-      });
+        // Mark invite as used
+        await tx.researcherInvite.update({
+          where: { id: invite.id },
+          data: { usedAt: new Date() },
+        });
 
-      return newUser;
-    });
+        return newUser;
+      },
+    );
 
     return {
       message: "Researcher registration successful.",
@@ -271,7 +273,7 @@ export class AuthService {
     const isLocked = await this.redisService.get(lockKey);
     if (isLocked) {
       throw new ForbiddenException(
-        'Account temporarily locked due to too many failed attempts. Try again later.',
+        "Account temporarily locked due to too many failed attempts. Try again later.",
       );
     }
 
@@ -304,9 +306,9 @@ export class AuthService {
     const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
     if (!passwordValid) {
       const fails = await this.redisService.get(failKey);
-      const count = parseInt(fails || '0', 10) + 1;
+      const count = parseInt(fails || "0", 10) + 1;
       if (count >= 5) {
-        await this.redisService.set(lockKey, '1', 900); // 15-min lockout
+        await this.redisService.set(lockKey, "1", 900); // 15-min lockout
         await this.redisService.del(failKey);
       } else {
         await this.redisService.set(failKey, String(count), 900);
@@ -549,7 +551,7 @@ export class AuthService {
   // HELPERS
   // ═══════════════════════════════════════════════════════════════
 
-  private async generateTokens(user: Pick<User, 'id' | 'email' | 'role'>) {
+  private async generateTokens(user: Pick<User, "id" | "email" | "role">) {
     const jti = uuidv4();
 
     // Access token

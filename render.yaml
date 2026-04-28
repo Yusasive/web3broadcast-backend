@@ -8,7 +8,8 @@ services:
     region: oregon
     plan: starter
     healthCheckPath: /api/v1/health
-    autoDeploy: true
+    autoDeploy: false
+    preDeployCommand: ./prisma/deploy.sh
     envVars:
       - key: NODE_ENV
         value: production

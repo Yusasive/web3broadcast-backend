@@ -36,16 +36,18 @@ import { GeoModule } from "./modules/geo/geo.module";
       isGlobal: true,
       envFilePath: ".env",
       validationSchema: Joi.object({
-        NODE_ENV: Joi.string().valid('development', 'staging', 'production').default('development'),
+        NODE_ENV: Joi.string()
+          .valid("development", "staging", "production")
+          .default("development"),
         PORT: Joi.number().default(3000),
         DATABASE_URL: Joi.string().required(),
-        REDIS_HOST: Joi.string().default('localhost'),
+        REDIS_HOST: Joi.string().default("localhost"),
         REDIS_PORT: Joi.number().default(6379),
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
-        JWT_ACCESS_EXPIRY: Joi.string().default('15m'),
-        JWT_REFRESH_EXPIRY: Joi.string().default('30d'),
-        FRONTEND_URL: Joi.string().uri().default('http://localhost:5173'),
-        CORS_ORIGINS: Joi.string().default('http://localhost:5173'),
+        JWT_ACCESS_EXPIRY: Joi.string().default("15m"),
+        JWT_REFRESH_EXPIRY: Joi.string().default("30d"),
+        FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
+        CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
       }),
     }),
 
@@ -93,6 +95,6 @@ import { GeoModule } from "./modules/geo/geo.module";
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestIdMiddleware).forRoutes('*');
+    consumer.apply(RequestIdMiddleware).forRoutes("*");
   }
 }

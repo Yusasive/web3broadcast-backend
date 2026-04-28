@@ -28,7 +28,7 @@ export class SearchService {
     if (!query || query.length < 2) return { data: [], total: 0 };
     if (query.length > 200) return { data: [], total: 0 };
 
-    const queryHash = createHash('sha256').update(query).digest('hex');
+    const queryHash = createHash("sha256").update(query).digest("hex");
     const cacheKey = `search:${queryHash}:${types?.join(",")}:${page}:${limit}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached as any;
