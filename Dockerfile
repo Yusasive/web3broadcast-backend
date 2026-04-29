@@ -13,13 +13,11 @@ ENV DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public"
 
 # Install dependencies (including devDependencies for build)
 COPY package*.json ./
+COPY prisma ./prisma
 RUN npm ci --loglevel=error
 
 # Copy source
 COPY . .
-
-# Generate Prisma client
-RUN npx prisma generate
 
 # Build NestJS
 RUN npm run build
@@ -38,10 +36,10 @@ WORKDIR /app
 
 # Install only production dependencies directly (avoids baking devDeps into image)
 COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/prisma ./prisma
 RUN npm ci --omit=dev --loglevel=error
 
 COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
 # Copy locale JSON files needed at runtime
 COPY --from=builder /app/src/modules/i18n/locales ./dist/modules/i18n/locales
 # Copy startup script

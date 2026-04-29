@@ -17,7 +17,7 @@
         "strictBindCallApply": true,
         "forceConsistentCasingInFileNames": true,
         "noFallthroughCasesInSwitch": true,
-        "types": ["jest", "node"],
+        "types": ["node"],
         "paths": {
             "@common/*": [
                 "src/common/*"

@@ -45,6 +45,7 @@ import { GeoModule } from "./modules/geo/geo.module";
         REDIS_PORT: Joi.number().default(6379),
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
         JWT_ACCESS_EXPIRY: Joi.string().default("15m"),
+        JWT_REFRESH_SECRET: Joi.string().min(32).required(),
         JWT_REFRESH_EXPIRY: Joi.string().default("30d"),
         FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
         CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
