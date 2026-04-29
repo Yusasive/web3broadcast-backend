@@ -57,5 +57,9 @@ jobs:
           else
             HOOK="${{ secrets.RENDER_DEPLOY_HOOK_DEV }}"
           fi
+          if [[ -z "$HOOK" ]]; then
+            echo "No deploy hook configured for ${{ github.ref }} — skipping."
+            exit 0
+          fi
           curl -fsS -X POST "$HOOK"
         shell: bash
