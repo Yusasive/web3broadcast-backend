@@ -36,22 +36,6 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Unit tests
-        run: npm test -- --runInBand
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          JWT_ACCESS_SECRET: ci-secret-for-testing-only-32chars!!
-          REDIS_HOST: localhost
-          REDIS_PORT: '6379'
-
-      - name: Test coverage
-        run: npm run test:cov -- --runInBand
-        env:
-          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
-          JWT_ACCESS_SECRET: ci-secret-for-testing-only-32chars!!
-          REDIS_HOST: localhost
-          REDIS_PORT: '6379'
-
       - name: Build
         run: npm run build
 

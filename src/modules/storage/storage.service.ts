@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException } from "@nestjs/common";
+import {
+  Injectable,
+  BadRequestException,
+  Logger,
+  InternalServerErrorException,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   S3Client,
@@ -18,9 +23,10 @@ interface PresignedUploadResult {
 
 @Injectable()
 export class StorageService {
-  private s3Client: S3Client;
+  private s3Client: S3Client | null = null;
   private bucketName: string;
   private endpoint: string;
+  private readonly logger = new Logger(StorageService.name);
 
   constructor(private configService: ConfigService) {
     const accessKeyId = this.configService.get<string>("S3_ACCESS_KEY_ID");
@@ -28,11 +34,16 @@ export class StorageService {
       "S3_SECRET_ACCESS_KEY",
     );
     this.endpoint = this.configService.get<string>("S3_ENDPOINT", "");
+    this.bucketName = this.configService.get<string>(
+      "S3_BUCKET",
+      "web3broadcast-media",
+    );
 
     if (!accessKeyId || !secretAccessKey) {
-      throw new Error(
-        "AWS S3 credentials (S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY) are not configured",
+      this.logger.warn(
+        "S3 credentials not configured — storage operations will be unavailable",
       );
+      return;
     }
 
     this.s3Client = new S3Client({
@@ -44,10 +55,15 @@ export class StorageService {
         secretAccessKey,
       },
     });
-    this.bucketName = this.configService.get<string>(
-      "S3_BUCKET",
-      "web3broadcast-media",
-    );
+  }
+
+  private getClient(): S3Client {
+    if (!this.s3Client) {
+      throw new InternalServerErrorException(
+        "Storage service is not configured",
+      );
+    }
+    return this.s3Client;
   }
 
   async getPresignedUploadUrl(
@@ -74,7 +90,7 @@ export class StorageService {
     const expiresIn = 3600;
     const maxBytes = maxSizeMb * 1024 * 1024;
 
-    const { url, fields } = await createPresignedPost(this.s3Client, {
+    const { url, fields } = await createPresignedPost(this.getClient(), {
       Bucket: this.bucketName,
       Key: key,
       Conditions: [
@@ -96,7 +112,7 @@ export class StorageService {
       Bucket: this.bucketName,
       Key: key,
     });
-    return getSignedUrl(this.s3Client, command, { expiresIn });
+    return getSignedUrl(this.getClient(), command, { expiresIn });
   }
 
   async deleteFile(key: string): Promise<void> {
@@ -104,7 +120,7 @@ export class StorageService {
       Bucket: this.bucketName,
       Key: key,
     });
-    await this.s3Client.send(command);
+    await this.getClient().send(command);
   }
 
   getPublicUrl(key: string): string {
