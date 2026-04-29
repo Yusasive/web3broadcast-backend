@@ -10,11 +10,7 @@ import { getRedisConfig } from "../../redis/redis.utils";
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => {
         const config = getRedisConfig(configService);
-        const options = {
-          host: config.host,
-          port: config.port,
-          username: config.username,
-          password: config.password,
+        const shared = {
           tls: config.tls,
           connectTimeout: config.connectTimeout,
           maxRetriesPerRequest: null,
@@ -23,9 +19,17 @@ import { getRedisConfig } from "../../redis/redis.utils";
           family: config.family,
         };
 
-        return {
-          connection: config.url ? { ...options, url: config.url } : options,
-        };
+        const connection = config.url
+          ? { ...shared, url: config.url }
+          : {
+              ...shared,
+              host: config.host,
+              port: config.port,
+              username: config.username,
+              password: config.password,
+            };
+
+        return { connection };
       },
       inject: [ConfigService],
     }),
