@@ -8,6 +8,11 @@ import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  AirdropQueryDto,
+  CreateAirdropDto,
+  UpdateAirdropDto,
+} from "./dto/airdrop.dto";
 
 @Injectable()
 export class AirdropsService {
@@ -16,7 +21,7 @@ export class AirdropsService {
     private redisService: RedisService,
   ) {}
 
-  async create(ownerId: string, data: any) {
+  async create(ownerId: string, data: CreateAirdropDto) {
     const slug = await this.generateUniqueSlug(data.title);
     const airdrop = await this.prisma.airdrop.create({
       data: {
@@ -33,6 +38,14 @@ export class AirdropsService {
         coverImageKey: data.coverImageKey,
         startDate: data.startDate,
         endDate: data.endDate,
+        totalSupply: data.totalSupply,
+        perParticipantCap: data.perParticipantCap,
+        maxParticipants: data.maxParticipants,
+        requireWalletAddress: data.requireWalletAddress,
+        requireSocialFollow: data.requireSocialFollow,
+        status: (data.status as any) || "DRAFT",
+        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        scheduledAt: data.scheduledAt,
         tasks: data.tasks ? { createMany: { data: data.tasks } } : undefined,
       },
       include: { owner: { include: { profile: true } }, tasks: true },
@@ -41,18 +54,17 @@ export class AirdropsService {
     return airdrop;
   }
 
-  async findAll(
-    query: PaginationQueryDto & {
-      type?: string;
-      blockchain?: string;
-      status?: string;
-    },
-  ) {
+  async findAll(query: AirdropQueryDto) {
     const cacheKey = `airdrops:list:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
-    const where: any = { deletedAt: null };
+    const where: any = {
+      deletedAt: null,
+      ...(query.publishStatus
+        ? { status: query.publishStatus }
+        : { status: "PUBLISHED" }),
+    };
     if (query.search) {
       where.OR = [
         { title: { contains: query.search, mode: "insensitive" } },
@@ -62,7 +74,7 @@ export class AirdropsService {
     if (query.type) where.type = query.type;
     if (query.blockchain) where.blockchain = query.blockchain;
 
-    // Dynamic status filtering
+    // Dynamic timeline filtering
     const now = new Date();
     if (query.status === "ongoing") {
       where.startDate = { lte: now };
@@ -125,7 +137,12 @@ export class AirdropsService {
     };
   }
 
-  async update(id: string, userId: string, userRole: string, data: any) {
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateAirdropDto,
+  ) {
     const airdrop = await this.prisma.airdrop.findUnique({ where: { id } });
     if (!airdrop || airdrop.deletedAt)
       throw new NotFoundException("Airdrop not found");
@@ -134,7 +151,17 @@ export class AirdropsService {
 
     const updated = await this.prisma.airdrop.update({
       where: { id },
-      data,
+      data: {
+        ...data,
+        publishedAt:
+          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+        tasks: data.tasks
+          ? {
+              deleteMany: {},
+              createMany: { data: data.tasks },
+            }
+          : undefined,
+      },
       include: { owner: { include: { profile: true } }, tasks: true },
     });
     await this.redisService.delPattern("airdrops:*");

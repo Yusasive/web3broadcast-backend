@@ -36,19 +36,19 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 WORKDIR /app
 
-# Copy only what's needed at runtime
+# Install only production dependencies directly (avoids baking devDeps into image)
 COPY --from=builder /app/package*.json ./
-COPY --from=builder /app/node_modules ./node_modules
+RUN npm ci --omit=dev
+
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
 # Copy locale JSON files needed at runtime
 COPY --from=builder /app/src/modules/i18n/locales ./dist/modules/i18n/locales
+# Copy startup script
+COPY --from=builder /app/scripts/start.sh ./scripts/start.sh
 
-# Ensure deployment script is executable
-RUN chmod +x ./prisma/deploy.sh
-
-# Remove devDependencies to shrink image
-RUN npm prune --production
+# Ensure scripts are executable
+RUN chmod +x ./prisma/deploy.sh ./scripts/start.sh
 
 USER appuser
 
@@ -57,4 +57,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
   CMD wget -qO- http://localhost:3000/api/v1/health || exit 1
 
-CMD ["node", "dist/main.js"]
+CMD ["sh", "./scripts/start.sh"]

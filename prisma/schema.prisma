@@ -15,8 +15,7 @@ model User {
   status                 AccountStatus             @default(PENDING_VERIFICATION)
   isVerified             Boolean                   @default(false) @map("is_verified")
   badgeType              String?                   @map("badge_type")
-  canPostArticles        Boolean                   @default(true) @map("can_post_articles")
-  canPostNews            Boolean                   @default(false) @map("can_post_news")
+  creations              CreationType[]            @default([]) @map("creations")
   totpSecret             String?                   @map("totp_secret")
   totpEnabled            Boolean                   @default(false) @map("totp_enabled")
   createdAt              DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -32,12 +31,10 @@ model User {
   auditLogs              AuditLog[]                @relation("actor")
   conversations          ConversationParticipant[]
   emailVerifications     EmailVerification[]
-  events                 Event[]
   featureFlags           FeatureFlag[]             @relation("toggledBy")
   jobApplications        JobApplication[]
   jobPosts               JobPost[]
   sentMessages           Message[]                 @relation("sender")
-  newsItems              News[]
   notificationPrefs      NotificationPreference[]
   notifications          Notification[]
   oauthAccounts          OAuthAccount[]
@@ -80,6 +77,7 @@ model UserProfile {
 model Session {
   id                String   @id @default(uuid()) @db.Uuid
   userId            String   @map("user_id") @db.Uuid
+  jti               String?  @unique @map("jti")
   refreshTokenHash  String   @map("refresh_token_hash")
   deviceFingerprint String?  @map("device_fingerprint")
   ipAddress         String?  @map("ip_address")
@@ -131,33 +129,7 @@ model OAuthAccount {
   @@map("oauth_accounts")
 }
 
-model News {
-  id            String           @id @default(uuid()) @db.Uuid
-  authorId      String           @map("author_id") @db.Uuid
-  title         String
-  slug          String           @unique
-  content       String
-  excerpt       String?
-  coverImageKey String?          @map("cover_image_key")
-  categoryId    String?          @map("category_id") @db.Uuid
-  tags          String[]         @default([])
-  isFeatured    Boolean          @default(false) @map("is_featured")
-  featuredAt    DateTime?        @map("featured_at") @db.Timestamptz(6)
-  viewCount     Int              @default(0) @map("view_count")
-  publishedAt   DateTime?        @map("published_at") @db.Timestamptz(6)
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt     DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  author        User             @relation(fields: [authorId], references: [id])
-  category      ArticleCategory? @relation(fields: [categoryId], references: [id])
-
-  @@index([authorId])
-  @@index([slug])
-  @@index([categoryId])
-  @@index([isFeatured, featuredAt(sort: Desc)])
-  @@index([deletedAt])
-  @@map("news")
-}
+// News model removed and merged into Article
 
 model ArticleCategory {
   id        String    @id @default(uuid()) @db.Uuid
@@ -166,7 +138,6 @@ model ArticleCategory {
   isCustom  Boolean   @default(false) @map("is_custom")
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   articles  Article[]
-  news      News[]
 
   @@map("article_categories")
 }
@@ -174,8 +145,10 @@ model ArticleCategory {
 model Article {
   id              String           @id @default(uuid()) @db.Uuid
   authorId        String           @map("author_id") @db.Uuid
+  type            ArticleType      @default(ARTICLE)
   title           String
   slug            String           @unique
+  summary         String?
   content         String
   excerpt         String?
   coverImageKey   String?          @map("cover_image_key")
@@ -183,13 +156,16 @@ model Article {
   tags            String[]         @default([])
   isFeatured      Boolean          @default(false) @map("is_featured")
   featuredAt      DateTime?        @map("featured_at") @db.Timestamptz(6)
-  viewCount       Int              @default(0) @map("view_count")
-  likesCount      Int              @default(0) @map("likes_count")
-  commentsEnabled Boolean          @default(true) @map("comments_enabled")
-  publishedAt     DateTime?        @map("published_at") @db.Timestamptz(6)
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  viewCount             Int              @default(0) @map("view_count")
+  likesCount            Int              @default(0) @map("likes_count")
+  commentsEnabled       Boolean          @default(true) @map("comments_enabled")
+  moderateBeforePublish Boolean          @default(false) @map("moderate_before_publish")
+  status                PostStatus       @default(DRAFT)
+  publishedAt           DateTime?        @map("published_at") @db.Timestamptz(6)
+  scheduledAt           DateTime?        @map("scheduled_at") @db.Timestamptz(6)
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(6)
   comments        ArticleComment[]
   likes           ArticleLike[]
   shares          ArticleShare[]
@@ -199,6 +175,7 @@ model Article {
 
   @@index([authorId])
   @@index([slug])
+  @@index([type])
   @@index([categoryId])
   @@index([isFeatured, featuredAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
@@ -287,10 +264,17 @@ model JobPost {
   salaryMax      Decimal?         @map("salary_max") @db.Decimal(20, 8)
   salaryCurrency String?          @map("salary_currency")
   applicationUrl String?          @map("application_url")
-  status         JobStatus        @default(DRAFT)
+  status         PostStatus       @default(DRAFT)
   deadline       DateTime?        @db.Timestamptz(6)
+  department     String?
+  jobLevels      String?          @map("job_levels")
+  candidateLocation String?      @map("candidate_location")
+  requiredSkills String?          @map("required_skills")
+  salaryRange    String?          @map("salary_range")
+  acceptInternalMessages Boolean  @default(true) @map("accept_internal_messages")
   viewCount      Int              @default(0) @map("view_count")
   publishedAt    DateTime?        @map("published_at") @db.Timestamptz(6)
+  scheduledAt    DateTime?        @map("scheduled_at") @db.Timestamptz(6)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(6)
@@ -343,10 +327,18 @@ model Airdrop {
   coverImageKey String?              @map("cover_image_key")
   startDate     DateTime             @map("start_date") @db.Timestamptz(6)
   endDate       DateTime?            @map("end_date") @db.Timestamptz(6)
-  viewCount     Int                  @default(0) @map("view_count")
-  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt     DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  totalSupply         Decimal?             @map("total_supply") @db.Decimal(20, 8)
+  perParticipantCap   Decimal?             @map("per_participant_cap") @db.Decimal(20, 8)
+  maxParticipants     Int?                 @map("max_participants")
+  requireWalletAddress Boolean             @default(false) @map("require_wallet_address")
+  requireSocialFollow  Boolean             @default(false) @map("require_social_follow")
+  status              PostStatus           @default(DRAFT)
+  viewCount           Int                  @default(0) @map("view_count")
+  publishedAt         DateTime?            @map("published_at") @db.Timestamptz(6)
+  scheduledAt         DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
   participants  AirdropParticipant[]
   tasks         AirdropTask[]
   owner         User                 @relation(fields: [ownerId], references: [id])
@@ -399,10 +391,19 @@ model AmbassadorProgram {
   startDate       DateTime?               @map("start_date") @db.Timestamptz(6)
   endDate         DateTime?               @map("end_date") @db.Timestamptz(6)
   maxParticipants Int?                    @map("max_participants")
-  viewCount       Int                     @default(0) @map("view_count")
-  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  openSpots               Int?                    @map("open_spots")
+  applicationDeadline     DateTime?               @map("application_deadline") @db.Timestamptz(6)
+  perksAndBenefits       String?                 @map("perks_and_benefits")
+  requiredSkills         String?                 @map("required_skills")
+  regionTags              String[]                @default([]) @map("region_tags")
+  requireApplicationLetter Boolean                @default(false) @map("require_application_letter")
+  status                  PostStatus              @default(DRAFT)
+  viewCount               Int                     @default(0) @map("view_count")
+  publishedAt             DateTime?               @map("published_at") @db.Timestamptz(6)
+  scheduledAt             DateTime?               @map("scheduled_at") @db.Timestamptz(6)
+  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt               DateTime?               @map("deleted_at") @db.Timestamptz(6)
   applications    AmbassadorApplication[]
   owner           User                    @relation(fields: [ownerId], references: [id])
 
@@ -431,67 +432,8 @@ model AmbassadorApplication {
   @@map("ambassador_applications")
 }
 
-model Event {
-  id             String          @id @default(uuid()) @db.Uuid
-  ownerId        String          @map("owner_id") @db.Uuid
-  title          String
-  slug           String          @unique
-  description    String
-  bannerImageKey String?         @map("banner_image_key")
-  venueType      VenueType       @default(ONLINE) @map("venue_type")
-  platform       String?
-  meetingUrl     String?         @map("meeting_url")
-  address        String?
-  city           String?
-  country        String?
-  contactEmail   String?         @map("contact_email")
-  contactPhone   String?         @map("contact_phone")
-  eventDate      DateTime        @map("event_date") @db.Timestamptz(6)
-  endDate        DateTime?       @map("end_date") @db.Timestamptz(6)
-  timezone       String?
-  videoUrl       String?         @map("video_url")
-  viewCount      Int             @default(0) @map("view_count")
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime?       @map("deleted_at") @db.Timestamptz(6)
-  attendees      EventAttendee[]
-  media          EventMedia[]
-  owner          User            @relation(fields: [ownerId], references: [id])
+// Event models removed and merged into Article
 
-  @@index([ownerId])
-  @@index([slug])
-  @@index([eventDate])
-  @@index([venueType])
-  @@index([deletedAt])
-  @@map("events")
-}
-
-model EventAttendee {
-  id        String   @id @default(uuid()) @db.Uuid
-  eventId   String   @map("event_id") @db.Uuid
-  userId    String?  @map("user_id") @db.Uuid
-  email     String?
-  name      String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-
-  @@index([eventId])
-  @@map("event_attendees")
-}
-
-model EventMedia {
-  id        String   @id @default(uuid()) @db.Uuid
-  eventId   String   @map("event_id") @db.Uuid
-  mediaKey  String   @map("media_key")
-  mediaType String   @map("media_type")
-  caption   String?
-  sortOrder Int      @default(0) @map("sort_order")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-
-  @@index([eventId])
-  @@map("event_media")
-}
 
 model Project {
   id            String              @id @default(uuid()) @db.Uuid
@@ -509,7 +451,19 @@ model Project {
   whitepaperKey String?             @map("whitepaper_key")
   introVideoUrl String?             @map("intro_video_url")
   socialLinks   Json                @default("{}") @map("social_links")
+  tagline       String?
+  launchDate    DateTime?           @map("launch_date") @db.Timestamptz(6)
+  totalRaised   Decimal?            @map("total_raised") @db.Decimal(20, 8)
+  contactAddress String?            @map("contact_address")
+  investors     String?
+  fundingRound  String?           @map("funding_round")
+  fundingDate   DateTime?         @map("funding_date") @db.Timestamptz(6)
+  fundsAllocated String?          @map("funds_allocated")
+  announcementLink String?           @map("announcement_link")
+  status        PostStatus          @default(DRAFT)
   viewCount     Int                 @default(0) @map("view_count")
+  publishedAt   DateTime?           @map("published_at") @db.Timestamptz(6)
+  scheduledAt   DateTime?           @map("scheduled_at") @db.Timestamptz(6)
   createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt     DateTime?           @map("deleted_at") @db.Timestamptz(6)
@@ -862,11 +816,18 @@ enum AccountStatus {
   DEACTIVATED
 }
 
-enum JobStatus {
+enum PostStatus {
   DRAFT
-  ACTIVE
-  CLOSED
-  EXPIRED
+  PUBLISHED
+  SCHEDULED
+}
+
+enum CreationType {
+  ARTICLE
+  AIRDROP
+  AMBASSADOR
+  JOB
+  PROJECT
 }
 
 enum JobType {
@@ -887,6 +848,19 @@ enum AirdropType {
   AIRDROP
   BOUNTY
   TESTNET
+}
+
+enum ArticleType {
+  ARTICLE
+  NEWS
+  INSIGHT
+  PROJECT_UPDATE
+  TOKENOMICS
+  TECHNOLOGY
+  COMMUNITY
+  ANNOUNCEMENT
+  TUTORIAL
+  EVENT
 }
 
 enum VenueType {

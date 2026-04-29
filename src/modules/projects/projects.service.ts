@@ -7,6 +7,12 @@ import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  CreateProjectDto,
+  CreateProjectUpdateDto,
+  ProjectQueryDto,
+  UpdateProjectDto,
+} from "./dto/project.dto";
 
 @Injectable()
 export class ProjectsService {
@@ -15,7 +21,7 @@ export class ProjectsService {
     private redisService: RedisService,
   ) {}
 
-  async create(ownerId: string, data: any) {
+  async create(ownerId: string, data: CreateProjectDto) {
     const slug = await this.generateUniqueSlug(data.name);
     const project = await this.prisma.project.create({
       data: {
@@ -33,11 +39,23 @@ export class ProjectsService {
         whitepaperKey: data.whitepaperKey,
         introVideoUrl: data.introVideoUrl,
         socialLinks: data.socialLinks || {},
-        contracts: data.contracts
-          ? { createMany: { data: data.contracts } }
+        tagline: data.tagline,
+        launchDate: data.launchDate,
+        totalRaised: data.totalRaised,
+        contactAddress: data.contactAddress,
+        investors: data.investors,
+        fundingRound: data.fundingRound,
+        fundingDate: data.fundingDate,
+        fundsAllocated: data.fundsAllocated,
+        announcementLink: data.announcementLink,
+        status: (data.status as any) || "DRAFT",
+        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        scheduledAt: data.scheduledAt,
+        contracts: (data as any).contracts
+          ? { createMany: { data: (data as any).contracts } }
           : undefined,
-        teamMembers: data.teamMembers
-          ? { createMany: { data: data.teamMembers } }
+        teamMembers: (data as any).teamMembers
+          ? { createMany: { data: (data as any).teamMembers } }
           : undefined,
       },
       include: {
@@ -50,14 +68,15 @@ export class ProjectsService {
     return project;
   }
 
-  async findAll(
-    query: PaginationQueryDto & { category?: string; blockchain?: string },
-  ) {
+  async findAll(query: ProjectQueryDto) {
     const cacheKey = `projects:list:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
-    const where: any = { deletedAt: null };
+    const where: any = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
+    };
     if (query.search) {
       where.OR = [
         { name: { contains: query.search, mode: "insensitive" } },
@@ -116,7 +135,12 @@ export class ProjectsService {
     return project;
   }
 
-  async update(id: string, userId: string, userRole: string, data: any) {
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateProjectDto,
+  ) {
     const project = await this.prisma.project.findUnique({ where: { id } });
     if (!project || project.deletedAt) throw new NotFoundException("Not found");
     if (project.ownerId !== userId && userRole !== "ADMIN")
@@ -124,17 +148,9 @@ export class ProjectsService {
     const updated = await this.prisma.project.update({
       where: { id },
       data: {
-        name: data.name,
-        description: data.description,
-        logoKey: data.logoKey,
-        bannerKey: data.bannerKey,
-        category: data.category,
-        blockchain: data.blockchain,
-        tokenTicker: data.tokenTicker,
-        websiteUrl: data.websiteUrl,
-        whitepaperUrl: data.whitepaperUrl,
-        introVideoUrl: data.introVideoUrl,
-        socialLinks: data.socialLinks,
+        ...(data as any),
+        publishedAt:
+          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
       },
       include: {
         owner: { include: { profile: true } },
@@ -159,7 +175,11 @@ export class ProjectsService {
     return { message: "Project deleted" };
   }
 
-  async createUpdate(projectId: string, userId: string, data: any) {
+  async createUpdate(
+    projectId: string,
+    userId: string,
+    data: CreateProjectUpdateDto,
+  ) {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
     });

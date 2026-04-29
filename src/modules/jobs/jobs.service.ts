@@ -8,6 +8,7 @@ import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import { CreateJobDto, JobQueryDto, UpdateJobDto } from "./dto/job.dto";
 
 @Injectable()
 export class JobsService {
@@ -16,7 +17,7 @@ export class JobsService {
     private redisService: RedisService,
   ) {}
 
-  async create(ownerId: string, data: any) {
+  async create(ownerId: string, data: CreateJobDto) {
     const slug = await this.generateUniqueSlug(data.title);
 
     const job = await this.prisma.jobPost.create({
@@ -36,9 +37,16 @@ export class JobsService {
         salaryMax: data.salaryMax,
         salaryCurrency: data.salaryCurrency,
         applicationUrl: data.applicationUrl,
-        status: data.status || "DRAFT",
+        status: (data.status as any) || "DRAFT",
         deadline: data.deadline,
-        publishedAt: data.status === "ACTIVE" ? new Date() : undefined,
+        department: data.department,
+        jobLevels: data.jobLevels,
+        candidateLocation: data.candidateLocation,
+        requiredSkills: data.requiredSkills,
+        salaryRange: data.salaryRange,
+        acceptInternalMessages: data.acceptInternalMessages || false,
+        publishedAt: data.status === "PUBLISHED" ? new Date() : undefined,
+        scheduledAt: data.scheduledAt,
       },
       include: { owner: { include: { profile: true } }, category: true },
     });
@@ -47,18 +55,15 @@ export class JobsService {
     return job;
   }
 
-  async findAll(
-    query: PaginationQueryDto & {
-      jobType?: string;
-      locationType?: string;
-      categoryId?: string;
-    },
-  ) {
+  async findAll(query: JobQueryDto) {
     const cacheKey = `jobs:list:${JSON.stringify(query)}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
-    const where: any = { deletedAt: null, status: "ACTIVE" };
+    const where: any = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
+    };
     if (query.search) {
       where.OR = [
         { title: { contains: query.search, mode: "insensitive" } },
@@ -114,7 +119,12 @@ export class JobsService {
     return job;
   }
 
-  async update(id: string, userId: string, userRole: string, data: any) {
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateJobDto,
+  ) {
     const job = await this.prisma.jobPost.findUnique({ where: { id } });
     if (!job || job.deletedAt) throw new NotFoundException("Job not found");
     if (job.ownerId !== userId && userRole !== "ADMIN") {
@@ -123,7 +133,11 @@ export class JobsService {
 
     const updated = await this.prisma.jobPost.update({
       where: { id },
-      data,
+      data: {
+        ...(data as any),
+        publishedAt:
+          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+      },
       include: { owner: { include: { profile: true } }, category: true },
     });
 
@@ -147,7 +161,7 @@ export class JobsService {
 
   async apply(jobId: string, applicantId: string, data: any) {
     const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job || job.deletedAt || job.status !== "ACTIVE") {
+    if (!job || job.deletedAt || (job.status as any) !== "PUBLISHED") {
       throw new NotFoundException("Job not found or not active");
     }
     if (job.ownerId === applicantId) {

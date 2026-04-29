@@ -264,3 +264,55 @@ export class SetupMfaDto {
   @IsNotEmpty()
   totpCode: string;
 }
+
+export class AuthUserDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  email: string;
+
+  @ApiProperty({
+    enum: ["INDIVIDUAL", "PUBLISHER", "PROJECT_OWNER", "RESEARCHER", "ADMIN"],
+  })
+  role: string;
+
+  @ApiProperty()
+  isEmailVerified: boolean;
+}
+
+export class AuthResponseDto {
+  @ApiProperty({ description: "JWT access token" })
+  accessToken: string;
+
+  @ApiProperty({ type: AuthUserDto })
+  user: AuthUserDto;
+}
+
+export class RegisterResponseDto {
+  @ApiProperty({
+    example: "Registration successful. Please verify your email.",
+  })
+  message: string;
+
+  @ApiProperty({ type: AuthUserDto })
+  user: AuthUserDto;
+}
+
+export class MessageResponseDto {
+  @ApiProperty()
+  message: string;
+}
+
+export class MfaSetupResponseDto {
+  @ApiProperty({ description: "OTP auth URI for QR code generation" })
+  otpAuthUrl: string;
+
+  @ApiProperty({ description: "Base32 secret for manual entry" })
+  secret: string;
+}
+
+export class MfaVerifyResponseDto {
+  @ApiProperty({ example: "MFA enabled successfully" })
+  message: string;
+}

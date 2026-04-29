@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from "@nestjs/common";
-import { Response } from "express";
+import { Request, Response } from "express";
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -15,6 +15,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+    const request = ctx.getRequest<Request>();
+    const requestId = request.headers["x-request-id"] as string | undefined;
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code = "INTERNAL_SERVER_ERROR";
@@ -39,9 +41,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       // Map HTTP status to error code
       code = this.getErrorCode(status);
     } else if (exception instanceof Error) {
-      message = exception.message;
       this.logger.error(
-        `Unhandled exception: ${exception.message}`,
+        `Unhandled exception [requestId=${requestId}]: ${exception.message}`,
         exception.stack,
       );
     }

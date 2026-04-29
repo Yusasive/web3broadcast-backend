@@ -1,10 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { RedisService } from "../../redis/redis.service";
 
 export interface GeoResult {
   countryCode: string;
   countryName: string;
+  state?: string;
+  city?: string;
   suggestedLocale: string;
 }
 
@@ -16,6 +18,7 @@ const COUNTRY_TO_LOCALE: Record<string, string> = {
   CA: "en",
   NZ: "en",
   IE: "en",
+  NG: "en", // Nigeria
   SA: "ar",
   AE: "ar",
   EG: "ar",
@@ -47,6 +50,7 @@ const COUNTRY_TO_LOCALE: Record<string, string> = {
 export class GeoService {
   private readonly provider: string;
   private readonly CACHE_TTL = 86400; // 24 hours
+  private readonly logger = new Logger(GeoService.name);
 
   constructor(
     private readonly configService: ConfigService,
@@ -56,26 +60,28 @@ export class GeoService {
   }
 
   async detectFromIp(ip: string): Promise<GeoResult> {
+    this.logger.debug(`Detecting geolocation for IP: ${ip}`);
+
     // Don't geolocate loopback or private IPs
-    if (
-      !ip ||
-      ip === "::1" ||
-      ip === "127.0.0.1" ||
-      ip.startsWith("192.168.") ||
-      ip.startsWith("10.")
-    ) {
+    if (this.isPrivateOrLocalIp(ip)) {
+      this.logger.warn(`IP ${ip} is private/local, returning default location`);
       return { countryCode: "US", countryName: "Local", suggestedLocale: "en" };
     }
 
     const cacheKey = `geo:${ip}`;
     const cached = await this.redisService.getJson<GeoResult>(cacheKey);
-    if (cached) return cached;
+    if (cached) {
+      this.logger.debug(`Cache hit for IP: ${ip}`);
+      return cached;
+    }
 
     try {
       const result = await this.fetchFromIpApi(ip);
+      this.logger.debug(`Geo result for IP ${ip}:`, result);
       await this.redisService.setJson(cacheKey, result, this.CACHE_TTL);
       return result;
-    } catch {
+    } catch (error) {
+      this.logger.error(`Failed to fetch geolocation for IP ${ip}:`, error);
       return {
         countryCode: "US",
         countryName: "Unknown",
@@ -84,12 +90,39 @@ export class GeoService {
     }
   }
 
+  private isPrivateOrLocalIp(ip: string): boolean {
+    if (!ip) return true;
+
+    // IPv6 loopback
+    if (ip === "::1") return true;
+
+    // IPv4 loopback
+    if (ip === "127.0.0.1") return true;
+
+    // Private IPv4 ranges
+    if (ip.startsWith("192.168.")) return true;
+    if (ip.startsWith("10.")) return true;
+    // RFC 1918: 172.16.0.0/12 (172.16.x.x – 172.31.x.x)
+    if (ip.startsWith("172.")) {
+      const second = parseInt(ip.split(".")[1], 10);
+      if (second >= 16 && second <= 31) return true;
+    }
+    if (ip.startsWith("169.254.")) return true; // Link-local
+
+    // IPv6 private ranges
+    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // ULA
+    if (ip.startsWith("fe80")) return true; // Link-local
+
+    return false;
+  }
+
   private async fetchFromIpApi(ip: string): Promise<GeoResult> {
-    const url = `http://ip-api.com/json/${ip}?fields=status,country,countryCode`;
+    const url = `https://ip-api.com/json/${ip}?fields=status,country,countryCode,regionName,city`;
     const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
     const data: any = await response.json();
 
     if (data.status !== "success") {
+      this.logger.warn(`ip-api.com failed for IP ${ip}: ${data.query}`);
       return {
         countryCode: "US",
         countryName: "Unknown",
@@ -99,8 +132,16 @@ export class GeoService {
 
     const countryCode: string = data.countryCode || "US";
     const countryName: string = data.country || "Unknown";
+    const state: string = data.regionName || "";
+    const city: string = data.city || "";
     const suggestedLocale = COUNTRY_TO_LOCALE[countryCode] || "en";
 
-    return { countryCode, countryName, suggestedLocale };
+    return {
+      countryCode,
+      countryName,
+      state: state || undefined,
+      city: city || undefined,
+      suggestedLocale,
+    };
   }
 }

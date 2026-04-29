@@ -1,22 +1,69 @@
-import { Injectable, OnModuleDestroy } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import Redis from "ioredis";
+import { getRedisConfig } from "./redis.utils";
 
 @Injectable()
 export class RedisService implements OnModuleDestroy {
   public readonly client: Redis;
+  private readonly logger = new Logger(RedisService.name);
 
   constructor(private configService: ConfigService) {
-    const redisUrl = this.configService.get<string>("REDIS_URL");
-    this.client = redisUrl
-      ? new Redis(redisUrl, { maxRetriesPerRequest: null })
+    const config = getRedisConfig(this.configService);
+
+    const maskedUrl = config.url
+      ? config.url.replace(/:[^:@]+@/, ":****@")
+      : `${config.host}:${config.port}`;
+    this.logger.log(`Connecting to ${maskedUrl}...`);
+    this.logger.log(
+      `Config: TLS=${!!config.tls}, Family=${config.family}, MaxRetries=null`,
+    );
+
+    this.client = config.url
+      ? new Redis(config.url, {
+          tls: config.tls,
+          connectTimeout: config.connectTimeout,
+          maxRetriesPerRequest: config.maxRetriesPerRequest,
+          keepAlive: config.keepAlive,
+          retryStrategy: config.retryStrategy,
+          family: config.family,
+        })
       : new Redis({
-          host: this.configService.get<string>("REDIS_HOST", "localhost"),
-          port: this.configService.get<number>("REDIS_PORT", 6379),
-          password:
-            this.configService.get<string>("REDIS_PASSWORD") || undefined,
-          maxRetriesPerRequest: null,
+          host: config.host,
+          port: config.port,
+          password: config.password,
+          username: config.username,
+          tls: config.tls,
+          connectTimeout: config.connectTimeout,
+          maxRetriesPerRequest: config.maxRetriesPerRequest,
+          keepAlive: config.keepAlive,
+          retryStrategy: config.retryStrategy,
+          family: config.family,
         });
+
+    this.client.on("error", (error) => {
+      this.logger.error("Error:", error);
+    });
+
+    this.client.on("connect", () => {
+      this.logger.log("Connected to server (TCP established)");
+    });
+
+    this.client.on("ready", () => {
+      this.logger.log("Ready to accept commands");
+    });
+
+    this.client.on("reconnecting", (delay: number) => {
+      this.logger.log(`Reconnecting in ${delay}ms...`);
+    });
+
+    this.client.on("close", () => {
+      this.logger.warn("Connection closed");
+    });
+
+    this.client.on("end", () => {
+      this.logger.error("Connection ended permanently");
+    });
   }
 
   async onModuleDestroy() {
@@ -42,10 +89,20 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async delPattern(pattern: string): Promise<void> {
-    const keys = await this.client.keys(pattern);
-    if (keys.length > 0) {
-      await this.client.del(...keys);
-    }
+    let cursor = "0";
+    do {
+      const [nextCursor, keys] = await this.client.scan(
+        cursor,
+        "MATCH",
+        pattern,
+        "COUNT",
+        100,
+      );
+      cursor = nextCursor;
+      if (keys.length > 0) {
+        await this.client.del(...keys);
+      }
+    } while (cursor !== "0");
   }
 
   async getJson<T>(key: string): Promise<T | null> {

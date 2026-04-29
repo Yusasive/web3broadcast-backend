@@ -27,7 +27,9 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException("Authentication required");
     }
 
-    const hasRole = requiredRoles.some((role) => user.role === role);
+    const hasRole = requiredRoles.some(
+      (role) => user.role?.toLowerCase() === role.toLowerCase(),
+    );
 
     if (!hasRole) {
       throw new ForbiddenException(

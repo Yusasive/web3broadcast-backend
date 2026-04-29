@@ -5,6 +5,7 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import helmet from "helmet";
 import * as cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
+import { GlobalExceptionFilter } from "@common/filters/global-exception.filter";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -30,6 +31,9 @@ async function bootstrap() {
   // ── Global Prefix ──
   const apiPrefix = configService.get<string>("API_PREFIX", "api/v1");
   app.setGlobalPrefix(apiPrefix);
+
+  // ── Exception Handling ──
+  app.useGlobalFilters(new GlobalExceptionFilter());
 
   // ── Validation ──
   app.useGlobalPipes(
@@ -58,12 +62,10 @@ async function bootstrap() {
       })
       .addTag("Auth", "Authentication & authorization")
       .addTag("Users", "User management")
-      .addTag("News", "Admin news posts")
-      .addTag("Articles", "User articles")
+      .addTag("Articles", "Articles, news, insights & events")
       .addTag("Jobs", "Job listings")
       .addTag("Airdrops", "Airdrops, bounties & testnets")
       .addTag("Ambassador", "Ambassador programs")
-      .addTag("Events", "Events")
       .addTag("Projects", "Project directory")
       .addTag("Research", "Research papers")
       .addTag("Contact", "Contact form")
@@ -87,6 +89,7 @@ async function bootstrap() {
   }
 
   // ── Start ──
+  app.enableShutdownHooks();
   const port = configService.get<number>("PORT", 3000);
   await app.listen(port);
   console.log(`🚀 Web3Broadcast API running on http://localhost:${port}`);

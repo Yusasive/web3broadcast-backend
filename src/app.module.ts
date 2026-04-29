@@ -1,5 +1,7 @@
-import { Module } from "@nestjs/common";
+import { Module, MiddlewareConsumer, NestModule } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import * as Joi from "joi";
+import { RequestIdMiddleware } from "./common/middleware/request-id.middleware";
 import { HealthController } from "./health.controller";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
@@ -7,12 +9,10 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
-import { NewsModule } from "./modules/news/news.module";
 import { ArticlesModule } from "./modules/articles/articles.module";
 import { JobsModule } from "./modules/jobs/jobs.module";
 import { AirdropsModule } from "./modules/airdrops/airdrops.module";
 import { AmbassadorModule } from "./modules/ambassador/ambassador.module";
-import { EventsModule } from "./modules/events/events.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { ResearchModule } from "./modules/research/research.module";
 import { ContactModule } from "./modules/contact/contact.module";
@@ -35,6 +35,20 @@ import { GeoModule } from "./modules/geo/geo.module";
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ".env",
+      validationSchema: Joi.object({
+        NODE_ENV: Joi.string()
+          .valid("development", "staging", "production")
+          .default("development"),
+        PORT: Joi.number().default(3000),
+        DATABASE_URL: Joi.string().required(),
+        REDIS_HOST: Joi.string().default("localhost"),
+        REDIS_PORT: Joi.number().default(6379),
+        JWT_ACCESS_SECRET: Joi.string().min(32).required(),
+        JWT_ACCESS_EXPIRY: Joi.string().default("15m"),
+        JWT_REFRESH_EXPIRY: Joi.string().default("30d"),
+        FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
+        CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
+      }),
     }),
 
     // ── Rate Limiting ──
@@ -53,12 +67,10 @@ import { GeoModule } from "./modules/geo/geo.module";
     // ── Feature Modules ──
     AuthModule,
     UsersModule,
-    NewsModule,
     ArticlesModule,
     JobsModule,
     AirdropsModule,
     AmbassadorModule,
-    EventsModule,
     ProjectsModule,
     ResearchModule,
     ContactModule,
@@ -81,4 +93,8 @@ import { GeoModule } from "./modules/geo/geo.module";
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestIdMiddleware).forRoutes("*");
+  }
+}

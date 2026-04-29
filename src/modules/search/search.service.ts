@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { createHash } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 
@@ -25,19 +26,14 @@ export class SearchService {
     limit: number = 10,
   ): Promise<{ data: SearchResult[]; total: number }> {
     if (!query || query.length < 2) return { data: [], total: 0 };
+    if (query.length > 200) return { data: [], total: 0 };
 
-    const cacheKey = `search:${query}:${types?.join(",")}:${page}:${limit}`;
+    const queryHash = createHash("sha256").update(query).digest("hex");
+    const cacheKey = `search:${queryHash}:${types?.join(",")}:${page}:${limit}`;
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached as any;
 
-    const searchTypes = types || [
-      "news",
-      "articles",
-      "jobs",
-      "airdrops",
-      "events",
-      "projects",
-    ];
+    const searchTypes = types || ["articles", "jobs", "airdrops", "projects"];
     const results: SearchResult[] = [];
 
     const searchPromises = searchTypes.map((type) =>
@@ -76,32 +72,6 @@ export class SearchService {
     const where = { deletedAt: null };
 
     switch (type) {
-      case "news": {
-        const items = await this.prisma.news.findMany({
-          where: {
-            ...where,
-            OR: [{ title: searchCondition }, { content: searchCondition }],
-          },
-          select: {
-            id: true,
-            title: true,
-            excerpt: true,
-            slug: true,
-            createdAt: true,
-          },
-          take: limit,
-        });
-        return items.map(
-          (i: any): SearchResult => ({
-            type: "news",
-            id: i.id,
-            title: i.title,
-            excerpt: i.excerpt || undefined,
-            slug: i.slug,
-            createdAt: i.createdAt,
-          }),
-        );
-      }
       case "articles": {
         const items = await this.prisma.article.findMany({
           where: {
@@ -132,7 +102,7 @@ export class SearchService {
         const items = await this.prisma.jobPost.findMany({
           where: {
             ...where,
-            status: "ACTIVE",
+            status: "PUBLISHED",
             OR: [{ title: searchCondition }, { company: searchCondition }],
           },
           select: { id: true, title: true, slug: true, createdAt: true },
@@ -160,25 +130,6 @@ export class SearchService {
         return items.map(
           (i: any): SearchResult => ({
             type: "airdrops",
-            id: i.id,
-            title: i.title,
-            slug: i.slug,
-            createdAt: i.createdAt,
-          }),
-        );
-      }
-      case "events": {
-        const items = await this.prisma.event.findMany({
-          where: {
-            ...where,
-            OR: [{ title: searchCondition }, { description: searchCondition }],
-          },
-          select: { id: true, title: true, slug: true, createdAt: true },
-          take: limit,
-        });
-        return items.map(
-          (i: any): SearchResult => ({
-            type: "events",
             id: i.id,
             title: i.title,
             slug: i.slug,

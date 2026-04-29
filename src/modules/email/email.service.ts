@@ -70,16 +70,34 @@ export class EmailService {
     template: T,
     data: EmailTemplateData[T],
   ) {
-    await this.emailQueue.add(
-      "send",
-      { to, template, data } as SendEmailJobData<T>,
-      {
-        attempts: 3,
-        backoff: { type: "exponential", delay: 5000 },
-        removeOnComplete: 100,
-        removeOnFail: 500,
-      },
-    );
-    this.logger.log(`Email queued: template=${template} to=${to}`);
+    const QUEUE_TIMEOUT_MS = 5000; // 5 seconds timeout for queuing
+
+    try {
+      await Promise.race([
+        this.emailQueue.add(
+          "send",
+          { to, template, data } as SendEmailJobData<T>,
+          {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
+            removeOnComplete: 100,
+            removeOnFail: 500,
+          },
+        ),
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Queue timeout exceeded")),
+            QUEUE_TIMEOUT_MS,
+          ),
+        ),
+      ]);
+      this.logger.log(`Email queued: template=${template} to=${to}`);
+    } catch (error) {
+      this.logger.error(
+        `Failed to queue email: template=${template} to=${to}. Error: ${error.message}`,
+      );
+      // We don't re-throw here to prevent hanging the HTTP response.
+      // The user will still get a response, even if the email fails to queue.
+    }
   }
 }

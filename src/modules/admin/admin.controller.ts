@@ -9,7 +9,18 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { ApiTags, ApiOperation, ApiBearerAuth } from "@nestjs/swagger";
+import {
+  ApiTags,
+  ApiOperation,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiNotFoundResponse,
+  ApiForbiddenResponse,
+  ApiUnauthorizedResponse,
+  ApiBadRequestResponse,
+  ApiParam,
+  ApiBody,
+} from "@nestjs/swagger";
 import { AdminService } from "./admin.service";
 import { JwtAuthGuard, RolesGuard } from "../../common/guards";
 import { Roles, UserRole, CurrentUser } from "../../common/decorators";
@@ -20,23 +31,58 @@ import { PaginationQueryDto } from "../../common/dto";
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(UserRole.ADMIN)
 @ApiBearerAuth("access-token")
+@ApiUnauthorizedResponse({
+  description: "Unauthorized — invalid or missing access token",
+})
+@ApiForbiddenResponse({ description: "Forbidden — Admin role required" })
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
   @Get("dashboard")
-  @ApiOperation({ summary: "Dashboard analytics overview" })
+  @ApiOperation({
+    summary: "Dashboard analytics overview",
+    description:
+      "Returns aggregated platform statistics: user counts, content counts, activity metrics, and recent audit entries.",
+  })
+  @ApiOkResponse({ description: "Dashboard stats returned successfully" })
   async getDashboard() {
     return this.adminService.getDashboardStats();
   }
 
   @Get("users")
-  @ApiOperation({ summary: "List all users (filterable)" })
+  @ApiOperation({
+    summary: "List all users",
+    description:
+      "Returns a paginated list of all platform users. Supports filtering by search keyword, role, and status.",
+  })
+  @ApiOkResponse({ description: "Paginated user list returned successfully" })
   async getUsers(@Query() query: PaginationQueryDto) {
     return this.adminService.getUsers(query);
   }
 
   @Patch("users/:userId/status")
-  @ApiOperation({ summary: "Freeze / unfreeze / deactivate user" })
+  @ApiOperation({
+    summary: "Update user status",
+    description:
+      "Freezes, unfreezes, or deactivates a user account. The acting admin is recorded in the audit log.",
+  })
+  @ApiParam({ name: "userId", description: "UUID of the target user" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["status"],
+      properties: {
+        status: {
+          type: "string",
+          enum: ["ACTIVE", "FROZEN", "DEACTIVATED"],
+          description: "New account status to apply",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "User status updated successfully" })
+  @ApiNotFoundResponse({ description: "User not found" })
+  @ApiBadRequestResponse({ description: "Invalid status value" })
   async updateUserStatus(
     @Param("userId") userId: string,
     @Body("status") status: string,
@@ -46,7 +92,14 @@ export class AdminController {
   }
 
   @Delete("users/:userId")
-  @ApiOperation({ summary: "Soft delete user" })
+  @ApiOperation({
+    summary: "Soft delete user",
+    description:
+      "Marks a user account as deleted without removing data from the database. Recorded in the audit log.",
+  })
+  @ApiParam({ name: "userId", description: "UUID of the user to delete" })
+  @ApiOkResponse({ description: "User deleted successfully" })
+  @ApiNotFoundResponse({ description: "User not found" })
   async deleteUser(
     @Param("userId") userId: string,
     @CurrentUser("sub") actorId: string,
@@ -54,20 +107,41 @@ export class AdminController {
     return this.adminService.deleteUser(userId, actorId);
   }
 
-  @Post("researchers/invite")
-  @ApiOperation({ summary: "Create researcher invite" })
-  async createResearcherInvite(@Body("email") email: string) {
-    return this.adminService.createResearcherInvite(email);
-  }
-
   @Get("feature-flags")
-  @ApiOperation({ summary: "List feature flags" })
+  @ApiOperation({
+    summary: "List feature flags",
+    description:
+      "Returns all platform feature flags and their current enabled/disabled state.",
+  })
+  @ApiOkResponse({ description: "Feature flags returned successfully" })
   async getFeatureFlags() {
     return this.adminService.getFeatureFlags();
   }
 
   @Patch("feature-flags/:key")
-  @ApiOperation({ summary: "Toggle feature flag" })
+  @ApiOperation({
+    summary: "Toggle feature flag",
+    description:
+      "Enables or disables a named feature flag. Changes are recorded in the audit log.",
+  })
+  @ApiParam({
+    name: "key",
+    description: "Feature flag key identifier (e.g. 'enable_airdrops')",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["value"],
+      properties: {
+        value: {
+          type: "boolean",
+          description: "true to enable, false to disable",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Feature flag updated successfully" })
+  @ApiNotFoundResponse({ description: "Feature flag not found" })
   async toggleFeatureFlag(
     @Param("key") key: string,
     @Body("value") value: boolean,
@@ -77,7 +151,40 @@ export class AdminController {
   }
 
   @Post("moderate")
-  @ApiOperation({ summary: "Moderate content (delete/feature/unfeature)" })
+  @ApiOperation({
+    summary: "Moderate content",
+    description:
+      "Performs a moderation action (delete, feature, or unfeature) on a given content entity. Supported entity types: article, job, airdrop, ambassador, project, research.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["entityType", "entityId", "action"],
+      properties: {
+        entityType: {
+          type: "string",
+          enum: [
+            "article",
+            "job",
+            "airdrop",
+            "ambassador",
+            "project",
+            "research",
+          ],
+          description: "Type of content entity to moderate",
+        },
+        entityId: { type: "string", description: "UUID of the target entity" },
+        action: {
+          type: "string",
+          enum: ["delete", "feature", "unfeature"],
+          description: "Moderation action to perform",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Moderation action applied successfully" })
+  @ApiNotFoundResponse({ description: "Entity not found" })
+  @ApiBadRequestResponse({ description: "Invalid entityType or action" })
   async moderateContent(
     @Body() data: { entityType: string; entityId: string; action: string },
     @CurrentUser("sub") actorId: string,
@@ -91,13 +198,23 @@ export class AdminController {
   }
 
   @Get("audit-log")
-  @ApiOperation({ summary: "View audit log" })
+  @ApiOperation({
+    summary: "View audit log",
+    description:
+      "Returns a paginated, chronologically ordered list of all admin actions performed on the platform.",
+  })
+  @ApiOkResponse({ description: "Audit log returned successfully" })
   async getAuditLog(@Query() query: PaginationQueryDto) {
     return this.adminService.getAuditLog(query);
   }
 
   @Get("contact-submissions")
-  @ApiOperation({ summary: "View contact form submissions" })
+  @ApiOperation({
+    summary: "View contact form submissions",
+    description:
+      "Returns a paginated list of all contact form submissions sent by users or visitors.",
+  })
+  @ApiOkResponse({ description: "Contact submissions returned successfully" })
   async getContactSubmissions(@Query() query: PaginationQueryDto) {
     return this.adminService.getContactSubmissions(query);
   }
