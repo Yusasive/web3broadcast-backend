@@ -139,6 +139,6 @@
     "basic-ftp": ">=5.2.0",
     "fast-xml-parser": ">=5.3.8",
     "file-type": ">=21.3.2",
-    "minimatch": ">=10.2.3"
+    "minimatch": "9.0.3"
   }
 }
