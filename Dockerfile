@@ -13,7 +13,7 @@ ENV DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public"
 
 # Install dependencies (including devDependencies for build)
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --loglevel=error
 
 # Copy source
 COPY . .
@@ -37,10 +37,8 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 
 # Install only production dependencies directly (avoids baking devDeps into image)
-# HUSKY=0 prevents the prepare script from invoking husky (a devDep not present here)
-ENV HUSKY=0
 COPY --from=builder /app/package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --loglevel=error
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/prisma ./prisma
