@@ -11,19 +11,20 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 # Dummy DATABASE_URL so prisma generate works at build time (no real DB needed)
 ENV DATABASE_URL="postgresql://user:password@localhost:5432/db?schema=public"
 
-# Install dependencies (including devDependencies for build)
+# Install all dependencies (postinstall runs prisma generate)
 COPY package*.json ./
 COPY prisma ./prisma
 RUN npm ci --loglevel=error
 
-# Copy source
+# Copy source and build
 COPY . .
-
-# Build NestJS
 RUN npm run build
 
 # Verify build output exists
 RUN test -f dist/main.js || (echo "ERROR: dist/main.js not found after build" && exit 1)
+
+# Remove devDependencies — native modules stay intact, no recompilation needed
+RUN npm prune --omit=dev
 
 # ─────────────────────────────────────────────
 # Stage 2: Runner (production image)
@@ -34,11 +35,10 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 WORKDIR /app
 
-# Install only production dependencies directly (avoids baking devDeps into image)
+# Copy pruned production artifacts — no npm install in this stage
 COPY --from=builder /app/package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/prisma ./prisma
-RUN npm ci --omit=dev --loglevel=error
-
 COPY --from=builder /app/dist ./dist
 # Copy locale JSON files needed at runtime
 COPY --from=builder /app/src/modules/i18n/locales ./dist/modules/i18n/locales
