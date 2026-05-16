@@ -50,6 +50,36 @@ export class EmailService {
     });
   }
 
+  async sendSubscriptionConfirmationEmail(
+    to: string,
+    name: string | undefined,
+    categories: string[],
+    unsubscribeUrl: string,
+  ) {
+    return this.enqueue(to, "subscription_confirmation", {
+      name,
+      categories,
+      unsubscribeUrl,
+    });
+  }
+
+  async sendSubscriberNotificationEmail(
+    to: string,
+    category: string,
+    title: string,
+    description: string,
+    link: string,
+    unsubscribeUrl: string,
+  ) {
+    return this.enqueue(to, "subscriber_notification", {
+      category,
+      title,
+      description,
+      link,
+      unsubscribeUrl,
+    });
+  }
+
   async sendContactAdminEmail(
     adminEmail: string,
     name: string,

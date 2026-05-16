@@ -559,6 +559,8 @@ model ResearcherProfile {
   id                String          @id @default(uuid()) @db.Uuid
   userId            String          @unique @map("user_id") @db.Uuid
   fullName          String          @map("full_name")
+  affiliation       String?
+  orcid             String?
   profilePictureKey String?         @map("profile_picture_key")
   biography         String?
   phone             String?
@@ -866,4 +868,18 @@ enum ArticleType {
 enum VenueType {
   ONLINE
   OFFLINE
+}
+
+model Subscriber {
+  id             String    @id @default(uuid()) @db.Uuid
+  email          String    @unique
+  name           String?
+  token          String    @unique @default(uuid()) @db.Uuid
+  isActive       Boolean   @default(true) @map("is_active")
+  categories     String[]  @default(["jobs", "airdrops", "ambassador", "projects"])
+  subscribedAt   DateTime  @default(now()) @map("subscribed_at") @db.Timestamptz(6)
+  unsubscribedAt DateTime? @map("unsubscribed_at") @db.Timestamptz(6)
+
+  @@index([isActive])
+  @@map("subscribers")
 }

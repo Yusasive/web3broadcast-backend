@@ -110,70 +110,74 @@ export class AuthService {
   }
 
   async registerResearcher(dto: RegisterResearcherDto) {
-    // Validate invite token
-    const invite = await this.prisma.researcherInvite.findUnique({
-      where: { token: dto.inviteToken },
-    });
-
-    if (!invite) {
-      throw new BadRequestException("Invalid invite token");
-    }
-    if (invite.usedAt) {
-      throw new BadRequestException("Invite token has already been used");
-    }
-    if (invite.expiresAt < new Date()) {
-      throw new BadRequestException("Invite token has expired");
-    }
-
     const email = dto.email.toLowerCase().trim();
 
-    // Check existing user
-    const existing = await this.prisma.user.findUnique({
-      where: { email },
-    });
+    const existing = await this.prisma.user.findUnique({ where: { email } });
     if (existing) {
       throw new ConflictException("An account with this email already exists");
     }
 
+    let educationData: unknown = [];
+    try {
+      educationData = JSON.parse(dto.education);
+    } catch {
+      throw new BadRequestException(
+        "Invalid education format — must be a JSON array",
+      );
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
-    // Create user + researcher profile in a transaction
-    const user = await this.prisma.$transaction(
-      async (tx: Prisma.TransactionClient) => {
-        const newUser = await tx.user.create({
-          data: {
-            email,
-            passwordHash,
-            role: Role.RESEARCHER,
-            status: AccountStatus.ACTIVE, // Pre-verified via invite
-            isVerified: true,
-            profile: {
-              create: {
-                firstName: dto.fullName.split(" ")[0],
-                lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
-                displayName: dto.fullName,
-              },
-            },
-            researcherProfile: {
-              create: {
-                fullName: dto.fullName,
-              },
-            },
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        passwordHash,
+        role: Role.RESEARCHER,
+        status: AccountStatus.PENDING_VERIFICATION,
+        profile: {
+          create: {
+            firstName: dto.fullName.split(" ")[0],
+            lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
+            displayName: dto.fullName,
+            bio: dto.bio,
+            country: dto.country,
           },
-        });
-
-        // Mark invite as used
-        await tx.researcherInvite.update({
-          where: { id: invite.id },
-          data: { usedAt: new Date() },
-        });
-
-        return newUser;
+        },
+        researcherProfile: {
+          create: {
+            fullName: dto.fullName,
+            biography: dto.bio,
+            affiliation: dto.affiliation,
+            orcid: dto.orcid,
+            education: educationData as Prisma.InputJsonValue,
+          },
+        },
       },
+    });
+
+    const verificationToken = randomBytes(32).toString("hex");
+    await this.prisma.emailVerification.create({
+      data: {
+        userId: user.id,
+        token: verificationToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const verifyUrl = `${frontendUrl}/verify-email?token=${verificationToken}`;
+    await this.emailService.sendVerificationEmail(
+      user.email,
+      dto.fullName.split(" ")[0],
+      verifyUrl,
     );
 
     return {
-      message: "Researcher registration successful.",
+      message:
+        "Researcher registration successful. Please check your email to verify your account.",
       userId: user.id,
     };
   }

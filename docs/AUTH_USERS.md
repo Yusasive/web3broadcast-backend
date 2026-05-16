@@ -86,21 +86,27 @@ Registers a new `INDIVIDUAL`, `PUBLISHER`, or `PROJECT_OWNER`. Sends a verificat
 
 ---
 
-### Register Researcher (Invite-Only)
-**`POST /auth/register/researcher?token=<inviteToken>`** — Public · Rate-limited (10 req/min)
+### Register Researcher
+**`POST /auth/register/researcher`** — Public · Rate-limited (10 req/min)
 
-Registers a `RESEARCHER` using a valid invite token (passed as a query param). The account is immediately active — no email verification required.
-
-**Query Parameter:**
-| Param | Type | Required | Description |
-|-------|------|----------|-------------|
-| `token` | string | Yes | Invite token received via email |
+Registers a `RESEARCHER` account. The account is immediately active — no email verification step is required.
 
 **Request Body:**
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `fullName` | string | Yes | Full name. Max 200 characters |
+| `email` | string | Yes | Email address |
+| `password` | string | Yes | Password. Min 8, max 128 characters |
+| `affiliation` | string | Yes | Academic or research institution (e.g. `"MIT"`). Max 200 characters |
+| `country` | string | Yes | Country of residence. Max 100 characters |
+| `bio` | string | Yes | Professional biography. Max 1000 characters |
+| `education` | string | Yes | Educational background as a JSON-encoded array string |
+| `orcid` | string | No | ORCID identifier (e.g. `"0000-0002-1825-0097"`). Max 50 characters |
+
 ```json
 {
   "fullName": "Dr. Jane Smith",
-  "inviteToken": "abc123...",
   "email": "jane@university.edu",
   "password": "StrongP@ssw0rd",
   "affiliation": "MIT",
@@ -120,7 +126,7 @@ Registers a `RESEARCHER` using a valid invite token (passed as a query param). T
 ```
 
 **Error responses:**
-- `400` — Invalid, expired, or already-used invite token
+- `400` — Validation error
 - `409` — Email already registered
 
 ---

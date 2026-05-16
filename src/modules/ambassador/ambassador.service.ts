@@ -13,12 +13,14 @@ import {
   CreateAmbassadorProgramDto,
   UpdateAmbassadorProgramDto,
 } from "./dto/ambassador.dto";
+import { SubscribersService } from "../subscribers/subscribers.service";
 
 @Injectable()
 export class AmbassadorService {
   constructor(
     private prisma: PrismaService,
     private redisService: RedisService,
+    private subscribersService: SubscribersService,
   ) {}
 
   async create(ownerId: string, data: CreateAmbassadorProgramDto) {
@@ -53,6 +55,13 @@ export class AmbassadorService {
       include: { owner: { include: { profile: true } } },
     });
     await this.redisService.delPattern("ambassador:*");
+
+    if (data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("ambassador", program.title, (program.description ?? "").slice(0, 200), `/ambassador/${program.slug}`)
+        .catch(() => {});
+    }
+
     return program;
   }
 
@@ -136,6 +145,13 @@ export class AmbassadorService {
       include: { owner: { include: { profile: true } } },
     });
     await this.redisService.delPattern("ambassador:*");
+
+    if ((program.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("ambassador", updated.title, (updated.description ?? "").slice(0, 200), `/ambassador/${updated.slug}`)
+        .catch(() => {});
+    }
+
     return updated;
   }
 

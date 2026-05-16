@@ -9,12 +9,14 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
 import { CreateJobDto, JobQueryDto, UpdateJobDto } from "./dto/job.dto";
+import { SubscribersService } from "../subscribers/subscribers.service";
 
 @Injectable()
 export class JobsService {
   constructor(
     private prisma: PrismaService,
     private redisService: RedisService,
+    private subscribersService: SubscribersService,
   ) {}
 
   async create(ownerId: string, data: CreateJobDto) {
@@ -52,6 +54,13 @@ export class JobsService {
     });
 
     await this.redisService.delPattern("jobs:list:*");
+
+    if (data.status === "PUBLISHED") {
+      this.subscribersService
+        .notifySubscribers("jobs", job.title, (job.description ?? "").slice(0, 200), `/jobs/${job.slug}`)
+        .catch(() => {});
+    }
+
     return job;
   }
 
@@ -142,6 +151,13 @@ export class JobsService {
     });
 
     await this.redisService.delPattern("jobs:*");
+
+    if ((job.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("jobs", updated.title, (updated.description ?? "").slice(0, 200), `/jobs/${updated.slug}`)
+        .catch(() => {});
+    }
+
     return updated;
   }
 

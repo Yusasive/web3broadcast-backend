@@ -129,11 +129,6 @@ export class RegisterResearcherDto {
   @MaxLength(200)
   fullName: string;
 
-  @ApiProperty({ description: "Invite token received via email" })
-  @IsString()
-  @IsNotEmpty()
-  inviteToken: string;
-
   @ApiProperty({
     example: "researcher@university.edu",
     description: "Email address",

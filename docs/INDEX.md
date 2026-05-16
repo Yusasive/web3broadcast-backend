@@ -28,6 +28,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Geo | /geo | IP geolocation |
 | Admin | /admin | Admin panel |
 | I18N | /i18n | Internationalization |
+| Subscribers | /subscribers | Newsletter subscriptions |
 
 ## Authentication
 
@@ -76,3 +77,4 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [PAGES.md](./PAGES.md) — CMS pages
 - [SEARCH.md](./SEARCH.md) — Global search
 - [STORAGE.md](./STORAGE.md) — File storage
+- [SUBSCRIBERS.md](./SUBSCRIBERS.md) — Newsletter subscriptions

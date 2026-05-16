@@ -13,12 +13,14 @@ import {
   ProjectQueryDto,
   UpdateProjectDto,
 } from "./dto/project.dto";
+import { SubscribersService } from "../subscribers/subscribers.service";
 
 @Injectable()
 export class ProjectsService {
   constructor(
     private prisma: PrismaService,
     private redisService: RedisService,
+    private subscribersService: SubscribersService,
   ) {}
 
   async create(ownerId: string, data: CreateProjectDto) {
@@ -65,6 +67,13 @@ export class ProjectsService {
       },
     });
     await this.redisService.delPattern("projects:*");
+
+    if (data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("projects", project.name, (project.description ?? "").slice(0, 200), `/projects/${project.slug}`)
+        .catch(() => {});
+    }
+
     return project;
   }
 
@@ -159,6 +168,13 @@ export class ProjectsService {
       },
     });
     await this.redisService.delPattern("projects:*");
+
+    if ((project.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("projects", updated.name, (updated.description ?? "").slice(0, 200), `/projects/${updated.slug}`)
+        .catch(() => {});
+    }
+
     return updated;
   }
 

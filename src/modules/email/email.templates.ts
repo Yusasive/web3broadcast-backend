@@ -3,7 +3,9 @@ export type EmailTemplate =
   | "password_reset"
   | "notification"
   | "researcher_invite"
-  | "contact_admin";
+  | "contact_admin"
+  | "subscription_confirmation"
+  | "subscriber_notification";
 
 export interface EmailTemplateData {
   email_verification: { name: string; verifyUrl: string; expiresIn: string };
@@ -15,6 +17,18 @@ export interface EmailTemplateData {
     email: string;
     subject: string;
     message: string;
+  };
+  subscription_confirmation: {
+    name?: string;
+    categories: string[];
+    unsubscribeUrl: string;
+  };
+  subscriber_notification: {
+    category: string;
+    title: string;
+    description: string;
+    link: string;
+    unsubscribeUrl: string;
   };
 }
 
@@ -149,6 +163,59 @@ export function renderTemplate<T extends EmailTemplate>(
                       <p style="margin:0;color:#cbd5e1;line-height:1.7;white-space:pre-wrap;">${d.message}</p>
                     </div>
                 `,
+        ),
+      };
+    }
+    case "subscription_confirmation": {
+      const d = data as EmailTemplateData["subscription_confirmation"];
+      const greeting = d.name ? `Hi, ${d.name}` : "Hi there";
+      const categoryLabels: Record<string, string> = {
+        jobs: "Job Listings",
+        airdrops: "Airdrops & Bounties",
+        ambassador: "Ambassador Programs",
+        projects: "Web3 Projects",
+      };
+      const categoryList = d.categories
+        .map((c) => `<li style="color:#94a3b8;padding:4px 0;">${categoryLabels[c] ?? c}</li>`)
+        .join("");
+      return {
+        subject: "You're subscribed to Web3Broadcast updates",
+        html: wrap(
+          "Subscription Confirmed",
+          `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">${greeting} 👋</h2>
+          <p style="color:#94a3b8;line-height:1.6;">You're now subscribed to Web3Broadcast. You'll receive email updates whenever new content is published in:</p>
+          <ul style="margin:16px 0;padding-left:20px;">${categoryList}</ul>
+          <p style="color:#64748b;font-size:13px;margin-top:24px;">
+            Don't want these emails? <a href="${d.unsubscribeUrl}" style="color:#6b7e96;">Unsubscribe</a>
+          </p>
+          `,
+        ),
+      };
+    }
+    case "subscriber_notification": {
+      const d = data as EmailTemplateData["subscriber_notification"];
+      const categoryLabels: Record<string, string> = {
+        jobs: "New Job",
+        airdrops: "New Airdrop",
+        ambassador: "New Ambassador Program",
+        projects: "New Project",
+      };
+      const label = categoryLabels[d.category] ?? "New Update";
+      return {
+        subject: `${label}: ${d.title} — Web3Broadcast`,
+        html: wrap(
+          label,
+          `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">${d.title}</h2>
+          <p style="color:#94a3b8;line-height:1.6;">${d.description}</p>
+          <div style="text-align:center;margin:28px 0;">
+            <a href="${d.link}" style="${btnStyle}">View Details</a>
+          </div>
+          <p style="color:#64748b;font-size:13px;margin-top:24px;">
+            Don't want these emails? <a href="${d.unsubscribeUrl}" style="color:#6b7e96;">Unsubscribe</a>
+          </p>
+          `,
         ),
       };
     }

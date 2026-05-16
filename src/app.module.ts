@@ -27,6 +27,7 @@ import { EmailModule } from "./modules/email/email.module";
 import { ExportsModule } from "./modules/exports/exports.module";
 import { I18nModule } from "./modules/i18n/i18n.module";
 import { GeoModule } from "./modules/geo/geo.module";
+import { SubscribersModule } from "./modules/subscribers/subscribers.module";
 
 @Module({
   controllers: [HealthController],
@@ -88,6 +89,7 @@ import { GeoModule } from "./modules/geo/geo.module";
     ExportsModule,
     I18nModule,
     GeoModule,
+    SubscribersModule,
   ],
   providers: [
     {

@@ -13,12 +13,14 @@ import {
   CreateAirdropDto,
   UpdateAirdropDto,
 } from "./dto/airdrop.dto";
+import { SubscribersService } from "../subscribers/subscribers.service";
 
 @Injectable()
 export class AirdropsService {
   constructor(
     private prisma: PrismaService,
     private redisService: RedisService,
+    private subscribersService: SubscribersService,
   ) {}
 
   async create(ownerId: string, data: CreateAirdropDto) {
@@ -51,6 +53,13 @@ export class AirdropsService {
       include: { owner: { include: { profile: true } }, tasks: true },
     });
     await this.redisService.delPattern("airdrops:*");
+
+    if (data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("airdrops", airdrop.title, (airdrop.description ?? "").slice(0, 200), `/airdrops/${airdrop.slug}`)
+        .catch(() => {});
+    }
+
     return airdrop;
   }
 
@@ -165,6 +174,13 @@ export class AirdropsService {
       include: { owner: { include: { profile: true } }, tasks: true },
     });
     await this.redisService.delPattern("airdrops:*");
+
+    if ((airdrop.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+      this.subscribersService
+        .notifySubscribers("airdrops", updated.title, (updated.description ?? "").slice(0, 200), `/airdrops/${updated.slug}`)
+        .catch(() => {});
+    }
+
     return updated;
   }
 

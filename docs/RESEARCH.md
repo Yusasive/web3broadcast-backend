@@ -160,7 +160,7 @@ Soft-deletes a research paper. The paper will no longer appear in public listing
 
 **`GET /research/researchers/:id`** — Public
 
-Retrieves a researcher's public profile. Respects visibility settings — hidden fields are omitted.
+Retrieves a researcher's public profile. Respects visibility settings — fields the researcher has hidden are omitted from the response.
 
 **Path Parameters:**
 
@@ -168,7 +168,23 @@ Retrieves a researcher's public profile. Respects visibility settings — hidden
 |-------|------|-------------|
 | `id` | string (UUID) | Researcher user UUID |
 
-**Response `200`:** Researcher profile object with visible fields only.
+**Response `200`:** Researcher profile object. Visible fields may include:
+
+| Field | Description |
+|-------|-------------|
+| `id` | Researcher profile UUID |
+| `fullName` | Full name set at registration |
+| `affiliation` | Academic or research institution (set at registration) |
+| `orcid` | ORCID identifier, if provided at registration |
+| `profilePictureKey` | S3 key for profile picture |
+| `biography` | Professional biography |
+| `phone` | Phone number (visibility-controlled) |
+| `telegram` | Telegram handle (visibility-controlled) |
+| `socialLinks` | Social media links (visibility-controlled) |
+| `education` | Educational background JSON (visibility-controlled) |
+| `awards` | Awards and recognition (visibility-controlled) |
+| `workExperience` | Work experience (visibility-controlled) |
+| `papers` | List of published research papers |
 
 **Error responses:**
 - `404` — Researcher not found
@@ -179,7 +195,7 @@ Retrieves a researcher's public profile. Respects visibility settings — hidden
 
 **`PATCH /research/researchers/:id/profile`** — 🔒 Requires Bearer Token (own profile only)
 
-Updates researcher profile data and visibility settings.
+Updates researcher profile data and field visibility settings. `affiliation` and `orcid` are set at registration and cannot be changed via this endpoint.
 
 **Path Parameters:**
 
@@ -187,14 +203,26 @@ Updates researcher profile data and visibility settings.
 |-------|------|-------------|
 | `id` | string (UUID) | Researcher user UUID |
 
-**Request Body:**
+**Request Body** (all fields optional):
 ```json
 {
-  "bio": "Researcher specializing in blockchain economics...",
-  "institution": "MIT",
-  "emailVisible": true,
-  "institutionVisible": true,
-  "bioVisible": true
+  "fullName": "Dr. Jane Smith",
+  "biography": "Researcher specializing in blockchain economics...",
+  "phone": "+1234567890",
+  "telegram": "@janesmith",
+  "socialLinks": { "twitter": "https://twitter.com/janesmith" },
+  "education": "[{\"degree\": \"PhD\", \"institution\": \"MIT\", \"year\": 2020}]",
+  "awards": "Best Paper Award, IEEE 2024",
+  "workExperience": "Research Scientist at Protocol Labs (2021–present)",
+  "visibility": {
+    "biography": true,
+    "phone": false,
+    "telegram": true,
+    "socialLinks": true,
+    "education": true,
+    "awards": true,
+    "workExperience": true
+  }
 }
 ```
 

@@ -68,11 +68,11 @@ export class AuthController {
   @Public()
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiOperation({
-    summary: "Register a researcher (invite-only)",
+    summary: "Register as a researcher",
   })
   @ApiCreatedResponse({ type: RegisterResponseDto })
   @ApiBadRequestResponse({
-    description: "Invalid invite token or validation error",
+    description: "Validation error or email already exists",
   })
   @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async registerResearcher(@Body() dto: RegisterResearcherDto) {
