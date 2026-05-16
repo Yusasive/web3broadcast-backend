@@ -57,7 +57,12 @@ export class JobsService {
 
     if (data.status === "PUBLISHED") {
       this.subscribersService
-        .notifySubscribers("jobs", job.title, (job.description ?? "").slice(0, 200), `/jobs/${job.slug}`)
+        .notifySubscribers(
+          "jobs",
+          job.title,
+          (job.description ?? "").slice(0, 200),
+          `/jobs/${job.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -152,9 +157,17 @@ export class JobsService {
 
     await this.redisService.delPattern("jobs:*");
 
-    if ((job.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+    if (
+      (job.status as string) !== "PUBLISHED" &&
+      data.status === ("PUBLISHED" as any)
+    ) {
       this.subscribersService
-        .notifySubscribers("jobs", updated.title, (updated.description ?? "").slice(0, 200), `/jobs/${updated.slug}`)
+        .notifySubscribers(
+          "jobs",
+          updated.title,
+          (updated.description ?? "").slice(0, 200),
+          `/jobs/${updated.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -245,6 +258,168 @@ export class JobsService {
         limit: query.limit,
         total,
         totalPages: Math.ceil(total / (query.limit || 25)),
+      },
+    };
+  }
+
+  // ─── Individual: my applications ────────────────────────────────────────────
+
+  async getMyApplications(userId: string, query: PaginationQueryDto) {
+    const [items, total] = await Promise.all([
+      this.prisma.jobApplication.findMany({
+        where: { applicantId: userId },
+        include: {
+          job: {
+            include: {
+              owner: { include: { profile: true } },
+              category: true,
+            },
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.jobApplication.count({ where: { applicantId: userId } }),
+    ]);
+
+    return {
+      data: items.map(this._formatApplicationSummary),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / (query.limit || 12)),
+      },
+    };
+  }
+
+  async getMyApplicationDetail(applicationId: string, userId: string) {
+    const application = await this.prisma.jobApplication.findUnique({
+      where: { id: applicationId },
+      include: {
+        job: {
+          include: {
+            owner: { include: { profile: true } },
+            category: true,
+          },
+        },
+        rescheduleRequests: { orderBy: { createdAt: "desc" } },
+      },
+    });
+
+    if (!application || application.applicantId !== userId) {
+      throw new NotFoundException("Application not found");
+    }
+
+    const stageOrder = [
+      "APPLIED",
+      "SCREENING",
+      "INTERVIEW",
+      "OFFER",
+      "DECISION",
+    ];
+    const currentStage = application.currentStage as string;
+    const currentIdx = stageOrder.indexOf(currentStage);
+    const nextStage =
+      currentIdx < stageOrder.length - 1 ? stageOrder[currentIdx + 1] : null;
+
+    return {
+      ...application,
+      statusOverview: {
+        currentStage,
+        nextStage,
+        nextDate: application.interviewDate ?? null,
+        location: application.interviewLocation ?? null,
+        isWithdrawn: !!application.withdrawnAt,
+      },
+      progressTimeline: stageOrder.map((stage, idx) => ({
+        stage,
+        completed: idx <= currentIdx && !application.withdrawnAt,
+        active: stage === currentStage && !application.withdrawnAt,
+      })),
+    };
+  }
+
+  async withdrawApplication(
+    applicationId: string,
+    userId: string,
+    reason?: string,
+  ) {
+    const application = await this.prisma.jobApplication.findUnique({
+      where: { id: applicationId },
+      include: { job: true },
+    });
+
+    if (!application || application.applicantId !== userId) {
+      throw new NotFoundException("Application not found");
+    }
+    if (application.withdrawnAt) {
+      throw new BadRequestException("Application already withdrawn");
+    }
+
+    return this.prisma.jobApplication.update({
+      where: { id: applicationId },
+      data: {
+        withdrawnAt: new Date(),
+        withdrawalReason: reason ?? null,
+        status: "withdrawn",
+      },
+    });
+  }
+
+  async requestReschedule(
+    applicationId: string,
+    userId: string,
+    requestedDate: Date,
+    reason?: string,
+  ) {
+    const application = await this.prisma.jobApplication.findUnique({
+      where: { id: applicationId },
+    });
+
+    if (!application || application.applicantId !== userId) {
+      throw new NotFoundException("Application not found");
+    }
+    if (application.withdrawnAt) {
+      throw new BadRequestException(
+        "Cannot reschedule a withdrawn application",
+      );
+    }
+    if ((application.currentStage as string) !== "INTERVIEW") {
+      throw new BadRequestException(
+        "Reschedule is only available when application is in the INTERVIEW stage",
+      );
+    }
+
+    return this.prisma.interviewReschedule.create({
+      data: {
+        applicationId,
+        requestedDate,
+        reason: reason ?? null,
+        status: "PENDING",
+      },
+    });
+  }
+
+  private _formatApplicationSummary(app: any) {
+    return {
+      id: app.id,
+      status: app.withdrawnAt ? "withdrawn" : app.status,
+      currentStage: app.currentStage,
+      interviewDate: app.interviewDate,
+      withdrawnAt: app.withdrawnAt,
+      createdAt: app.createdAt,
+      updatedAt: app.updatedAt,
+      job: {
+        id: app.job.id,
+        title: app.job.title,
+        company: app.job.company,
+        slug: app.job.slug,
+        jobType: app.job.jobType,
+        locationType: app.job.locationType,
+        location: app.job.location,
+        category: app.job.category,
       },
     };
   }

@@ -58,7 +58,12 @@ export class AmbassadorService {
 
     if (data.status === ("PUBLISHED" as any)) {
       this.subscribersService
-        .notifySubscribers("ambassador", program.title, (program.description ?? "").slice(0, 200), `/ambassador/${program.slug}`)
+        .notifySubscribers(
+          "ambassador",
+          program.title,
+          (program.description ?? "").slice(0, 200),
+          `/ambassador/${program.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -146,9 +151,17 @@ export class AmbassadorService {
     });
     await this.redisService.delPattern("ambassador:*");
 
-    if ((program.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+    if (
+      (program.status as string) !== "PUBLISHED" &&
+      data.status === ("PUBLISHED" as any)
+    ) {
       this.subscribersService
-        .notifySubscribers("ambassador", updated.title, (updated.description ?? "").slice(0, 200), `/ambassador/${updated.slug}`)
+        .notifySubscribers(
+          "ambassador",
+          updated.title,
+          (updated.description ?? "").slice(0, 200),
+          `/ambassador/${updated.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -266,6 +279,103 @@ export class AmbassadorService {
       where: { id: appId },
       data: { status },
       include: { applicant: { include: { profile: true } } },
+    });
+  }
+
+  // ─── Individual: my applications ────────────────────────────────────────────
+
+  async getMyApplications(userId: string, query: PaginationQueryDto) {
+    const [items, total] = await Promise.all([
+      this.prisma.ambassadorApplication.findMany({
+        where: { applicantId: userId },
+        include: {
+          program: {
+            include: { owner: { include: { profile: true } } },
+          },
+        },
+        orderBy: { updatedAt: "desc" },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.ambassadorApplication.count({
+        where: { applicantId: userId },
+      }),
+    ]);
+
+    return {
+      data: items.map((app) => ({
+        id: app.id,
+        status: app.withdrawnAt ? "withdrawn" : app.status,
+        withdrawnAt: app.withdrawnAt,
+        createdAt: app.createdAt,
+        updatedAt: app.updatedAt,
+        program: {
+          id: app.program.id,
+          title: app.program.title,
+          slug: app.program.slug,
+          endDate: app.program.endDate,
+          rewards: app.program.rewards,
+        },
+      })),
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / (query.limit || 12)),
+      },
+    };
+  }
+
+  async getMyApplicationDetail(applicationId: string, userId: string) {
+    const application = await this.prisma.ambassadorApplication.findUnique({
+      where: { id: applicationId },
+      include: {
+        program: {
+          include: { owner: { include: { profile: true } } },
+        },
+      },
+    });
+
+    if (!application || application.applicantId !== userId) {
+      throw new NotFoundException("Application not found");
+    }
+
+    return {
+      ...application,
+      statusOverview: {
+        currentStatus: application.withdrawnAt
+          ? "withdrawn"
+          : application.status,
+        isWithdrawn: !!application.withdrawnAt,
+        withdrawnAt: application.withdrawnAt,
+        withdrawalReason: application.withdrawalReason,
+      },
+    };
+  }
+
+  async withdrawAmbassadorApplication(
+    applicationId: string,
+    userId: string,
+    reason?: string,
+  ) {
+    const application = await this.prisma.ambassadorApplication.findUnique({
+      where: { id: applicationId },
+    });
+
+    if (!application || application.applicantId !== userId) {
+      throw new NotFoundException("Application not found");
+    }
+    if (application.withdrawnAt) {
+      throw new BadRequestException("Application already withdrawn");
+    }
+
+    return this.prisma.ambassadorApplication.update({
+      where: { id: applicationId },
+      data: {
+        withdrawnAt: new Date(),
+        withdrawalReason: reason ?? null,
+        status: "withdrawn",
+      },
     });
   }
 

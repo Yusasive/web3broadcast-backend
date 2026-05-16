@@ -70,7 +70,12 @@ export class ProjectsService {
 
     if (data.status === ("PUBLISHED" as any)) {
       this.subscribersService
-        .notifySubscribers("projects", project.name, (project.description ?? "").slice(0, 200), `/projects/${project.slug}`)
+        .notifySubscribers(
+          "projects",
+          project.name,
+          (project.description ?? "").slice(0, 200),
+          `/projects/${project.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -169,9 +174,17 @@ export class ProjectsService {
     });
     await this.redisService.delPattern("projects:*");
 
-    if ((project.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+    if (
+      (project.status as string) !== "PUBLISHED" &&
+      data.status === ("PUBLISHED" as any)
+    ) {
       this.subscribersService
-        .notifySubscribers("projects", updated.name, (updated.description ?? "").slice(0, 200), `/projects/${updated.slug}`)
+        .notifySubscribers(
+          "projects",
+          updated.name,
+          (updated.description ?? "").slice(0, 200),
+          `/projects/${updated.slug}`,
+        )
         .catch(() => {});
     }
 

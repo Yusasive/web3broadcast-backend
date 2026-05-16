@@ -23,7 +23,9 @@ export class SubscribersService {
     const email = dto.email.toLowerCase().trim();
     const categories = dto.categories ?? [...VALID_CATEGORIES];
 
-    const existing = await this.prisma.subscriber.findUnique({ where: { email } });
+    const existing = await this.prisma.subscriber.findUnique({
+      where: { email },
+    });
 
     if (existing) {
       if (existing.isActive) {
@@ -34,23 +36,41 @@ export class SubscribersService {
         where: { email },
         data: { isActive: true, categories, unsubscribedAt: null },
       });
-      await this.sendConfirmation(updated.email, updated.name ?? undefined, categories, updated.token);
-      return { message: "You have been re-subscribed to Web3Broadcast updates." };
+      await this.sendConfirmation(
+        updated.email,
+        updated.name ?? undefined,
+        categories,
+        updated.token,
+      );
+      return {
+        message: "You have been re-subscribed to Web3Broadcast updates.",
+      };
     }
 
     const subscriber = await this.prisma.subscriber.create({
       data: { email, name: dto.name, categories },
     });
 
-    await this.sendConfirmation(subscriber.email, subscriber.name ?? undefined, categories, subscriber.token);
-    return { message: "Subscribed successfully. Check your email for confirmation." };
+    await this.sendConfirmation(
+      subscriber.email,
+      subscriber.name ?? undefined,
+      categories,
+      subscriber.token,
+    );
+    return {
+      message: "Subscribed successfully. Check your email for confirmation.",
+    };
   }
 
   async unsubscribe(token: string) {
-    const subscriber = await this.prisma.subscriber.findUnique({ where: { token } });
+    const subscriber = await this.prisma.subscriber.findUnique({
+      where: { token },
+    });
 
     if (!subscriber || !subscriber.isActive) {
-      throw new NotFoundException("Subscription not found or already cancelled");
+      throw new NotFoundException(
+        "Subscription not found or already cancelled",
+      );
     }
 
     await this.prisma.subscriber.update({
@@ -74,7 +94,10 @@ export class SubscribersService {
 
     if (subscribers.length === 0) return;
 
-    const frontendUrl = this.config.get<string>("FRONTEND_URL", "http://localhost:5173");
+    const frontendUrl = this.config.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
     const apiUrl = this.config.get<string>("API_URL", "http://localhost:3000");
     const link = `${frontendUrl}${path}`;
 
@@ -104,6 +127,11 @@ export class SubscribersService {
   ) {
     const apiUrl = this.config.get<string>("API_URL", "http://localhost:3000");
     const unsubscribeUrl = `${apiUrl}/api/v1/subscribers/unsubscribe?token=${token}`;
-    await this.emailService.sendSubscriptionConfirmationEmail(email, name, categories, unsubscribeUrl);
+    await this.emailService.sendSubscriptionConfirmationEmail(
+      email,
+      name,
+      categories,
+      unsubscribeUrl,
+    );
   }
 }

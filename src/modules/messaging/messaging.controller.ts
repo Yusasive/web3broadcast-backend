@@ -2,8 +2,11 @@ import {
   Controller,
   Get,
   Post,
+  Put,
+  Delete,
   Body,
   Param,
+  ParseUUIDPipe,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -19,6 +22,7 @@ import {
   ApiBadRequestResponse,
   ApiParam,
   ApiBody,
+  ApiQuery,
 } from "@nestjs/swagger";
 import { MessagingService } from "./messaging.service";
 import { JwtAuthGuard } from "../../common/guards";
@@ -118,5 +122,189 @@ export class MessagingController {
     @Body("body") body: string,
   ) {
     return this.messagingService.sendMessage(conversationId, userId, body);
+  }
+
+  // ─── Compose ────────────────────────────────────────────────────────────────
+
+  @Get("compose/recipients")
+  @ApiOperation({
+    summary: "Search recipient contexts for composing",
+    description:
+      "Returns a list of activities the authenticated user has participated in " +
+      "(jobs, airdrops, ambassador programs) to use as context/recipient when composing a new message.",
+  })
+  @ApiQuery({ name: "search", required: false, type: String })
+  @ApiOkResponse({ description: "Recipient contexts returned" })
+  async searchRecipients(
+    @CurrentUser("sub") userId: string,
+    @Query("search") search?: string,
+  ) {
+    return this.messagingService.searchRecipientContexts(userId, search);
+  }
+
+  @Post("compose/send")
+  @ApiOperation({
+    summary: "Compose and send a contextual message",
+    description:
+      "Creates a new message to the owner of an activity the user participated in " +
+      "(job, airdrop, or ambassador program). Creates a conversation thread if one doesn't already exist.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["contextType", "contextId", "body"],
+      properties: {
+        contextType: { type: "string", enum: ["JOB", "AIRDROP", "AMBASSADOR"] },
+        contextId: { type: "string", format: "uuid" },
+        subject: { type: "string" },
+        category: { type: "string", description: "Inquiry category" },
+        body: { type: "string" },
+      },
+    },
+  })
+  @ApiCreatedResponse({ description: "Message sent and conversation returned" })
+  @ApiNotFoundResponse({ description: "No participation found for context" })
+  async composeAndSend(
+    @CurrentUser("sub") userId: string,
+    @Body("contextType") contextType: string,
+    @Body("contextId") contextId: string,
+    @Body("subject") subject: string,
+    @Body("category") category: string,
+    @Body("body") body: string,
+  ) {
+    return this.messagingService.composeAndSend(
+      userId,
+      contextType,
+      contextId,
+      subject,
+      category,
+      body,
+    );
+  }
+
+  // ─── Drafts ──────────────────────────────────────────────────────────────────
+
+  @Post("drafts")
+  @ApiOperation({
+    summary: "Save message draft",
+    description:
+      "Saves a partially composed message as a draft. All fields are optional — call this with whatever has been filled in so far.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        contextType: {
+          type: "string",
+          enum: ["JOB", "AIRDROP", "AMBASSADOR"],
+          example: "JOB",
+        },
+        contextId: {
+          type: "string",
+          format: "uuid",
+          example: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+          description: "ID of the activity (job, airdrop, or program)",
+        },
+        recipientId: {
+          type: "string",
+          format: "uuid",
+          example: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        },
+        subject: {
+          type: "string",
+          example: "Question about the application process",
+        },
+        category: {
+          type: "string",
+          example: "Application Inquiry",
+          description: "Inquiry category",
+        },
+        body: {
+          type: "string",
+          example: "Hi, I wanted to ask about the timeline for...",
+        },
+      },
+    },
+  })
+  @ApiCreatedResponse({
+    description: "Draft saved",
+    schema: {
+      example: {
+        id: "draft-uuid",
+        senderId: "user-uuid",
+        contextType: "JOB",
+        contextId: "job-uuid",
+        subject: "Question about the application process",
+        category: "Application Inquiry",
+        body: "Hi, I wanted to ask about the timeline for...",
+        createdAt: "2026-05-16T10:00:00.000Z",
+        updatedAt: "2026-05-16T10:00:00.000Z",
+      },
+    },
+  })
+  async saveDraft(@CurrentUser("sub") userId: string, @Body() dto: any) {
+    return this.messagingService.saveDraft(userId, dto);
+  }
+
+  @Get("drafts")
+  @ApiOperation({
+    summary: "List message drafts",
+    description:
+      "Returns all non-deleted message drafts for the authenticated user.",
+  })
+  @ApiOkResponse({ description: "Paginated list of drafts" })
+  async getDrafts(
+    @CurrentUser("sub") userId: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.messagingService.getDrafts(userId, query);
+  }
+
+  @Put("drafts/:draftId")
+  @ApiOperation({
+    summary: "Update message draft",
+    description:
+      "Updates an existing draft with new content. All fields optional — only provided fields are updated.",
+  })
+  @ApiParam({ name: "draftId", description: "UUID of the draft" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        contextType: {
+          type: "string",
+          enum: ["JOB", "AIRDROP", "AMBASSADOR"],
+          example: "JOB",
+        },
+        contextId: { type: "string", format: "uuid" },
+        subject: { type: "string", example: "Updated subject" },
+        category: { type: "string", example: "General Inquiry" },
+        body: { type: "string", example: "Updated message body content..." },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Draft updated" })
+  @ApiNotFoundResponse({ description: "Draft not found" })
+  async updateDraft(
+    @Param("draftId", new ParseUUIDPipe()) draftId: string,
+    @CurrentUser("sub") userId: string,
+    @Body() dto: any,
+  ) {
+    return this.messagingService.updateDraft(draftId, userId, dto);
+  }
+
+  @Delete("drafts/:draftId")
+  @ApiOperation({
+    summary: "Delete message draft",
+    description: "Soft-deletes a draft message.",
+  })
+  @ApiParam({ name: "draftId", description: "UUID of the draft" })
+  @ApiOkResponse({ description: "Draft deleted" })
+  @ApiNotFoundResponse({ description: "Draft not found" })
+  async deleteDraft(
+    @Param("draftId", new ParseUUIDPipe()) draftId: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.messagingService.deleteDraft(draftId, userId);
   }
 }

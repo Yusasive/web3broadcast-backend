@@ -28,6 +28,9 @@ import { ExportsModule } from "./modules/exports/exports.module";
 import { I18nModule } from "./modules/i18n/i18n.module";
 import { GeoModule } from "./modules/geo/geo.module";
 import { SubscribersModule } from "./modules/subscribers/subscribers.module";
+import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { SavedItemsModule } from "./modules/saved-items/saved-items.module";
+import { IndividualSettingsModule } from "./modules/individual-settings/individual-settings.module";
 
 @Module({
   controllers: [HealthController],
@@ -90,6 +93,9 @@ import { SubscribersModule } from "./modules/subscribers/subscribers.module";
     I18nModule,
     GeoModule,
     SubscribersModule,
+    DashboardModule,
+    SavedItemsModule,
+    IndividualSettingsModule,
   ],
   providers: [
     {

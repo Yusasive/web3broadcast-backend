@@ -40,9 +40,9 @@ export class AuthService {
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase().trim();
 
-    // Check existing user
-    const existing = await this.prisma.user.findUnique({
-      where: { email },
+    // Check existing user (ignore soft-deleted accounts)
+    const existing = await this.prisma.user.findFirst({
+      where: { email, deletedAt: null },
     });
     if (existing) {
       throw new ConflictException("An account with this email already exists");
@@ -112,7 +112,9 @@ export class AuthService {
   async registerResearcher(dto: RegisterResearcherDto) {
     const email = dto.email.toLowerCase().trim();
 
-    const existing = await this.prisma.user.findUnique({ where: { email } });
+    const existing = await this.prisma.user.findFirst({
+      where: { email, deletedAt: null },
+    });
     if (existing) {
       throw new ConflictException("An account with this email already exists");
     }
@@ -336,6 +338,9 @@ export class AuthService {
 
     // Generate tokens
     const { accessToken, refreshToken } = await this.generateTokens(user);
+
+    // Fire login alert if user has it enabled (non-blocking)
+    this._maybeFireLoginAlert(user).catch(() => {});
 
     return {
       accessToken,
@@ -588,6 +593,28 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken };
+  }
+
+  private async _maybeFireLoginAlert(user: any) {
+    const settings = await this.prisma.userSettings
+      .findUnique({ where: { userId: user.id } })
+      .catch(() => null);
+
+    if (!settings?.loginAlerts) return;
+
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const name = user.profile?.firstName ?? user.email.split("@")[0];
+
+    await this.emailService.sendLoginAlertEmail(
+      user.email,
+      name,
+      "Unknown IP",
+      "Unknown device",
+      `${frontendUrl}/settings/security`,
+    );
   }
 
   private hashToken(token: string): string {

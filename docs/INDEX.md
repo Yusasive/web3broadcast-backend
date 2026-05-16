@@ -20,7 +20,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Contact | /contact | Contact form |
 | Pages | /pages | CMS static pages |
 | Banners | /banners | Banner/ad management |
-| Messages | /messages | Internal messaging |
+| Messages | /messages | Internal messaging, compose, drafts |
 | Notifications | /notifications | User notifications |
 | Storage | /storage | S3 file storage |
 | Search | /search | Global search |
@@ -29,6 +29,9 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Admin | /admin | Admin panel |
 | I18N | /i18n | Internationalization |
 | Subscribers | /subscribers | Newsletter subscriptions |
+| Dashboard | /dashboard | Individual dashboard overview and activity feed |
+| Saved Items | /saved-items | Bookmark jobs, airdrops, and research papers |
+| Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
 
 ## Authentication
 
@@ -78,3 +81,6 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [SEARCH.md](./SEARCH.md) — Global search
 - [STORAGE.md](./STORAGE.md) — File storage
 - [SUBSCRIBERS.md](./SUBSCRIBERS.md) — Newsletter subscriptions
+- [DASHBOARD.md](./DASHBOARD.md) — Individual dashboard overview and activity feed
+- [SAVED_ITEMS.md](./SAVED_ITEMS.md) — Saved items (bookmarks)
+- [SETTINGS.md](./SETTINGS.md) — Individual user settings

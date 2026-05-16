@@ -44,6 +44,10 @@ model User {
   researcherProfile      ResearcherProfile?
   sessions               Session[]
   profile                UserProfile?
+  savedItems             SavedItem[]
+  walletConnections      WalletConnection[]
+  settings               UserSettings?
+  messageDrafts          MessageDraft[]
 
   @@index([email])
   @@index([role])
@@ -57,9 +61,11 @@ model UserProfile {
   userId         String   @unique @map("user_id") @db.Uuid
   firstName      String?  @map("first_name")
   lastName       String?  @map("last_name")
+  username       String?  @unique
   displayName    String?  @map("display_name")
   avatarKey      String?  @map("avatar_key")
   bio            String?
+  location       String?
   country        String?
   phone          String?
   telegram       String?
@@ -71,6 +77,7 @@ model UserProfile {
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([username])
   @@map("user_profiles")
 }
 
@@ -118,14 +125,17 @@ model PasswordReset {
 }
 
 model OAuthAccount {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @map("user_id") @db.Uuid
-  provider   String
-  providerId String   @map("provider_id")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  provider    String
+  providerId  String   @map("provider_id")
+  username    String?
+  scope       String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerId])
+  @@unique([userId, provider])
   @@map("oauth_accounts")
 }
 
@@ -293,18 +303,24 @@ model JobPost {
 }
 
 model JobApplication {
-  id             String        @id @default(uuid()) @db.Uuid
-  jobId          String        @map("job_id") @db.Uuid
-  applicantId    String        @map("applicant_id") @db.Uuid
-  coverLetter    String?       @map("cover_letter")
-  resumeKey      String?       @map("resume_key")
-  status         String        @default("pending")
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
-  conversationId String?       @unique @map("conversation_id") @db.Uuid
-  applicant      User          @relation(fields: [applicantId], references: [id])
-  conversation   Conversation? @relation(fields: [conversationId], references: [id])
-  job            JobPost       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  id                  String                @id @default(uuid()) @db.Uuid
+  jobId               String                @map("job_id") @db.Uuid
+  applicantId         String                @map("applicant_id") @db.Uuid
+  coverLetter         String?               @map("cover_letter")
+  resumeKey           String?               @map("resume_key")
+  status              String                @default("pending")
+  currentStage        ApplicationStage      @default(APPLIED) @map("current_stage")
+  interviewDate       DateTime?             @map("interview_date") @db.Timestamptz(6)
+  interviewLocation   String?               @map("interview_location")
+  withdrawnAt         DateTime?             @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawalReason    String?               @map("withdrawal_reason")
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  conversationId      String?               @unique @map("conversation_id") @db.Uuid
+  applicant           User                  @relation(fields: [applicantId], references: [id])
+  conversation        Conversation?         @relation(fields: [conversationId], references: [id])
+  job                 JobPost               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  rescheduleRequests  InterviewReschedule[]
 
   @@unique([jobId, applicantId])
   @@index([jobId])
@@ -414,17 +430,19 @@ model AmbassadorProgram {
 }
 
 model AmbassadorApplication {
-  id             String            @id @default(uuid()) @db.Uuid
-  programId      String            @map("program_id") @db.Uuid
-  applicantId    String            @map("applicant_id") @db.Uuid
-  formResponses  Json              @default("{}") @map("form_responses")
-  status         String            @default("pending")
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  conversationId String?           @unique @map("conversation_id") @db.Uuid
-  applicant      User              @relation(fields: [applicantId], references: [id])
-  conversation   Conversation?     @relation(fields: [conversationId], references: [id])
-  program        AmbassadorProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  id               String            @id @default(uuid()) @db.Uuid
+  programId        String            @map("program_id") @db.Uuid
+  applicantId      String            @map("applicant_id") @db.Uuid
+  formResponses    Json              @default("{}") @map("form_responses")
+  status           String            @default("pending")
+  withdrawnAt      DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawalReason String?           @map("withdrawal_reason")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  conversationId   String?           @unique @map("conversation_id") @db.Uuid
+  applicant        User              @relation(fields: [applicantId], references: [id])
+  conversation     Conversation?     @relation(fields: [conversationId], references: [id])
+  program          AmbassadorProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   @@unique([programId, applicantId])
   @@index([programId])
@@ -870,6 +888,25 @@ enum VenueType {
   OFFLINE
 }
 
+enum ApplicationStage {
+  APPLIED
+  SCREENING
+  INTERVIEW
+  OFFER
+  DECISION
+}
+
+enum SavedItemType {
+  JOB
+  AIRDROP
+  RESEARCH
+}
+
+enum Theme {
+  DARK
+  LIGHT
+}
+
 model Subscriber {
   id             String    @id @default(uuid()) @db.Uuid
   email          String    @unique
@@ -882,4 +919,82 @@ model Subscriber {
 
   @@index([isActive])
   @@map("subscribers")
+}
+
+// ─── Individual Dashboard Models ───────────────────────────────────────────
+
+model SavedItem {
+  id        String        @id @default(uuid()) @db.Uuid
+  userId    String        @map("user_id") @db.Uuid
+  itemType  SavedItemType @map("item_type")
+  itemId    String        @map("item_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemType, itemId])
+  @@index([userId, itemType])
+  @@map("saved_items")
+}
+
+model UserSettings {
+  id                  String   @id @default(uuid()) @db.Uuid
+  userId              String   @unique @map("user_id") @db.Uuid
+  timezone            String   @default("UTC")
+  language            String   @default("en")
+  theme               Theme    @default(DARK)
+  loginAlerts         Boolean  @default(false) @map("login_alerts")
+  publicProfile       Boolean  @default(true) @map("public_profile")
+  showActivityHistory Boolean  @default(true) @map("show_activity_history")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model WalletConnection {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  walletAddress String   @map("wallet_address")
+  walletType    String   @default("METAMASK") @map("wallet_type")
+  chainId       Int?     @map("chain_id")
+  isPrimary     Boolean  @default(false) @map("is_primary")
+  connectedAt   DateTime @default(now()) @map("connected_at") @db.Timestamptz(6)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, walletAddress])
+  @@index([userId])
+  @@map("wallet_connections")
+}
+
+model InterviewReschedule {
+  id             String         @id @default(uuid()) @db.Uuid
+  applicationId  String         @map("application_id") @db.Uuid
+  requestedDate  DateTime       @map("requested_date") @db.Timestamptz(6)
+  reason         String?
+  status         String         @default("PENDING")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  application    JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+  @@map("interview_reschedules")
+}
+
+model MessageDraft {
+  id          String    @id @default(uuid()) @db.Uuid
+  senderId    String    @map("sender_id") @db.Uuid
+  contextType String?   @map("context_type")
+  contextId   String?   @map("context_id") @db.Uuid
+  recipientId String?   @map("recipient_id") @db.Uuid
+  subject     String?
+  category    String?
+  body        String    @default("")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+  sender      User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, deletedAt])
+  @@map("message_drafts")
 }

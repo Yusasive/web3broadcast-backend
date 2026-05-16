@@ -56,7 +56,12 @@ export class AirdropsService {
 
     if (data.status === ("PUBLISHED" as any)) {
       this.subscribersService
-        .notifySubscribers("airdrops", airdrop.title, (airdrop.description ?? "").slice(0, 200), `/airdrops/${airdrop.slug}`)
+        .notifySubscribers(
+          "airdrops",
+          airdrop.title,
+          (airdrop.description ?? "").slice(0, 200),
+          `/airdrops/${airdrop.slug}`,
+        )
         .catch(() => {});
     }
 
@@ -175,9 +180,17 @@ export class AirdropsService {
     });
     await this.redisService.delPattern("airdrops:*");
 
-    if ((airdrop.status as string) !== "PUBLISHED" && data.status === ("PUBLISHED" as any)) {
+    if (
+      (airdrop.status as string) !== "PUBLISHED" &&
+      data.status === ("PUBLISHED" as any)
+    ) {
       this.subscribersService
-        .notifySubscribers("airdrops", updated.title, (updated.description ?? "").slice(0, 200), `/airdrops/${updated.slug}`)
+        .notifySubscribers(
+          "airdrops",
+          updated.title,
+          (updated.description ?? "").slice(0, 200),
+          `/airdrops/${updated.slug}`,
+        )
         .catch(() => {});
     }
 

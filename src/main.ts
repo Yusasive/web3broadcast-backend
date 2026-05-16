@@ -78,6 +78,18 @@ async function bootstrap() {
       .addTag("Exports", "Data export")
       .addTag("Geo", "Geo-detection")
       .addTag("Admin", "Admin panel")
+      .addTag(
+        "Individual Dashboard",
+        "Personal overview, KPIs, activity feed, recommendations",
+      )
+      .addTag(
+        "Saved Items",
+        "Save and manage jobs, airdrops, and research papers",
+      )
+      .addTag(
+        "Individual Settings",
+        "Profile, security, wallet, preferences, privacy, integrations, appearance, danger zone",
+      )
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

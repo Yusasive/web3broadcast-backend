@@ -19,6 +19,11 @@ The Jobs module allows Web3 projects to post career opportunities and manage can
   - [List Applicants](#list-applicants)
   - [Export Applicants](#export-applicants)
   - [Share Metadata](#share-metadata)
+- [Individual Application Management](#individual-application-management)
+  - [My Applications](#my-applications)
+  - [Application Detail](#application-detail)
+  - [Withdraw Application](#withdraw-application)
+  - [Request Interview Reschedule](#request-interview-reschedule)
 
 ---
 
@@ -301,3 +306,183 @@ Returns Open Graph metadata for embedding this job listing in social media or li
 
 **Error responses:**
 - `404` — Job not found
+
+---
+
+## Individual Application Management
+
+These endpoints are for authenticated individual users to manage the applications they have submitted. All require a Bearer Token.
+
+---
+
+### My Applications
+
+**`GET /jobs/applications/my`** — 🔒 Bearer Token
+
+Returns a paginated list of all job applications submitted by the authenticated user.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `10` | Items per page |
+
+**Response `200`:**
+```json
+{
+  "data": [
+    {
+      "id": "app-uuid",
+      "jobId": "job-uuid",
+      "status": "pending",
+      "currentStage": "SCREENING",
+      "createdAt": "2026-05-10T09:00:00.000Z",
+      "job": {
+        "id": "job-uuid",
+        "title": "Senior Smart Contract Engineer",
+        "company": "Decentralized Labs",
+        "slug": "senior-smart-contract-engineer",
+        "jobType": "FULL_TIME",
+        "locationType": "REMOTE"
+      }
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 3, "totalPages": 1 }
+}
+```
+
+---
+
+### Application Detail
+
+**`GET /jobs/applications/:applicationId`** — 🔒 Bearer Token
+
+Returns the full detail of a single job application including a progress timeline and current status overview.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `applicationId` | UUID of the application |
+
+**Response `200`:**
+```json
+{
+  "id": "app-uuid",
+  "jobId": "job-uuid",
+  "status": "pending",
+  "currentStage": "INTERVIEW",
+  "interviewDate": "2026-05-25T14:00:00.000Z",
+  "interviewLocation": "Google Meet",
+  "createdAt": "2026-05-10T09:00:00.000Z",
+  "job": {
+    "id": "job-uuid",
+    "title": "Senior Smart Contract Engineer",
+    "company": "Decentralized Labs",
+    "slug": "senior-smart-contract-engineer"
+  },
+  "statusOverview": {
+    "currentStage": "INTERVIEW",
+    "nextStage": "OFFER",
+    "interviewDate": "2026-05-25T14:00:00.000Z",
+    "interviewLocation": "Google Meet"
+  },
+  "progressTimeline": [
+    { "stage": "APPLIED", "label": "Applied", "completed": true, "date": "2026-05-10T09:00:00.000Z" },
+    { "stage": "SCREENING", "label": "Screening", "completed": true, "date": null },
+    { "stage": "INTERVIEW", "label": "Interview", "completed": false, "date": "2026-05-25T14:00:00.000Z" },
+    { "stage": "OFFER", "label": "Offer", "completed": false, "date": null },
+    { "stage": "DECISION", "label": "Decision", "completed": false, "date": null }
+  ]
+}
+```
+
+### Progress Timeline Stages
+
+| Stage | Description |
+|-------|-------------|
+| `APPLIED` | Application submitted |
+| `SCREENING` | Under initial review |
+| `INTERVIEW` | Interview scheduled |
+| `OFFER` | Offer extended |
+| `DECISION` | Final decision made |
+
+**Error Responses:**
+- `404` — Application not found or does not belong to the authenticated user
+
+---
+
+### Withdraw Application
+
+**`POST /jobs/applications/:applicationId/withdraw`** — 🔒 Bearer Token
+
+Withdraws a submitted application. Cannot withdraw an application that has already been withdrawn.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `applicationId` | UUID of the application |
+
+**Request Body:**
+```json
+{
+  "reason": "I have accepted another offer."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | No | Optional reason for withdrawal |
+
+**Response `200`:**
+```json
+{ "message": "Application withdrawn" }
+```
+
+**Error Responses:**
+- `400` — Application already withdrawn
+- `404` — Application not found
+
+---
+
+### Request Interview Reschedule
+
+**`POST /jobs/applications/:applicationId/reschedule`** — 🔒 Bearer Token
+
+Submits a reschedule request for an interview. The application must be in the `INTERVIEW` stage.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `applicationId` | UUID of the application |
+
+**Request Body:**
+```json
+{
+  "requestedDate": "2026-06-01T10:00:00.000Z",
+  "reason": "I have a prior commitment on the originally scheduled date."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `requestedDate` | string (ISO 8601) | Yes | Proposed new interview date/time |
+| `reason` | string | No | Optional reason for the reschedule request |
+
+**Response `201`:**
+```json
+{
+  "id": "reschedule-uuid",
+  "applicationId": "app-uuid",
+  "requestedDate": "2026-06-01T10:00:00.000Z",
+  "reason": "I have a prior commitment on the originally scheduled date.",
+  "createdAt": "2026-05-16T12:00:00.000Z"
+}
+```
+
+**Error Responses:**
+- `400` — Application is not at the INTERVIEW stage
+- `404` — Application not found

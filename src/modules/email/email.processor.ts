@@ -52,9 +52,7 @@ export class EmailProcessor extends WorkerHost {
     }
 
     const recipient = this.devRedirectTo ?? to;
-    const devNote = this.devRedirectTo
-      ? ` [redirected from ${to}]`
-      : "";
+    const devNote = this.devRedirectTo ? ` [redirected from ${to}]` : "";
 
     const { error } = await this.resend.emails.send({
       from: this.fromAddress,

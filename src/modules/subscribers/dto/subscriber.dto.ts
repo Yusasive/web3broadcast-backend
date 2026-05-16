@@ -9,11 +9,19 @@ import {
   MaxLength,
 } from "class-validator";
 
-export const VALID_CATEGORIES = ["jobs", "airdrops", "ambassador", "projects"] as const;
+export const VALID_CATEGORIES = [
+  "jobs",
+  "airdrops",
+  "ambassador",
+  "projects",
+] as const;
 export type SubscriberCategory = (typeof VALID_CATEGORIES)[number];
 
 export class SubscribeDto {
-  @ApiPropertyOptional({ example: "Alice", description: "Subscriber display name" })
+  @ApiPropertyOptional({
+    example: "Alice",
+    description: "Subscriber display name",
+  })
   @IsString()
   @IsOptional()
   @MaxLength(200)

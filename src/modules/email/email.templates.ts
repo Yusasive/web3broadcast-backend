@@ -5,7 +5,10 @@ export type EmailTemplate =
   | "researcher_invite"
   | "contact_admin"
   | "subscription_confirmation"
-  | "subscriber_notification";
+  | "subscriber_notification"
+  | "login_alert"
+  | "account_deletion"
+  | "application_status_update";
 
 export interface EmailTemplateData {
   email_verification: { name: string; verifyUrl: string; expiresIn: string };
@@ -29,6 +32,27 @@ export interface EmailTemplateData {
     description: string;
     link: string;
     unsubscribeUrl: string;
+  };
+  login_alert: {
+    name: string;
+    ipAddress: string;
+    userAgent: string;
+    timestamp: string;
+    securityUrl: string;
+  };
+  account_deletion: {
+    name: string;
+    deletedAt: string;
+    recoveryDeadline: string;
+    supportEmail: string;
+  };
+  application_status_update: {
+    name: string;
+    jobTitle: string;
+    company: string;
+    stage: string;
+    message?: string;
+    link: string;
   };
 }
 
@@ -176,7 +200,10 @@ export function renderTemplate<T extends EmailTemplate>(
         projects: "Web3 Projects",
       };
       const categoryList = d.categories
-        .map((c) => `<li style="color:#94a3b8;padding:4px 0;">${categoryLabels[c] ?? c}</li>`)
+        .map(
+          (c) =>
+            `<li style="color:#94a3b8;padding:4px 0;">${categoryLabels[c] ?? c}</li>`,
+        )
         .join("");
       return {
         subject: "You're subscribed to Web3Broadcast updates",
@@ -215,6 +242,76 @@ export function renderTemplate<T extends EmailTemplate>(
           <p style="color:#64748b;font-size:13px;margin-top:24px;">
             Don't want these emails? <a href="${d.unsubscribeUrl}" style="color:#6b7e96;">Unsubscribe</a>
           </p>
+          `,
+        ),
+      };
+    }
+    case "login_alert": {
+      const d = data as EmailTemplateData["login_alert"];
+      return {
+        subject: "New Login Detected — Web3Broadcast",
+        html: wrap(
+          "Security Alert",
+          `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">New Login to Your Account</h2>
+          <p style="color:#94a3b8;line-height:1.6;">Hi ${d.name}, we detected a new sign-in to your Web3Broadcast account.</p>
+          <table style="width:100%;border-collapse:collapse;margin:20px 0;">
+            <tr><td style="padding:8px 0;color:#64748b;width:120px;vertical-align:top;">Time:</td><td style="padding:8px 0;color:#e2e8f0;">${d.timestamp}</td></tr>
+            <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">IP Address:</td><td style="padding:8px 0;color:#e2e8f0;">${d.ipAddress}</td></tr>
+            <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Device:</td><td style="padding:8px 0;color:#e2e8f0;">${d.userAgent}</td></tr>
+          </table>
+          <p style="color:#94a3b8;line-height:1.6;">If this was you, no action is needed. If you didn't sign in, secure your account immediately.</p>
+          <div style="text-align:center;margin:28px 0;">
+            <a href="${d.securityUrl}" style="${btnStyle}">Review Account Security</a>
+          </div>
+          `,
+        ),
+      };
+    }
+    case "account_deletion": {
+      const d = data as EmailTemplateData["account_deletion"];
+      return {
+        subject: "Your Account Has Been Scheduled for Deletion — Web3Broadcast",
+        html: wrap(
+          "Account Deletion Notice",
+          `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">Account Deletion Initiated</h2>
+          <p style="color:#94a3b8;line-height:1.6;">Hi ${d.name}, your Web3Broadcast account has been scheduled for deletion as requested.</p>
+          <table style="width:100%;border-collapse:collapse;margin:20px 0;">
+            <tr><td style="padding:8px 0;color:#64748b;width:140px;vertical-align:top;">Requested on:</td><td style="padding:8px 0;color:#e2e8f0;">${d.deletedAt}</td></tr>
+            <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Data retained until:</td><td style="padding:8px 0;color:#e2e8f0;">${d.recoveryDeadline}</td></tr>
+          </table>
+          <p style="color:#94a3b8;line-height:1.6;">Your account and data will be permanently removed after the retention period. If you change your mind, contact our support team before that date to recover your account.</p>
+          <p style="color:#64748b;font-size:13px;margin-top:16px;">Support: <a href="mailto:${d.supportEmail}" style="color:#6b7e96;">${d.supportEmail}</a></p>
+          `,
+        ),
+      };
+    }
+    case "application_status_update": {
+      const d = data as EmailTemplateData["application_status_update"];
+      const stageLabels: Record<string, string> = {
+        APPLIED: "Application Received",
+        SCREENING: "Under Screening",
+        INTERVIEW: "Interview Scheduled",
+        OFFER: "Offer Extended",
+        DECISION: "Final Decision",
+        WITHDRAWN: "Application Withdrawn",
+      };
+      const stageLabel = stageLabels[d.stage] ?? d.stage;
+      return {
+        subject: `Application Update: ${d.jobTitle} at ${d.company} — Web3Broadcast`,
+        html: wrap(
+          "Application Status Update",
+          `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">Application Status Update</h2>
+          <p style="color:#94a3b8;line-height:1.6;">Hi ${d.name}, there's an update on your application for <strong style="color:#e2e8f0;">${d.jobTitle}</strong> at <strong style="color:#e2e8f0;">${d.company}</strong>.</p>
+          <div style="background:#0B1220;border:1px solid #1c2d44;padding:16px;margin:20px 0;text-align:center;">
+            <p style="margin:0;font-size:18px;font-weight:600;color:#a0b0c4;">${stageLabel}</p>
+          </div>
+          ${d.message ? `<p style="color:#94a3b8;line-height:1.6;">${d.message}</p>` : ""}
+          <div style="text-align:center;margin:28px 0;">
+            <a href="${d.link}" style="${btnStyle}">View Application</a>
+          </div>
           `,
         ),
       };

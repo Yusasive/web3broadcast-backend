@@ -45,8 +45,14 @@ export class SubscribersController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Unsubscribe via email link token" })
   @ApiOkResponse({ type: MessageResponseDto })
-  @ApiNotFoundResponse({ description: "Token not found or already unsubscribed" })
-  @ApiQuery({ name: "token", description: "Unsubscribe token from email", required: true })
+  @ApiNotFoundResponse({
+    description: "Token not found or already unsubscribed",
+  })
+  @ApiQuery({
+    name: "token",
+    description: "Unsubscribe token from email",
+    required: true,
+  })
   async unsubscribe(@Query("token") token: string) {
     return this.subscribersService.unsubscribe(token);
   }
