@@ -12,6 +12,10 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
 - [Application Process](#application-process)
 - [Application Management](#application-management)
 - [Standard Application Fields](#standard-application-fields)
+- [Individual Application Management](#individual-application-management)
+  - [My Ambassador Applications](#my-ambassador-applications)
+  - [Ambassador Application Detail](#ambassador-application-detail)
+  - [Withdraw Ambassador Application](#withdraw-ambassador-application)
 - [API Reference](#api-reference)
 - [Testing Examples](#testing-examples)
 
@@ -445,6 +449,128 @@ Returns Open Graph metadata for embedding this program in social media or link p
   "image": "https://cdn.web3broadcast.com/ambassadors/cover-2024.jpg"
 }
 ```
+
+---
+
+---
+
+## Individual Application Management
+
+These endpoints are for authenticated individual users to view and manage ambassador applications they have submitted. All require a Bearer Token.
+
+---
+
+### My Ambassador Applications
+
+**`GET /ambassador-programs/applications/my`** — 🔒 Bearer Token
+
+Returns a paginated list of all ambassador applications submitted by the authenticated user, across all programs.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `10` | Items per page |
+
+**Response `200`:**
+```json
+{
+  "data": [
+    {
+      "id": "app-uuid",
+      "programId": "program-uuid",
+      "status": "pending",
+      "createdAt": "2026-05-09T14:00:00.000Z",
+      "program": {
+        "id": "program-uuid",
+        "title": "Web3Broadcast Ambassador Program 2026",
+        "slug": "web3broadcast-ambassador-2026",
+        "endDate": "2026-12-31T23:59:59.000Z"
+      }
+    }
+  ],
+  "meta": { "page": 1, "limit": 10, "total": 2, "totalPages": 1 }
+}
+```
+
+---
+
+### Ambassador Application Detail
+
+**`GET /ambassador-programs/applications/:applicationId`** — 🔒 Bearer Token
+
+Returns the full detail of a specific ambassador application.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `applicationId` | UUID of the application |
+
+**Response `200`:**
+```json
+{
+  "id": "app-uuid",
+  "programId": "program-uuid",
+  "status": "shortlisted",
+  "createdAt": "2026-05-09T14:00:00.000Z",
+  "program": {
+    "id": "program-uuid",
+    "title": "Web3Broadcast Ambassador Program 2026",
+    "slug": "web3broadcast-ambassador-2026",
+    "startDate": "2026-06-01T00:00:00.000Z",
+    "endDate": "2026-12-31T23:59:59.000Z"
+  },
+  "formResponses": {
+    "fullName": "Yusuf Abdulahi",
+    "email": "yusuf@example.com",
+    "country": "Nigeria",
+    "twitterHandle": "@yusuf_web3",
+    "telegramHandle": "@yusuf_tg",
+    "discordId": "yusuf#4321",
+    "whyAmbassador": "I am passionate about Web3 and want to help grow the community.",
+    "relevantExperience": "Organized multiple Web3 events in Lagos and managed online communities."
+  }
+}
+```
+
+**Error Responses:**
+- `404` — Application not found or does not belong to the authenticated user
+
+---
+
+### Withdraw Ambassador Application
+
+**`POST /ambassador-programs/applications/:applicationId/withdraw`** — 🔒 Bearer Token
+
+Withdraws a pending ambassador application. Cannot withdraw an application that has already been withdrawn.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `applicationId` | UUID of the application |
+
+**Request Body:**
+```json
+{
+  "reason": "I am no longer available for the program period."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `reason` | string | No | Optional reason for withdrawal |
+
+**Response `200`:**
+```json
+{ "message": "Application withdrawn" }
+```
+
+**Error Responses:**
+- `400` — Application already withdrawn
+- `404` — Application not found
 
 ---
 

@@ -342,4 +342,73 @@ export class AmbassadorController {
     const program = await this.ambassadorService.findOne(id);
     return this.shareService.forAmbassador(program);
   }
+
+  // ─── Individual: my applications ──────────────────────────────────────────
+
+  @Get("applications/my")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({
+    summary: "Get my ambassador applications",
+    description:
+      "Returns all ambassador program applications submitted by the authenticated user.",
+  })
+  @ApiOkResponse({
+    description: "Paginated list of my ambassador applications",
+  })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
+  async getMyApplications(
+    @CurrentUser("sub") userId: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.ambassadorService.getMyApplications(userId, query);
+  }
+
+  @Get("applications/:applicationId")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({
+    summary: "Get ambassador application detail",
+    description:
+      "Returns full detail of a specific ambassador application including status overview.",
+  })
+  @ApiParam({
+    name: "applicationId",
+    description: "UUID of the ambassador application",
+  })
+  @ApiOkResponse({ description: "Application detail returned" })
+  @ApiNotFoundResponse({ description: "Application not found" })
+  async getMyApplicationDetail(
+    @Param("applicationId") applicationId: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.ambassadorService.getMyApplicationDetail(applicationId, userId);
+  }
+
+  @Post("applications/:applicationId/withdraw")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Withdraw ambassador application",
+    description:
+      "Withdraws a pending ambassador application. Reason is optional.",
+  })
+  @ApiParam({
+    name: "applicationId",
+    description: "UUID of the ambassador application",
+  })
+  @ApiOkResponse({ description: "Application withdrawn" })
+  @ApiNotFoundResponse({ description: "Application not found" })
+  async withdrawApplication(
+    @Param("applicationId") applicationId: string,
+    @CurrentUser("sub") userId: string,
+    @Body("reason") reason?: string,
+  ) {
+    return this.ambassadorService.withdrawAmbassadorApplication(
+      applicationId,
+      userId,
+      reason,
+    );
+  }
 }

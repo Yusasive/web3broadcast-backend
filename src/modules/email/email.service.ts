@@ -50,6 +50,36 @@ export class EmailService {
     });
   }
 
+  async sendSubscriptionConfirmationEmail(
+    to: string,
+    name: string | undefined,
+    categories: string[],
+    unsubscribeUrl: string,
+  ) {
+    return this.enqueue(to, "subscription_confirmation", {
+      name,
+      categories,
+      unsubscribeUrl,
+    });
+  }
+
+  async sendSubscriberNotificationEmail(
+    to: string,
+    category: string,
+    title: string,
+    description: string,
+    link: string,
+    unsubscribeUrl: string,
+  ) {
+    return this.enqueue(to, "subscriber_notification", {
+      category,
+      title,
+      description,
+      link,
+      unsubscribeUrl,
+    });
+  }
+
   async sendContactAdminEmail(
     adminEmail: string,
     name: string,
@@ -61,6 +91,57 @@ export class EmailService {
       name,
       email,
       subject,
+      message,
+    });
+  }
+
+  async sendLoginAlertEmail(
+    to: string,
+    name: string,
+    ipAddress: string,
+    userAgent: string,
+    securityUrl: string,
+  ) {
+    return this.enqueue(to, "login_alert", {
+      name,
+      ipAddress,
+      userAgent,
+      timestamp: new Date().toUTCString(),
+      securityUrl,
+    });
+  }
+
+  async sendAccountDeletionEmail(
+    to: string,
+    name: string,
+    deletedAt: Date,
+    supportEmail: string,
+  ) {
+    const recoveryDeadline = new Date(deletedAt);
+    recoveryDeadline.setFullYear(recoveryDeadline.getFullYear() + 10);
+    return this.enqueue(to, "account_deletion", {
+      name,
+      deletedAt: deletedAt.toUTCString(),
+      recoveryDeadline: recoveryDeadline.toUTCString(),
+      supportEmail,
+    });
+  }
+
+  async sendApplicationStatusUpdateEmail(
+    to: string,
+    name: string,
+    jobTitle: string,
+    company: string,
+    stage: string,
+    link: string,
+    message?: string,
+  ) {
+    return this.enqueue(to, "application_status_update", {
+      name,
+      jobTitle,
+      company,
+      stage,
+      link,
       message,
     });
   }

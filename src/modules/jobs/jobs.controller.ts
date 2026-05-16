@@ -12,6 +12,7 @@ import {
   HttpCode,
   HttpStatus,
   Res,
+  BadRequestException,
 } from "@nestjs/common";
 import { Response } from "express";
 import {
@@ -27,6 +28,7 @@ import {
   ApiAcceptedResponse,
   ApiParam,
   ApiQuery,
+  ApiBody,
 } from "@nestjs/swagger";
 import { JobsService } from "./jobs.service";
 import { JwtAuthGuard, JwtPayload } from "../../common/guards";
@@ -270,5 +272,161 @@ export class JobsController {
   async getShareMeta(@Param("id", new ParseUUIDPipe()) id: string) {
     const job = await this.jobsService.findOne(id);
     return this.shareService.forJob(job);
+  }
+
+  // ─── Individual: my applications ──────────────────────────────────────────
+
+  @Get("applications/my")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({
+    summary: "Get my job applications",
+    description:
+      "Returns all job applications submitted by the authenticated user.",
+  })
+  @ApiOkResponse({ description: "Paginated list of my job applications" })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
+  async getMyApplications(
+    @CurrentUser("sub") userId: string,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.jobsService.getMyApplications(userId, query);
+  }
+
+  @Get("applications/:applicationId")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({
+    summary: "Get application detail with timeline",
+    description:
+      "Returns full application detail including status overview (current stage, next stage, date, location) " +
+      "and the full progress timeline (Applied → Screening → Interview → Offer → Decision).",
+  })
+  @ApiParam({
+    name: "applicationId",
+    description: "UUID of the job application",
+  })
+  @ApiOkResponse({ description: "Application detail returned" })
+  @ApiNotFoundResponse({ description: "Application not found" })
+  async getMyApplicationDetail(
+    @Param("applicationId", new ParseUUIDPipe()) applicationId: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.jobsService.getMyApplicationDetail(applicationId, userId);
+  }
+
+  @Post("applications/:applicationId/withdraw")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Withdraw job application",
+    description:
+      "Marks a job application as withdrawn. Sets status to 'withdrawn' and records the timestamp. Reason is optional.",
+  })
+  @ApiParam({
+    name: "applicationId",
+    description: "UUID of the job application",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        reason: {
+          type: "string",
+          example: "I have accepted another offer.",
+          description: "Optional reason for withdrawal",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: "Application withdrawn",
+    schema: {
+      example: {
+        id: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        status: "withdrawn",
+        withdrawnAt: "2026-05-16T10:30:00.000Z",
+        withdrawalReason: "I have accepted another offer.",
+      },
+    },
+  })
+  @ApiNotFoundResponse({ description: "Application not found" })
+  async withdrawApplication(
+    @Param("applicationId", new ParseUUIDPipe()) applicationId: string,
+    @CurrentUser("sub") userId: string,
+    @Body("reason") reason?: string,
+  ) {
+    return this.jobsService.withdrawApplication(applicationId, userId, reason);
+  }
+
+  @Post("applications/:applicationId/reschedule")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @ApiOperation({
+    summary: "Request interview reschedule",
+    description:
+      "Submits a reschedule request for an interview. " +
+      "Only valid when the application's currentStage is INTERVIEW. " +
+      "The request is stored with status PENDING and the interviewer can approve or reject it.",
+  })
+  @ApiParam({
+    name: "applicationId",
+    description: "UUID of the job application",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["requestedDate"],
+      properties: {
+        requestedDate: {
+          type: "string",
+          format: "date-time",
+          example: "2026-06-10T14:00:00.000Z",
+          description: "Desired interview date and time in ISO 8601 format",
+        },
+        reason: {
+          type: "string",
+          example:
+            "I have a prior commitment on the original date. Any slot after 12pm works for me.",
+          description: "Optional reason for reschedule",
+        },
+      },
+    },
+  })
+  @ApiCreatedResponse({
+    description: "Reschedule request submitted",
+    schema: {
+      example: {
+        id: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        applicationId: "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+        requestedDate: "2026-06-10T14:00:00.000Z",
+        reason: "Prior commitment on original date.",
+        status: "PENDING",
+        createdAt: "2026-05-16T10:00:00.000Z",
+      },
+    },
+  })
+  @ApiBadRequestResponse({
+    description: "Application not in INTERVIEW stage or already withdrawn",
+  })
+  @ApiNotFoundResponse({ description: "Application not found" })
+  async requestReschedule(
+    @Param("applicationId", new ParseUUIDPipe()) applicationId: string,
+    @CurrentUser("sub") userId: string,
+    @Body("requestedDate") requestedDate: string,
+    @Body("reason") reason?: string,
+  ) {
+    if (!requestedDate)
+      throw new BadRequestException("requestedDate is required");
+    const date = new Date(requestedDate);
+    if (isNaN(date.getTime()))
+      throw new BadRequestException("requestedDate must be a valid ISO date");
+    return this.jobsService.requestReschedule(
+      applicationId,
+      userId,
+      date,
+      reason,
+    );
   }
 }

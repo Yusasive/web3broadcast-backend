@@ -1,233 +1,344 @@
 # Internal Messaging API
 
+Base path: `/api/v1`  
+Controller prefix: `/messages`  
+Authentication: Bearer Token required on all endpoints
+
+---
+
 ## Overview
 
-The Internal Messaging API provides a real-time messaging system for conversations between users. All endpoints require Bearer Token authentication.
+The messaging module provides real-time conversation threads between platform users. Conversations are created automatically when users apply to jobs or ambassador programs, or manually via the compose flow. New messages are pushed to connected clients via WebSocket in real time.
 
-Base path: `/api/v1`  
-Controller prefix: `/messages` (or `/conversations`)
+---
 
 ## Table of Contents
 
-- [**POST /messages/conversations**](#post-messagesconversations)
-- [**GET /messages/conversations**](#get-messagesconversations)
-- [**GET /messages/conversations/:id/messages**](#get-messagesconversationsidmessages)
-- [**POST /messages/conversations/:id/messages**](#post-messagesconversationsidmessages)
-- [**DELETE /messages/conversations/:id/messages/:messageId**](#delete-messagesconversationsidmessagesmessageid)
-- [**WebSocket Events**](#websocket-events)
+- [Conversations](#conversations)
+  - [List Conversations](#list-conversations)
+  - [Get Unread Count](#get-unread-count)
+  - [List Messages in a Conversation](#list-messages-in-a-conversation)
+  - [Send a Message](#send-a-message)
+- [Compose](#compose)
+  - [Search Recipient Contexts](#search-recipient-contexts)
+  - [Compose and Send](#compose-and-send)
+- [Drafts](#drafts)
+  - [Save Draft](#save-draft)
+  - [List Drafts](#list-drafts)
+  - [Update Draft](#update-draft)
+  - [Delete Draft](#delete-draft)
+- [WebSocket Events](#websocket-events)
 
-## Endpoints
+---
 
-### **POST /messages/conversations**
+## Conversations
 
-**Description:** Start or retrieve a conversation with another user. If a conversation between the two users already exists, returns the existing one.
+### List Conversations
 
-**Method:** POST  
-**Path:** `/api/v1/messages/conversations`  
-**Authentication:** Bearer Token  
-**Request Body:**
+**`GET /messages`** — 🔒 Bearer Token
 
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| recipientId | string | Yes | ID of the user to start conversation with |
+Returns all active conversations for the authenticated user, ordered by most recent message.
 
-**Response:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| id | string | Conversation UUID |
-| participants | array | Array of participant objects |
-| createdAt | string | ISO timestamp of conversation creation |
-
-**Example Request:**
-
-```json
-{
-  "recipientId": "user-uuid"
-}
-```
-
-**Example Response:**
-
-```json
-{
-  "id": "conv-uuid",
-  "participants": [
-    { "id": "user-uuid-1", "profile": { "firstName": "Alice" } },
-    { "id": "user-uuid-2", "profile": { "firstName": "Bob" } }
-  ],
-  "createdAt": "2026-01-01T12:00:00.000Z"
-}
-```
-
-**Error Responses:**
-
-- `400` — Invalid recipient ID
-- `401` — Unauthorized
-- `404` — Recipient not found
-
-### **GET /messages/conversations**
-
-**Description:** List all conversations for the authenticated user. Returns conversations sorted by last message timestamp, newest first.
-
-**Method:** GET  
-**Path:** `/api/v1/messages/conversations`  
-**Authentication:** Bearer Token  
-**Parameters:** None
-
-**Response:** Array of conversation objects
-
-| Field | Type | Description |
-|-------|------|-------------|
-| id | string | Conversation UUID |
-| participants | array | Array of participant objects with profile info |
-| lastMessage | object | Preview of the last message (body, sentAt) |
-| unreadCount | number | Number of unread messages in this conversation |
-
-**Example Response:**
-
+**Response `200`:**
 ```json
 [
   {
     "id": "conv-uuid",
     "participants": [
-      { "id": "user-uuid", "profile": { "firstName": "Alice" } }
+      { "id": "user-uuid", "displayName": "Alice Johnson", "avatarKey": null }
     ],
     "lastMessage": {
-      "body": "Hey, are you still hiring?",
-      "sentAt": "2026-01-01T12:00:00.000Z"
+      "body": "We'd love to schedule an interview.",
+      "isRead": false,
+      "createdAt": "2026-05-14T11:00:00.000Z"
     },
-    "unreadCount": 2
+    "updatedAt": "2026-05-14T11:00:00.000Z"
   }
 ]
 ```
 
-**Error Responses:**
+---
 
-- `401` — Unauthorized
+### Get Unread Count
 
-### **GET /messages/conversations/:id/messages**
+**`GET /messages/unread-count`** — 🔒 Bearer Token
 
-**Description:** Get all messages in a conversation (paginated). Returns messages in chronological order. Marks unread messages as read automatically on fetch.
+Returns the total number of unread messages across all of the authenticated user's conversations.
 
-**Method:** GET  
-**Path:** `/api/v1/messages/conversations/:id/messages`  
-**Authentication:** Bearer Token  
-**Parameters:**
+**Response `200`:**
+```json
+{ "count": 5 }
+```
 
-- `id` (path): Conversation UUID
+---
+
+### List Messages in a Conversation
+
+**`GET /messages/:conversationId`** — 🔒 Bearer Token
+
+Returns a paginated list of messages in the specified conversation thread. Automatically marks fetched messages as read.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `conversationId` | UUID of the conversation thread |
 
 **Query Parameters:**
 
 | Param | Type | Default | Description |
 |-------|------|---------|-------------|
-| page | number | 1 | Page number for pagination |
-| limit | number | 20 | Number of messages per page |
+| `page` | number | `1` | Page number |
+| `limit` | number | `20` | Messages per page |
 
-**Response:** Paginated array of message objects
-
-**Example Response:**
-
+**Response `200`:**
 ```json
 {
   "data": [
     {
       "id": "msg-uuid",
-      "body": "Hello, I'm interested in the position",
+      "body": "Hello, I'm interested in the position.",
       "senderId": "user-uuid",
-      "sentAt": "2026-01-01T12:00:00.000Z"
+      "isRead": true,
+      "createdAt": "2026-05-14T10:00:00.000Z"
     }
   ],
-  "meta": {
-    "page": 1,
-    "limit": 20,
-    "total": 1,
-    "totalPages": 1
-  }
+  "meta": { "page": 1, "limit": 20, "total": 12, "totalPages": 1 }
 }
 ```
 
 **Error Responses:**
-
-- `401` — Unauthorized
-- `403` — Not a participant in the conversation
+- `403` — You are not a participant in this conversation
 - `404` — Conversation not found
 
-### **POST /messages/conversations/:id/messages**
+---
 
-**Description:** Send a message in a conversation. Triggers a real-time WebSocket event to other participants.
+### Send a Message
 
-**Method:** POST  
-**Path:** `/api/v1/messages/conversations/:id/messages`  
-**Authentication:** Bearer Token  
-**Parameters:**
+**`POST /messages/:conversationId`** — 🔒 Bearer Token
 
-- `id` (path): Conversation UUID
+Sends a new message to the specified conversation. The message is also pushed to connected WebSocket clients in real time.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `conversationId` | UUID of the conversation thread |
 
 **Request Body:**
+```json
+{
+  "body": "Hey, are you still interested?"
+}
+```
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| body | string | Yes | Message content |
+| `body` | string | Yes | Message text content |
 
-**Response:**
-
-| Field | Type | Description |
-|-------|------|-------------|
-| id | string | Message UUID |
-| body | string | Message content |
-| senderId | string | ID of the message sender |
-| sentAt | string | ISO timestamp when message was sent |
-
-**Example Request:**
-
-```json
-{
-  "body": "Hello!"
-}
-```
-
-**Example Response:**
-
-```json
-{
-  "id": "msg-uuid",
-  "body": "Hello!",
-  "senderId": "user-uuid",
-  "sentAt": "2026-01-01T12:00:00.000Z"
-}
-```
+**Response `201`:** The created message object.
 
 **Error Responses:**
-
-- `400` — Invalid request body
-- `401` — Unauthorized
-- `403` — Not a participant in the conversation
+- `400` — Message body is required
+- `403` — You are not a participant in this conversation
 - `404` — Conversation not found
 
-### **DELETE /messages/conversations/:id/messages/:messageId**
+---
 
-**Description:** Delete (soft) a message. Only the message sender can delete their own messages.
+## Compose
 
-**Method:** DELETE  
-**Path:** `/api/v1/messages/conversations/:id/messages/:messageId`  
-**Authentication:** Bearer Token  
-**Parameters:**
+The compose flow lets users initiate a new conversation tied to a platform activity they have participated in (a job application, airdrop participation, or ambassador application). The message is routed to the owner of that activity.
 
-- `id` (path): Conversation UUID
-- `messageId` (path): Message UUID
+---
 
-**Response:** `204 No Content`
+### Search Recipient Contexts
+
+**`GET /messages/compose/recipients`** — 🔒 Bearer Token
+
+Returns a list of activities the authenticated user has participated in to use as the context/recipient when composing a new message.
+
+**Query Parameters:**
+
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `search` | string | No | Optional keyword to filter results by title |
+
+**Response `200`:**
+```json
+[
+  {
+    "contextType": "JOB",
+    "contextId": "job-uuid",
+    "title": "Senior Smart Contract Engineer",
+    "subtitle": "Decentralized Labs"
+  },
+  {
+    "contextType": "AIRDROP",
+    "contextId": "airdrop-uuid",
+    "title": "LayerZero Season 2",
+    "subtitle": "AIRDROP"
+  },
+  {
+    "contextType": "AMBASSADOR",
+    "contextId": "program-uuid",
+    "title": "Web3Broadcast Ambassador Program 2026",
+    "subtitle": "Ambassador Program"
+  }
+]
+```
+
+---
+
+### Compose and Send
+
+**`POST /messages/compose/send`** — 🔒 Bearer Token
+
+Creates a new message to the owner of an activity the user participated in. Creates a conversation thread if one doesn't already exist; returns the existing one if it does.
+
+**Request Body:**
+```json
+{
+  "contextType": "JOB",
+  "contextId": "job-uuid",
+  "subject": "Question about the application process",
+  "category": "Application Inquiry",
+  "body": "Hi, I wanted to ask about the expected timeline for the screening stage."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `contextType` | string | Yes | `JOB`, `AIRDROP`, or `AMBASSADOR` |
+| `contextId` | string (UUID) | Yes | ID of the activity (job post, airdrop, or ambassador program) |
+| `subject` | string | No | Optional message subject |
+| `category` | string | No | Optional inquiry category (e.g. `"Application Inquiry"`) |
+| `body` | string | Yes | Message text content |
+
+**Response `201`:** The conversation object (created or existing), including the new message.
 
 **Error Responses:**
+- `404` — No participation found for the given context
 
-- `401` — Unauthorized
-- `403` — Not the message sender or not a participant
-- `404` — Conversation or message not found
+---
+
+## Drafts
+
+Drafts allow users to save a partially composed message and return to it later.
+
+---
+
+### Save Draft
+
+**`POST /messages/drafts`** — 🔒 Bearer Token
+
+Saves a partially composed message as a draft. All fields are optional — call this with whatever has been filled in so far.
+
+**Request Body:**
+```json
+{
+  "contextType": "JOB",
+  "contextId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "subject": "Question about the application process",
+  "category": "Application Inquiry",
+  "body": "Hi, I wanted to ask about the timeline for..."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `contextType` | string | No | `JOB`, `AIRDROP`, or `AMBASSADOR` |
+| `contextId` | string (UUID) | No | ID of the activity |
+| `recipientId` | string (UUID) | No | Direct recipient user ID |
+| `subject` | string | No | Draft subject line |
+| `category` | string | No | Inquiry category |
+| `body` | string | No | Draft message body |
+
+**Response `201`:**
+```json
+{
+  "id": "draft-uuid",
+  "senderId": "user-uuid",
+  "contextType": "JOB",
+  "contextId": "job-uuid",
+  "subject": "Question about the application process",
+  "category": "Application Inquiry",
+  "body": "Hi, I wanted to ask about the timeline for...",
+  "createdAt": "2026-05-16T10:00:00.000Z",
+  "updatedAt": "2026-05-16T10:00:00.000Z"
+}
+```
+
+---
+
+### List Drafts
+
+**`GET /messages/drafts`** — 🔒 Bearer Token
+
+Returns all non-deleted message drafts for the authenticated user.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `20` | Items per page |
+
+**Response `200`:** Paginated list of draft objects.
+
+---
+
+### Update Draft
+
+**`PUT /messages/drafts/:draftId`** — 🔒 Bearer Token
+
+Updates an existing draft with new content. All fields are optional — only provided fields are updated.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `draftId` | UUID of the draft |
+
+**Request Body:**
+```json
+{
+  "subject": "Updated subject",
+  "body": "Updated message body content..."
+}
+```
+
+**Response `200`:** Updated draft object.
+
+**Error Responses:**
+- `404` — Draft not found
+
+---
+
+### Delete Draft
+
+**`DELETE /messages/drafts/:draftId`** — 🔒 Bearer Token
+
+Soft-deletes a draft message. The draft will no longer appear in list results.
+
+**Path Parameters:**
+
+| Param | Description |
+|-------|-------------|
+| `draftId` | UUID of the draft |
+
+**Response `200`:**
+```json
+{ "message": "Draft deleted" }
+```
+
+**Error Responses:**
+- `404` — Draft not found
+
+---
 
 ## WebSocket Events
 
-Real-time messaging events are delivered via WebSocket connection.
+Real-time messaging events are delivered via Socket.IO.
 
 **Connection:** `ws://host/socket.io?token=<JWT>`
 
@@ -236,7 +347,6 @@ Real-time messaging events are delivered via WebSocket connection.
 Emitted when a new message is received in any of the user's conversations.
 
 **Payload:**
-
 ```json
 {
   "conversationId": "conv-uuid",
@@ -244,7 +354,7 @@ Emitted when a new message is received in any of the user's conversations.
     "id": "msg-uuid",
     "body": "Hello!",
     "senderId": "user-uuid",
-    "sentAt": "2026-01-01T12:00:00.000Z"
+    "createdAt": "2026-01-01T12:00:00.000Z"
   }
 }
 ```
@@ -254,10 +364,20 @@ Emitted when a new message is received in any of the user's conversations.
 Emitted when the other participant reads messages in a conversation.
 
 **Payload:**
-
 ```json
 {
   "conversationId": "conv-uuid",
   "readAt": "2026-01-01T12:05:00.000Z"
 }
 ```
+
+---
+
+## Error Responses (Common)
+
+| Status | Meaning |
+|--------|---------|
+| `400` | Validation error or missing required field |
+| `401` | Missing or invalid Bearer token |
+| `403` | Not a participant in the conversation |
+| `404` | Conversation, message, or draft not found |

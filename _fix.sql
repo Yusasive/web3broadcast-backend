@@ -1,0 +1,1 @@
+UPDATE users SET email = 'deleted_' || id || '@deleted.invalid' WHERE deleted_at IS NOT NULL AND email NOT LIKE 'deleted_%@deleted.invalid';
