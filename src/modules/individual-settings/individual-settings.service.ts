@@ -43,9 +43,16 @@ export class IndividualSettingsService {
       lastName: user.profile?.lastName,
       username: user.profile?.username,
       displayName: user.profile?.displayName,
+      publisherTitle: user.profile?.publisherTitle,
+      tagline: user.profile?.tagline,
+      expertiseFocus: user.profile?.expertiseFocus ?? [],
       bio: user.profile?.bio,
       location: user.profile?.location,
       avatarKey: user.profile?.avatarKey,
+      twitter: user.profile?.twitter,
+      linkedin: user.profile?.linkedin,
+      website: user.profile?.website,
+      telegram: user.profile?.telegram,
     };
   }
 
@@ -68,8 +75,19 @@ export class IndividualSettingsService {
         ...(dto.firstName !== undefined && { firstName: dto.firstName }),
         ...(dto.lastName !== undefined && { lastName: dto.lastName }),
         ...(dto.username !== undefined && { username: dto.username }),
+        ...(dto.publisherTitle !== undefined && {
+          publisherTitle: dto.publisherTitle,
+        }),
+        ...(dto.tagline !== undefined && { tagline: dto.tagline }),
+        ...(dto.expertiseFocus !== undefined && {
+          expertiseFocus: dto.expertiseFocus,
+        }),
         ...(dto.bio !== undefined && { bio: dto.bio }),
         ...(dto.location !== undefined && { location: dto.location }),
+        ...(dto.twitter !== undefined && { twitter: dto.twitter }),
+        ...(dto.linkedin !== undefined && { linkedin: dto.linkedin }),
+        ...(dto.website !== undefined && { website: dto.website }),
+        ...(dto.telegram !== undefined && { telegram: dto.telegram }),
         ...(displayName && { displayName }),
       },
       create: {
@@ -77,8 +95,15 @@ export class IndividualSettingsService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         username: dto.username,
+        publisherTitle: dto.publisherTitle,
+        tagline: dto.tagline,
+        expertiseFocus: dto.expertiseFocus ?? [],
         bio: dto.bio,
         location: dto.location,
+        twitter: dto.twitter,
+        linkedin: dto.linkedin,
+        website: dto.website,
+        telegram: dto.telegram,
         displayName: displayName ?? dto.firstName ?? "",
       },
     });

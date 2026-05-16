@@ -27,6 +27,7 @@ model User {
   ambassadorPrograms     AmbassadorProgram[]
   articleComments        ArticleComment[]
   articleLikes           ArticleLike[]
+  articleSaves           ArticleSave[]
   articles               Article[]
   auditLogs              AuditLog[]                @relation("actor")
   conversations          ConversationParticipant[]
@@ -48,6 +49,10 @@ model User {
   walletConnections      WalletConnection[]
   settings               UserSettings?
   messageDrafts          MessageDraft[]
+  publisherFollowers     PublisherFollower[]    @relation("PublisherFollowers")
+  followingPublishers    PublisherFollower[]    @relation("FollowingPublishers")
+  publisherBadges        PublisherBadge[]
+  publisherActivities    PublisherActivity[]
 
   @@index([email])
   @@index([role])
@@ -57,25 +62,29 @@ model User {
 }
 
 model UserProfile {
-  id             String   @id @default(uuid()) @db.Uuid
-  userId         String   @unique @map("user_id") @db.Uuid
-  firstName      String?  @map("first_name")
-  lastName       String?  @map("last_name")
-  username       String?  @unique
-  displayName    String?  @map("display_name")
-  avatarKey      String?  @map("avatar_key")
-  bio            String?
-  location       String?
-  country        String?
-  phone          String?
-  telegram       String?
-  twitter        String?
-  linkedin       String?
-  website        String?
-  projectWebsite String?  @map("project_website")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @unique @map("user_id") @db.Uuid
+  firstName       String?  @map("first_name")
+  lastName        String?  @map("last_name")
+  username        String?  @unique
+  displayName     String?  @map("display_name")
+  avatarKey       String?  @map("avatar_key")
+  bio             String?
+  location        String?
+  country         String?
+  phone           String?
+  telegram        String?
+  twitter         String?
+  linkedin        String?
+  website         String?
+  projectWebsite  String?  @map("project_website")
+  // Publisher-specific profile fields
+  publisherTitle  String?  @map("publisher_title")
+  tagline         String?
+  expertiseFocus  String[] @default([]) @map("expertise_focus")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([username])
   @@map("user_profiles")
@@ -178,6 +187,8 @@ model Article {
   deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(6)
   comments        ArticleComment[]
   likes           ArticleLike[]
+  saves           ArticleSave[]
+  readSessions    ArticleReadSession[]
   shares          ArticleShare[]
   views           ArticleView[]
   author          User             @relation(fields: [authorId], references: [id])
@@ -219,21 +230,40 @@ model ArticleLike {
   @@map("article_likes")
 }
 
+model ArticleSave {
+  id        String   @id @default(uuid()) @db.Uuid
+  articleId String   @map("article_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, userId])
+  @@index([articleId])
+  @@index([userId])
+  @@map("article_saves")
+}
+
 model ArticleComment {
-  id        String           @id @default(uuid()) @db.Uuid
-  articleId String           @map("article_id") @db.Uuid
-  userId    String           @map("user_id") @db.Uuid
-  parentId  String?          @map("parent_id") @db.Uuid
-  body      String
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  article   Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  parent    ArticleComment?  @relation("CommentReplies", fields: [parentId], references: [id])
-  replies   ArticleComment[] @relation("CommentReplies")
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String           @id @default(uuid()) @db.Uuid
+  articleId      String           @map("article_id") @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  parentId       String?          @map("parent_id") @db.Uuid
+  body           String
+  status         CommentStatus    @default(APPROVED)
+  flagReason     String?          @map("flag_reason")
+  moderatedAt    DateTime?        @map("moderated_at") @db.Timestamptz(6)
+  moderatedById  String?          @map("moderated_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  article        Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  parent         ArticleComment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies        ArticleComment[] @relation("CommentReplies")
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([articleId, createdAt(sort: Desc)])
+  @@index([articleId, status])
   @@map("article_comments")
 }
 
@@ -907,6 +937,35 @@ enum Theme {
   LIGHT
 }
 
+enum CommentStatus {
+  PENDING
+  APPROVED
+  FLAGGED
+  SPAM
+}
+
+enum PublisherBadgeType {
+  VERIFIED_PUBLISHER
+  TOP_CONTRIBUTOR
+  TRENDING_AUTHOR
+  RESEARCH_PIONEER
+  COMMUNITY_CHAMPION
+  EARLY_ADOPTER
+  PROLIFIC_WRITER
+  ENGAGEMENT_EXPERT
+}
+
+enum PublisherActivityType {
+  ARTICLE_PUBLISHED
+  ARTICLE_FEATURED
+  RESEARCH_PUBLISHED
+  PROJECT_CONTRIBUTED
+  BADGE_EARNED
+  MILESTONE_REACHED
+  COLLABORATION_JOINED
+  FOLLOWER_MILESTONE
+}
+
 model Subscriber {
   id             String    @id @default(uuid()) @db.Uuid
   email          String    @unique
@@ -937,17 +996,29 @@ model SavedItem {
 }
 
 model UserSettings {
-  id                  String   @id @default(uuid()) @db.Uuid
-  userId              String   @unique @map("user_id") @db.Uuid
-  timezone            String   @default("UTC")
-  language            String   @default("en")
-  theme               Theme    @default(DARK)
-  loginAlerts         Boolean  @default(false) @map("login_alerts")
-  publicProfile       Boolean  @default(true) @map("public_profile")
-  showActivityHistory Boolean  @default(true) @map("show_activity_history")
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String   @id @default(uuid()) @db.Uuid
+  userId                  String   @unique @map("user_id") @db.Uuid
+  timezone                String   @default("UTC")
+  language                String   @default("en")
+  theme                   Theme    @default(DARK)
+  loginAlerts             Boolean  @default(false) @map("login_alerts")
+  publicProfile           Boolean  @default(true) @map("public_profile")
+  showActivityHistory     Boolean  @default(true) @map("show_activity_history")
+  // Publisher privacy extensions
+  displayWallet           Boolean  @default(false) @map("display_wallet")
+  showMetrics             Boolean  @default(true) @map("show_metrics")
+  // Publisher notification preferences
+  contentEngagementAlerts Boolean  @default(true) @map("content_engagement_alerts")
+  platformAnnouncements   Boolean  @default(true) @map("platform_announcements")
+  collaborationInvitations Boolean @default(true) @map("collaboration_invitations")
+  approvedArticlesAlerts  Boolean  @default(true) @map("approved_articles_alerts")
+  // Publishing references
+  displayAsVerified       Boolean  @default(false) @map("display_as_verified")
+  allowCollaborators      Boolean  @default(true) @map("allow_collaborators")
+  autoPublishArticles     Boolean  @default(false) @map("auto_publish_articles")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
 }
@@ -997,4 +1068,62 @@ model MessageDraft {
 
   @@index([senderId, deletedAt])
   @@map("message_drafts")
+}
+
+// ─── Publisher Models ───────────────────────────────────────────────────────
+
+model PublisherFollower {
+  id          String   @id @default(uuid()) @db.Uuid
+  publisherId String   @map("publisher_id") @db.Uuid
+  followerId  String   @map("follower_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  publisher   User     @relation("PublisherFollowers", fields: [publisherId], references: [id], onDelete: Cascade)
+  follower    User     @relation("FollowingPublishers", fields: [followerId], references: [id], onDelete: Cascade)
+
+  @@unique([publisherId, followerId])
+  @@index([publisherId])
+  @@index([followerId])
+  @@map("publisher_followers")
+}
+
+model PublisherBadge {
+  id        String             @id @default(uuid()) @db.Uuid
+  userId    String             @map("user_id") @db.Uuid
+  badgeType PublisherBadgeType @map("badge_type")
+  awardedAt DateTime           @default(now()) @map("awarded_at") @db.Timestamptz(6)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeType])
+  @@index([userId])
+  @@map("publisher_badges")
+}
+
+model PublisherActivity {
+  id          String               @id @default(uuid()) @db.Uuid
+  userId      String               @map("user_id") @db.Uuid
+  type        PublisherActivityType @map("type")
+  title       String
+  description String?
+  metadata    Json                 @default("{}")
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("publisher_activities")
+}
+
+model ArticleReadSession {
+  id              String   @id @default(uuid()) @db.Uuid
+  articleId       String   @map("article_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  sessionId       String   @map("session_id")
+  readTimeSeconds Int      @default(0) @map("read_time_seconds")
+  completionPct   Int      @default(0) @map("completion_pct")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  article         Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, sessionId])
+  @@index([articleId])
+  @@index([articleId, createdAt])
+  @@map("article_read_sessions")
 }

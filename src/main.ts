@@ -90,6 +90,10 @@ async function bootstrap() {
         "Individual Settings",
         "Profile, security, wallet, preferences, privacy, integrations, appearance, danger zone",
       )
+      .addTag(
+        "Publisher",
+        "Publisher dashboard — overview KPIs, analytics, articles, comments, followers, participations, public profile, and publisher-specific settings",
+      )
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

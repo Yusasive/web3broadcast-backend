@@ -38,7 +38,14 @@ The Settings module covers every user-configurable preference available from the
   "displayName": "Yusuf Abdulahi",
   "bio": "Web3 developer passionate about DeFi and decentralized governance.",
   "location": "Lagos, Nigeria",
-  "avatarKey": "avatars/yusuf-profile.jpg"
+  "avatarKey": "avatars/yusuf-profile.jpg",
+  "publisherTitle": "Web3 Research Analyst",
+  "tagline": "Bridging traditional finance and decentralized ecosystems.",
+  "expertiseFocus": ["DeFi", "Layer 2", "Governance"],
+  "twitter": "https://twitter.com/yusuf_web3",
+  "linkedin": "https://linkedin.com/in/yusuf",
+  "website": "https://yusuf.dev",
+  "telegram": "@yusuf_web3"
 }
 ```
 
@@ -50,6 +57,8 @@ The Settings module covers every user-configurable preference available from the
 
 All fields are optional. Only the fields provided will be updated.
 
+All fields are optional. Only the fields provided will be updated.
+
 **Request Body:**
 ```json
 {
@@ -57,7 +66,14 @@ All fields are optional. Only the fields provided will be updated.
   "lastName": "Abdulahi",
   "username": "yusuf_web3",
   "bio": "Web3 developer passionate about DeFi and decentralized governance.",
-  "location": "Lagos, Nigeria"
+  "location": "Lagos, Nigeria",
+  "publisherTitle": "Web3 Research Analyst",
+  "tagline": "Bridging traditional finance and decentralized ecosystems.",
+  "expertiseFocus": ["DeFi", "Layer 2", "Governance"],
+  "twitter": "https://twitter.com/yusuf_web3",
+  "linkedin": "https://linkedin.com/in/yusuf",
+  "website": "https://yusuf.dev",
+  "telegram": "@yusuf_web3"
 }
 ```
 
@@ -68,6 +84,13 @@ All fields are optional. Only the fields provided will be updated.
 | `username` | string | 3–30 chars, `^[a-zA-Z0-9_]+$` | Unique username |
 | `bio` | string | Max 300 chars | Short biography |
 | `location` | string | Max 100 chars | City, country, or region |
+| `publisherTitle` | string | Max 100 chars | Publisher role label shown on public profile (e.g. "Web3 Research Analyst") |
+| `tagline` | string | Max 160 chars | One-line tagline shown beneath the publisher name |
+| `expertiseFocus` | string[] | — | List of topic areas the publisher specialises in (e.g. `["DeFi", "Layer 2"]`) |
+| `twitter` | string | Max 255 chars | Full Twitter/X profile URL |
+| `linkedin` | string | Max 255 chars | Full LinkedIn profile URL |
+| `website` | string | Max 255 chars | Personal or company website URL |
+| `telegram` | string | Max 255 chars | Telegram handle or invite link |
 
 **Response `200`:** Updated `UserProfile` object.
 

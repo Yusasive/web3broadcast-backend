@@ -32,6 +32,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Dashboard | /dashboard | Individual dashboard overview and activity feed |
 | Saved Items | /saved-items | Bookmark jobs, airdrops, and research papers |
 | Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
+| Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
 
 ## Authentication
 
@@ -84,3 +85,4 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [DASHBOARD.md](./DASHBOARD.md) — Individual dashboard overview and activity feed
 - [SAVED_ITEMS.md](./SAVED_ITEMS.md) — Saved items (bookmarks)
 - [SETTINGS.md](./SETTINGS.md) — Individual user settings
+- [PUBLISHER.md](./PUBLISHER.md) — Publisher dashboard (KPIs, analytics, articles, followers, comments, participations, public profile, settings)

@@ -31,6 +31,7 @@ import { SubscribersModule } from "./modules/subscribers/subscribers.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { SavedItemsModule } from "./modules/saved-items/saved-items.module";
 import { IndividualSettingsModule } from "./modules/individual-settings/individual-settings.module";
+import { PublisherModule } from "./modules/publisher/publisher.module";
 
 @Module({
   controllers: [HealthController],
@@ -96,6 +97,7 @@ import { IndividualSettingsModule } from "./modules/individual-settings/individu
     DashboardModule,
     SavedItemsModule,
     IndividualSettingsModule,
+    PublisherModule,
   ],
   providers: [
     {
