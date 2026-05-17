@@ -5,10 +5,10 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { JwtService } from "@nestjs/jwt";
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
 import { ConfigService } from "@nestjs/config";
 import { RedisService } from "../../redis/redis.service";
-import * as jwt from "jsonwebtoken";
 
 export interface JwtPayload {
   sub: string;
@@ -21,14 +21,20 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
+  private readonly jwtSecret: string;
+
   constructor(
     private reflector: Reflector,
     private configService: ConfigService,
     private redisService: RedisService,
-  ) {}
+    private jwtService: JwtService,
+  ) {
+    const secret = this.configService.get<string>("JWT_ACCESS_SECRET");
+    if (!secret) throw new Error("JWT_ACCESS_SECRET is not configured");
+    this.jwtSecret = secret;
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    // Check if endpoint is marked as public
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -46,10 +52,10 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const secret = this.configService.get<string>("JWT_ACCESS_SECRET");
-      const payload = jwt.verify(token, secret!) as JwtPayload;
+      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
+        secret: this.jwtSecret,
+      });
 
-      // Check token blacklist
       if (payload.jti) {
         const isBlacklisted = await this.redisService.isTokenBlacklisted(
           payload.jti,

@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
-import { ArticleType } from "@prisma/client";
+import { ArticleType, PostStatus } from "@prisma/client";
 import { RedisService } from "../../redis/redis.service";
 import {
   ArticleQueryDto,
@@ -13,7 +13,12 @@ import {
   UpdateArticleDto,
 } from "./dto/article-query.dto";
 import { PaginationQueryDto } from "../../common/dto";
-import { generateUniqueSlug, paginate } from "../../common/utils";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+} from "../../common/utils";
 
 @Injectable()
 export class ArticlesService {
@@ -29,14 +34,6 @@ export class ArticlesService {
   } as const;
 
   async create(authorId: string, data: CreateArticleDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: authorId } });
-    if (!user) throw new NotFoundException("User not found");
-    if (!["PROJECT_OWNER", "ADMIN"].includes(user.role)) {
-      throw new ForbiddenException(
-        "You do not have permission to post articles",
-      );
-    }
-
     if (data.categoryId) {
       const category = await this.prisma.articleCategory.findUnique({
         where: { id: data.categoryId },
@@ -65,8 +62,8 @@ export class ArticlesService {
       tags: data.tags || [],
       commentsEnabled: data.commentsEnabled ?? true,
       moderateBeforePublish: data.moderateBeforePublish ?? false,
-      status: (data.status as any) || "DRAFT",
-      publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+      status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+      publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
       scheduledAt: data.scheduledAt,
     };
 
@@ -151,13 +148,17 @@ export class ArticlesService {
     return article;
   }
 
-  async update(id: string, userId: string, data: UpdateArticleDto) {
-    const article = await this.prisma.article.findUnique({ where: { id } });
-    if (!article || article.deletedAt)
-      throw new NotFoundException("Article not found");
-    if (article.authorId !== userId) {
-      throw new ForbiddenException("You can only edit your own articles");
-    }
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateArticleDto,
+  ) {
+    const article = requireActive(
+      await this.prisma.article.findUnique({ where: { id } }),
+      "Article",
+    );
+    assertOwner(article.authorId, userId, userRole);
 
     if (data.categoryId) {
       const category = await this.prisma.articleCategory.findUnique({
@@ -183,9 +184,9 @@ export class ArticlesService {
         tags: data.tags,
         commentsEnabled: data.commentsEnabled,
         moderateBeforePublish: data.moderateBeforePublish,
-        status: data.status as any,
+        status: data.status as PostStatus,
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         scheduledAt: data.scheduledAt,
       },
       include: this.articleInclude,
@@ -197,12 +198,11 @@ export class ArticlesService {
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const article = await this.prisma.article.findUnique({ where: { id } });
-    if (!article || article.deletedAt)
-      throw new NotFoundException("Article not found");
-    if (article.authorId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const article = requireActive(
+      await this.prisma.article.findUnique({ where: { id } }),
+      "Article",
+    );
+    assertOwner(article.authorId, userId, userRole);
 
     await this.prisma.article.update({
       where: { id },

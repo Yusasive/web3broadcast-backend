@@ -3,10 +3,16 @@ import {
   NotFoundException,
   ForbiddenException,
 } from "@nestjs/common";
-import slugify from "slugify";
+import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+} from "../../common/utils";
 import {
   CreateProjectDto,
   CreateProjectUpdateDto,
@@ -23,8 +29,32 @@ export class ProjectsService {
     private subscribersService: SubscribersService,
   ) {}
 
+  private readonly projectInclude = {
+    owner: { include: { profile: true } },
+    contracts: true,
+    teamMembers: true,
+  } as const;
+
+  private notifyOnPublish(entity: {
+    name: string;
+    description?: string | null;
+    slug: string;
+  }) {
+    this.subscribersService
+      .notifySubscribers(
+        "projects",
+        entity.name,
+        (entity.description ?? "").slice(0, 200),
+        `/projects/${entity.slug}`,
+      )
+      .catch(() => {});
+  }
+
   async create(ownerId: string, data: CreateProjectDto) {
-    const slug = await this.generateUniqueSlug(data.name);
+    const slug = await generateUniqueSlug(data.name, (s) =>
+      this.prisma.project.findUnique({ where: { slug: s } }),
+    );
+
     const project = await this.prisma.project.create({
       data: {
         ownerId,
@@ -50,8 +80,8 @@ export class ProjectsService {
         fundingDate: data.fundingDate,
         fundsAllocated: data.fundsAllocated,
         announcementLink: data.announcementLink,
-        status: (data.status as any) || "DRAFT",
-        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+        publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
         scheduledAt: data.scheduledAt,
         contracts: (data as any).contracts
           ? { createMany: { data: (data as any).contracts } }
@@ -61,23 +91,12 @@ export class ProjectsService {
           : undefined,
       },
       include: {
-        owner: { include: { profile: true } },
-        contracts: true,
-        teamMembers: true,
+        ...this.projectInclude,
       },
     });
-    await this.redisService.delPattern("projects:*");
 
-    if (data.status === ("PUBLISHED" as any)) {
-      this.subscribersService
-        .notifySubscribers(
-          "projects",
-          project.name,
-          (project.description ?? "").slice(0, 200),
-          `/projects/${project.slug}`,
-        )
-        .catch(() => {});
-    }
+    await this.redisService.delPattern("projects:*");
+    if (data.status === PostStatus.PUBLISHED) this.notifyOnPublish(project);
 
     return project;
   }
@@ -105,9 +124,7 @@ export class ProjectsService {
       this.prisma.project.findMany({
         where,
         include: {
-          owner: { include: { profile: true } },
-          contracts: true,
-          teamMembers: true,
+          ...this.projectInclude,
           _count: { select: { updates: true } },
         },
         orderBy: {
@@ -119,15 +136,7 @@ export class ProjectsService {
       this.prisma.project.count({ where }),
     ]);
 
-    const result = {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
+    const result = paginate(items, total, query);
     await this.redisService.setJson(cacheKey, result, 60);
     return result;
   }
@@ -136,9 +145,7 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({
       where: { id, deletedAt: null },
       include: {
-        owner: { include: { profile: true } },
-        contracts: true,
-        teamMembers: true,
+        ...this.projectInclude,
         exchanges: true,
         contacts: true,
         funding: true,
@@ -155,47 +162,41 @@ export class ProjectsService {
     userRole: string,
     data: UpdateProjectDto,
   ) {
-    const project = await this.prisma.project.findUnique({ where: { id } });
-    if (!project || project.deletedAt) throw new NotFoundException("Not found");
-    if (project.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
     const updated = await this.prisma.project.update({
       where: { id },
       data: {
         ...(data as any),
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
       },
-      include: {
-        owner: { include: { profile: true } },
-        contracts: true,
-        teamMembers: true,
-      },
+      include: this.projectInclude,
     });
+
     await this.redisService.delPattern("projects:*");
 
     if (
-      (project.status as string) !== "PUBLISHED" &&
-      data.status === ("PUBLISHED" as any)
+      project.status !== PostStatus.PUBLISHED &&
+      data.status === PostStatus.PUBLISHED
     ) {
-      this.subscribersService
-        .notifySubscribers(
-          "projects",
-          updated.name,
-          (updated.description ?? "").slice(0, 200),
-          `/projects/${updated.slug}`,
-        )
-        .catch(() => {});
+      this.notifyOnPublish(updated);
     }
 
     return updated;
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const project = await this.prisma.project.findUnique({ where: { id } });
-    if (!project || project.deletedAt) throw new NotFoundException("Not found");
-    if (project.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
     await this.prisma.project.update({
       where: { id },
       data: { deletedAt: new Date() },
@@ -212,8 +213,9 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({
       where: { id: projectId },
     });
-    if (!project || project.ownerId !== userId)
+    if (!project || project.ownerId !== userId) {
       throw new ForbiddenException("Insufficient permissions");
+    }
     return this.prisma.projectUpdate.create({
       data: { projectId, title: data.title, content: data.content },
     });
@@ -229,26 +231,6 @@ export class ProjectsService {
       }),
       this.prisma.projectUpdate.count({ where: { projectId } }),
     ]);
-    return {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
-  }
-
-  private async generateUniqueSlug(name: string): Promise<string> {
-    let slug = slugify(name, { lower: true, strict: true });
-    let existing = await this.prisma.project.findUnique({ where: { slug } });
-    let counter = 1;
-    while (existing) {
-      slug = `${slugify(name, { lower: true, strict: true })}-${counter}`;
-      existing = await this.prisma.project.findUnique({ where: { slug } });
-      counter++;
-    }
-    return slug;
+    return paginate(items, total, query);
   }
 }

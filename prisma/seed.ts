@@ -265,8 +265,8 @@ async function main() {
 }
 
 main()
-  .catch((e) => {
-    console.error("Seed error:", e);
+  .catch(() => {
+    process.stderr.write("Seed failed. Check the output above for details.\n");
     process.exit(1);
   })
   .finally(async () => {

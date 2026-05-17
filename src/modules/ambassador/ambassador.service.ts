@@ -2,12 +2,18 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
 } from "@nestjs/common";
+import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
-import { generateUniqueSlug, paginate } from "../../common/utils";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+  requireExists,
+} from "../../common/utils";
 import {
   AmbassadorQueryDto,
   CreateAmbassadorProgramDto,
@@ -68,8 +74,8 @@ export class AmbassadorService {
         requiredSkills: data.requiredSkills,
         regionTags: data.regionTags || [],
         requireApplicationLetter: data.requireApplicationLetter || false,
-        status: (data.status as any) || "DRAFT",
-        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+        publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
         scheduledAt: data.scheduledAt,
       },
       include: this.programInclude,
@@ -136,13 +142,11 @@ export class AmbassadorService {
     userRole: string,
     data: UpdateAmbassadorProgramDto,
   ) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id },
-    });
-    if (!program || program.deletedAt) throw new NotFoundException("Not found");
-    if (program.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const program = requireActive(
+      await this.prisma.ambassadorProgram.findUnique({ where: { id } }),
+      "Ambassador program",
+    );
+    assertOwner(program.ownerId, userId, userRole);
     if (data.formFields) this.validateFormSchema(data.formFields);
 
     const updated = await this.prisma.ambassadorProgram.update({
@@ -150,7 +154,7 @@ export class AmbassadorService {
       data: {
         ...(data as any),
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
       },
       include: this.programInclude,
     });
@@ -158,8 +162,8 @@ export class AmbassadorService {
     await this.redisService.delPattern("ambassador:*");
 
     if (
-      (program.status as string) !== "PUBLISHED" &&
-      data.status === ("PUBLISHED" as any)
+      program.status !== PostStatus.PUBLISHED &&
+      data.status === PostStatus.PUBLISHED
     ) {
       this.notifyOnPublish(updated);
     }
@@ -168,13 +172,11 @@ export class AmbassadorService {
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id },
-    });
-    if (!program || program.deletedAt) throw new NotFoundException("Not found");
-    if (program.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const program = requireActive(
+      await this.prisma.ambassadorProgram.findUnique({ where: { id } }),
+      "Ambassador program",
+    );
+    assertOwner(program.ownerId, userId, userRole);
 
     await this.prisma.ambassadorProgram.update({
       where: { id },
@@ -185,10 +187,12 @@ export class AmbassadorService {
   }
 
   async apply(programId: string, applicantId: string, formResponses: any) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id: programId },
-    });
-    if (!program || program.deletedAt) throw new NotFoundException("Not found");
+    const program = requireActive(
+      await this.prisma.ambassadorProgram.findUnique({
+        where: { id: programId },
+      }),
+      "Ambassador program",
+    );
 
     const existing = await this.prisma.ambassadorApplication.findUnique({
       where: { programId_applicantId: { programId, applicantId } },
@@ -240,13 +244,13 @@ export class AmbassadorService {
     userRole: string,
     query: PaginationQueryDto & { status?: string },
   ) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id: programId },
-    });
-    if (!program) throw new NotFoundException("Not found");
-    if (program.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const program = requireExists(
+      await this.prisma.ambassadorProgram.findUnique({
+        where: { id: programId },
+      }),
+      "Ambassador program",
+    );
+    assertOwner(program.ownerId, userId, userRole);
 
     const where: any = { programId };
     if (query.status) where.status = query.status;
@@ -272,13 +276,13 @@ export class AmbassadorService {
     userRole: string,
     status: string,
   ) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id: programId },
-    });
-    if (!program) throw new NotFoundException("Not found");
-    if (program.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const program = requireExists(
+      await this.prisma.ambassadorProgram.findUnique({
+        where: { id: programId },
+      }),
+      "Ambassador program",
+    );
+    assertOwner(program.ownerId, userId, userRole);
 
     const validStatuses = ["pending", "shortlisted", "selected", "rejected"];
     if (!validStatuses.includes(status))

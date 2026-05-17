@@ -48,12 +48,7 @@ export class ArticlesController {
   constructor(private readonly articlesService: ArticlesService) {}
 
   @Post()
-  @Auth(
-    UserRole.PUBLISHER,
-    UserRole.PROJECT_OWNER,
-    UserRole.RESEARCHER,
-    UserRole.ADMIN,
-  )
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Create an article" })
   @ApiCreatedResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -94,7 +89,7 @@ export class ArticlesController {
   }
 
   @Patch(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Update own article (author or admin)" })
   @ApiOkResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -103,14 +98,14 @@ export class ArticlesController {
   @ApiUnauthorizedResponse({ description: "Unauthorized" })
   async update(
     @Param("id") id: string,
-    @CurrentUser("sub") userId: string,
+    @CurrentUser() user: JwtPayload,
     @Body() data: UpdateArticleDto,
   ) {
-    return this.articlesService.update(id, userId, data);
+    return this.articlesService.update(id, user.sub, user.role, data);
   }
 
   @Delete(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Soft delete article" })
   @ApiOkResponse({ type: DeleteArticleResponseDto })
   @ApiNotFoundResponse({ description: "Article not found" })

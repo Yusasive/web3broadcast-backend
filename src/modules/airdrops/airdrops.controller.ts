@@ -86,7 +86,7 @@ export class AirdropsController {
   }
 
   @Patch(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update airdrop listing",
     description:
@@ -109,7 +109,7 @@ export class AirdropsController {
   }
 
   @Delete(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete airdrop",
     description:

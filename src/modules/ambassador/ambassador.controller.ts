@@ -100,7 +100,7 @@ export class AmbassadorController {
   }
 
   @Patch(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update ambassador program",
     description:
@@ -123,7 +123,7 @@ export class AmbassadorController {
   }
 
   @Delete(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete ambassador program",
     description:

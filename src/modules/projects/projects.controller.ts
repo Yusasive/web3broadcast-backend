@@ -84,7 +84,7 @@ export class ProjectsController {
   }
 
   @Patch(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update project",
     description:
@@ -107,7 +107,7 @@ export class ProjectsController {
   }
 
   @Delete(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete project",
     description:

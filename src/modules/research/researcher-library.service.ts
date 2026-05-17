@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
@@ -10,6 +11,19 @@ import {
   UploadPaperVersionDto,
   PaperLibraryQueryDto,
 } from "./dto/researcher-library.dto";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertUuid(value: string, label = "ID"): string {
+  if (!UUID_RE.test(value)) throw new BadRequestException(`Invalid ${label}`);
+  return value;
+}
+
+function s(value: string | undefined | null): string | undefined {
+  if (value == null) return undefined;
+  return value.replace(/[\r\n]/g, " ").trim();
+}
 
 @Injectable()
 export class ResearcherLibraryService {
@@ -32,9 +46,10 @@ export class ResearcherLibraryService {
       };
     }
     if (query.search) {
+      const safeSearch = s(query.search);
       where.OR = [
-        { title: { contains: query.search, mode: "insensitive" } },
-        { abstract: { contains: query.search, mode: "insensitive" } },
+        { title: { contains: safeSearch, mode: "insensitive" } },
+        { abstract: { contains: safeSearch, mode: "insensitive" } },
       ];
     }
 
@@ -63,13 +78,14 @@ export class ResearcherLibraryService {
 
   async createPaper(userId: string, dto: CreateResearchPaperDto) {
     const profile = await this.requireProfile(userId);
+    const safeUserId = assertUuid(userId, "userId");
 
     const paper = await this.prisma.researchPaper.create({
       data: {
         researcherId: profile.id,
-        authorId: userId,
-        title: dto.title,
-        abstract: dto.abstract,
+        authorId: safeUserId,
+        title: s(dto.title)!,
+        abstract: s(dto.abstract),
         keywords: dto.keywords ?? [],
         coAuthors: dto.coAuthors ?? [],
         paperKey: dto.paperKey,
@@ -78,9 +94,9 @@ export class ResearcherLibraryService {
           : null,
         category: dto.category,
         privacyLevel: dto.privacyLevel ?? "PUBLIC",
-        primaryAuthor: dto.primaryAuthor,
+        primaryAuthor: s(dto.primaryAuthor),
         institutionalAffiliation:
-          dto.institutionalAffiliation ?? profile.affiliation,
+          s(dto.institutionalAffiliation) ?? s(profile.affiliation),
         documentType: dto.documentType,
         status: dto.status ?? "DRAFT",
       },
@@ -92,7 +108,7 @@ export class ResearcherLibraryService {
         versionNumber: 1,
         paperKey: dto.paperKey,
         changeNote: "Initial upload",
-        uploadedById: userId,
+        uploadedById: safeUserId,
       },
     });
 
@@ -107,20 +123,20 @@ export class ResearcherLibraryService {
   ) {
     await this.requirePaperOwner(paperId, userId, userRole);
     return this.prisma.researchPaper.update({
-      where: { id: paperId },
+      where: { id: assertUuid(paperId, "paperId") },
       data: {
-        ...(dto.title !== undefined && { title: dto.title }),
-        ...(dto.abstract !== undefined && { abstract: dto.abstract }),
+        ...(dto.title !== undefined && { title: s(dto.title)! }),
+        ...(dto.abstract !== undefined && { abstract: s(dto.abstract) }),
         ...(dto.category !== undefined && { category: dto.category }),
         ...(dto.privacyLevel !== undefined && {
           privacyLevel: dto.privacyLevel,
         }),
         ...(dto.primaryAuthor !== undefined && {
-          primaryAuthor: dto.primaryAuthor,
+          primaryAuthor: s(dto.primaryAuthor),
         }),
         ...(dto.coAuthors !== undefined && { coAuthors: dto.coAuthors }),
         ...(dto.institutionalAffiliation !== undefined && {
-          institutionalAffiliation: dto.institutionalAffiliation,
+          institutionalAffiliation: s(dto.institutionalAffiliation),
         }),
         ...(dto.keywords !== undefined && { keywords: dto.keywords }),
         ...(dto.status !== undefined && { status: dto.status }),
@@ -134,7 +150,7 @@ export class ResearcherLibraryService {
   async deletePaper(paperId: string, userId: string, userRole: string) {
     await this.requirePaperOwner(paperId, userId, userRole);
     await this.prisma.researchPaper.update({
-      where: { id: paperId },
+      where: { id: assertUuid(paperId, "paperId") },
       data: { deletedAt: new Date() },
     });
     return { message: "Paper deleted" };
@@ -147,25 +163,27 @@ export class ResearcherLibraryService {
     dto: UploadPaperVersionDto,
   ) {
     await this.requirePaperOwner(paperId, userId, userRole);
+    const safePaperId = assertUuid(paperId, "paperId");
+    const safeUserId = assertUuid(userId, "userId");
 
     const lastVersion = await this.prisma.researchPaperVersion.findFirst({
-      where: { paperId },
+      where: { paperId: safePaperId },
       orderBy: { versionNumber: "desc" },
     });
     const nextVersion = (lastVersion?.versionNumber ?? 0) + 1;
 
     await this.prisma.researchPaper.update({
-      where: { id: paperId },
+      where: { id: safePaperId },
       data: { paperKey: dto.paperKey },
     });
 
     return this.prisma.researchPaperVersion.create({
       data: {
-        paperId,
+        paperId: safePaperId,
         versionNumber: nextVersion,
         paperKey: dto.paperKey,
-        changeNote: dto.changeNote,
-        uploadedById: userId,
+        changeNote: s(dto.changeNote),
+        uploadedById: safeUserId,
       },
     });
   }
@@ -173,7 +191,7 @@ export class ResearcherLibraryService {
   async getVersions(paperId: string, userId: string, userRole: string) {
     await this.requirePaperOwner(paperId, userId, userRole);
     return this.prisma.researchPaperVersion.findMany({
-      where: { paperId },
+      where: { paperId: assertUuid(paperId, "paperId") },
       orderBy: { versionNumber: "desc" },
       include: {
         uploadedBy: {
@@ -188,7 +206,7 @@ export class ResearcherLibraryService {
 
   async recordDownload(paperId: string) {
     const paper = await this.prisma.researchPaper.findUnique({
-      where: { id: paperId, deletedAt: null },
+      where: { id: assertUuid(paperId, "paperId"), deletedAt: null },
       select: { id: true, paperKey: true, privacyLevel: true, status: true },
     });
     if (!paper) throw new NotFoundException("Paper not found");
@@ -196,15 +214,16 @@ export class ResearcherLibraryService {
       throw new ForbiddenException("Paper is not publicly available");
     }
     await this.prisma.researchPaper.update({
-      where: { id: paperId },
+      where: { id: paper.id },
       data: { downloadCount: { increment: 1 } },
     });
     return { paperKey: paper.paperKey };
   }
 
   private async requireProfile(userId: string) {
+    const safeId = assertUuid(userId, "userId");
     const profile = await this.prisma.researcherProfile.findUnique({
-      where: { userId },
+      where: { userId: safeId },
     });
     if (!profile) throw new ForbiddenException("Researcher profile not found");
     return profile;
@@ -216,11 +235,14 @@ export class ResearcherLibraryService {
     userRole: string,
   ) {
     const paper = await this.prisma.researchPaper.findUnique({
-      where: { id: paperId },
+      where: { id: assertUuid(paperId, "paperId") },
     });
     if (!paper || paper.deletedAt)
       throw new NotFoundException("Paper not found");
-    if (paper.authorId !== userId && userRole !== "ADMIN") {
+    if (
+      paper.authorId !== assertUuid(userId, "userId") &&
+      userRole !== "ADMIN"
+    ) {
       throw new ForbiddenException("Insufficient permissions");
     }
     return paper;

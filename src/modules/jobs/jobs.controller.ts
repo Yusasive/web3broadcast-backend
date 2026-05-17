@@ -91,7 +91,7 @@ export class JobsController {
   }
 
   @Patch(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update job listing",
     description:
@@ -116,7 +116,7 @@ export class JobsController {
   }
 
   @Delete(":id")
-  @Auth()
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete job listing",
     description:

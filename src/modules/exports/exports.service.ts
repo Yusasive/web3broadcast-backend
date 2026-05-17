@@ -1,9 +1,5 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  ForbiddenException,
-} from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { assertOwner, requireActive } from "../../common/utils";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
 import * as ExcelJS from "exceljs";
@@ -38,10 +34,11 @@ export class ExportsService {
     userRole: string,
     format: ExportFormat,
   ) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     const count = await this.prisma.jobApplication.count({ where: { jobId } });
 
@@ -79,13 +76,13 @@ export class ExportsService {
     userRole: string,
     format: ExportFormat,
   ) {
-    const program = await this.prisma.ambassadorProgram.findUnique({
-      where: { id: programId },
-    });
-    if (!program || program.deletedAt)
-      throw new NotFoundException("Ambassador program not found");
-    if (program.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const program = requireActive(
+      await this.prisma.ambassadorProgram.findUnique({
+        where: { id: programId },
+      }),
+      "Ambassador program",
+    );
+    assertOwner(program.ownerId, userId, userRole);
 
     const count = await this.prisma.ambassadorApplication.count({
       where: { programId },

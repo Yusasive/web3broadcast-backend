@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { AccountStatus } from "@prisma/client";
+import { AccountStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
@@ -65,25 +65,40 @@ export class AdminService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException("User not found");
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { status: status as AccountStatus },
-    });
-    await this.logAction(
-      actorId,
-      `user.${status.toLowerCase()}`,
-      "user",
-      userId,
-    );
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { status: status as AccountStatus },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId,
+          action: `user.${status.toLowerCase()}`,
+          targetType: "user",
+          targetId: userId,
+          details: {},
+        },
+      }),
+    ]);
     return { message: `User status updated to ${status}` };
   }
 
   async deleteUser(userId: string, actorId: string) {
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { deletedAt: new Date(), status: AccountStatus.DEACTIVATED },
-    });
-    await this.logAction(actorId, "user.delete", "user", userId);
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { deletedAt: new Date(), status: AccountStatus.DEACTIVATED },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId,
+          action: "user.delete",
+          targetType: "user",
+          targetId: userId,
+          details: {},
+        },
+      }),
+    ]);
     return { message: "User account has been soft-deleted" };
   }
 
@@ -93,15 +108,25 @@ export class AdminService {
   }
 
   async toggleFeatureFlag(key: string, value: boolean, actorId: string) {
-    const flag = await this.prisma.featureFlag.upsert({
-      where: { key },
-      update: { value, toggledById: actorId },
-      create: { key, value, toggledById: actorId },
+    const flag = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.featureFlag.upsert({
+        where: { key },
+        update: { value, toggledById: actorId },
+        create: { key, value, toggledById: actorId },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "feature_flag.toggle",
+          targetType: "feature_flag",
+          targetId: key,
+          details: { value },
+        },
+      });
+      return result;
     });
+    // Invalidate cache outside the transaction — Redis is not part of the DB tx
     await this.redisService.del("feature_flags");
-    await this.logAction(actorId, "feature_flag.toggle", "feature_flag", key, {
-      value,
-    });
     return flag;
   }
 
@@ -117,31 +142,44 @@ export class AdminService {
 
     if (!DELETABLE.includes(entityType))
       throw new BadRequestException("Invalid entity type");
-
-    if (action === "delete") {
-      const model = this.getModelByType(entityType);
-      await model.update({
-        where: { id: entityId },
-        data: { deletedAt: new Date() },
-      });
-    } else if (action === "feature" || action === "unfeature") {
-      if (!FEATURABLE.includes(entityType))
-        throw new BadRequestException(
-          `Entity type '${entityType}' does not support featuring`,
-        );
-      const model = this.getFeaturableModel(entityType);
-      await model.update({
-        where: { id: entityId },
-        data:
-          action === "feature"
-            ? { isFeatured: true, featuredAt: new Date() }
-            : { isFeatured: false, featuredAt: null },
-      });
-    } else {
+    if (action !== "delete" && action !== "feature" && action !== "unfeature")
       throw new BadRequestException("Invalid action");
-    }
+    if (
+      (action === "feature" || action === "unfeature") &&
+      !FEATURABLE.includes(entityType)
+    )
+      throw new BadRequestException(
+        `Entity type '${entityType}' does not support featuring`,
+      );
 
-    await this.logAction(actorId, `content.${action}`, entityType, entityId);
+    await this.prisma.$transaction(async (tx) => {
+      if (action === "delete") {
+        const model = this.getModelByType(entityType, tx);
+        await model.update({
+          where: { id: entityId },
+          data: { deletedAt: new Date() },
+        });
+      } else {
+        const model = this.getFeaturableModel(entityType, tx);
+        await model.update({
+          where: { id: entityId },
+          data:
+            action === "feature"
+              ? { isFeatured: true, featuredAt: new Date() }
+              : { isFeatured: false, featuredAt: null },
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: `content.${action}`,
+          targetType: entityType,
+          targetId: entityId,
+          details: {},
+        },
+      });
+    });
+
     return { message: `Content ${action}d successfully` };
   }
 
@@ -227,35 +265,29 @@ export class AdminService {
   }
 
   // ── Helpers ──
-  private async logAction(
-    actorId: string,
-    action: string,
-    targetType: string,
-    targetId: string,
-    details?: any,
+  private getModelByType(
+    type: string,
+    tx: Prisma.TransactionClient = this.prisma,
   ) {
-    await this.prisma.auditLog.create({
-      data: { actorId, action, targetType, targetId, details: details || {} },
-    });
-  }
-
-  private getModelByType(type: string) {
     const map: Record<string, { update: (args: any) => Promise<any> }> = {
-      article: this.prisma.article,
-      job: this.prisma.jobPost,
-      airdrop: this.prisma.airdrop,
-      project: this.prisma.project,
-      ambassador: this.prisma.ambassadorProgram,
+      article: tx.article,
+      job: tx.jobPost,
+      airdrop: tx.airdrop,
+      project: tx.project,
+      ambassador: tx.ambassadorProgram,
     };
     return map[type];
   }
 
-  private getFeaturableModel(type: string) {
+  private getFeaturableModel(
+    type: string,
+    tx: Prisma.TransactionClient = this.prisma,
+  ) {
     const map: Record<string, { update: (args: any) => Promise<any> }> = {
-      article: this.prisma.article,
-      job: this.prisma.jobPost,
-      airdrop: this.prisma.airdrop,
-      project: this.prisma.project,
+      article: tx.article,
+      job: tx.jobPost,
+      airdrop: tx.airdrop,
+      project: tx.project,
     };
     return map[type];
   }

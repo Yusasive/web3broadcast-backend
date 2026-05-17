@@ -1,13 +1,19 @@
 import {
   Injectable,
-  NotFoundException,
-  ForbiddenException,
   BadRequestException,
+  NotFoundException,
 } from "@nestjs/common";
+import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
-import { generateUniqueSlug, paginate } from "../../common/utils";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+  requireExists,
+} from "../../common/utils";
 import { CreateJobDto, JobQueryDto, UpdateJobDto } from "./dto/job.dto";
 import { SubscribersService } from "../subscribers/subscribers.service";
 
@@ -61,7 +67,7 @@ export class JobsService {
         salaryMax: data.salaryMax,
         salaryCurrency: data.salaryCurrency,
         applicationUrl: data.applicationUrl,
-        status: (data.status as any) || "DRAFT",
+        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
         deadline: data.deadline,
         department: data.department,
         jobLevels: data.jobLevels,
@@ -69,7 +75,8 @@ export class JobsService {
         requiredSkills: data.requiredSkills,
         salaryRange: data.salaryRange,
         acceptInternalMessages: data.acceptInternalMessages || false,
-        publishedAt: data.status === "PUBLISHED" ? new Date() : undefined,
+        publishedAt:
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         scheduledAt: data.scheduledAt,
       },
       include: this.jobInclude,
@@ -77,7 +84,7 @@ export class JobsService {
 
     await this.redisService.delPattern("jobs:list:*");
 
-    if (data.status === "PUBLISHED") this.notifyOnPublish(job);
+    if (data.status === PostStatus.PUBLISHED) this.notifyOnPublish(job);
 
     return job;
   }
@@ -141,18 +148,18 @@ export class JobsService {
     userRole: string,
     data: UpdateJobDto,
   ) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id } });
-    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     const updated = await this.prisma.jobPost.update({
       where: { id },
       data: {
         ...(data as any),
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
       },
       include: this.jobInclude,
     });
@@ -160,8 +167,8 @@ export class JobsService {
     await this.redisService.delPattern("jobs:*");
 
     if (
-      (job.status as string) !== "PUBLISHED" &&
-      data.status === ("PUBLISHED" as any)
+      job.status !== PostStatus.PUBLISHED &&
+      data.status === PostStatus.PUBLISHED
     ) {
       this.notifyOnPublish(updated);
     }
@@ -170,11 +177,11 @@ export class JobsService {
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id } });
-    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     await this.prisma.jobPost.update({
       where: { id },
@@ -185,8 +192,11 @@ export class JobsService {
   }
 
   async apply(jobId: string, applicantId: string, data: any) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job || job.deletedAt || (job.status as any) !== "PUBLISHED") {
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
+      "Job",
+    );
+    if (job.status !== PostStatus.PUBLISHED) {
       throw new NotFoundException("Job not found or not active");
     }
     if (job.ownerId === applicantId) {
@@ -241,11 +251,11 @@ export class JobsService {
     userRole: string,
     query: PaginationQueryDto,
   ) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const job = requireExists(
+      await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     const [items, total] = await Promise.all([
       this.prisma.jobApplication.findMany({

@@ -79,12 +79,29 @@ export class MessagingGateway
   }
 
   @SubscribeMessage("joinConversation")
-  handleJoinConversation(client: Socket, payload: { conversationId: string }) {
-    client.join(payload.conversationId);
+  async handleJoinConversation(
+    client: Socket,
+    payload: { conversationId: string },
+  ) {
+    const userId = client.data.userId;
+    if (!userId) {
+      client.disconnect();
+      return;
+    }
+    try {
+      await this.messagingService.assertParticipant(
+        payload.conversationId,
+        userId,
+      );
+      client.join(payload.conversationId);
+    } catch {
+      // Silently ignore — do not reveal whether the conversation exists
+    }
   }
 
   @SubscribeMessage("leaveConversation")
   handleLeaveConversation(client: Socket, payload: { conversationId: string }) {
+    if (!client.data.userId) return;
     client.leave(payload.conversationId);
   }
 

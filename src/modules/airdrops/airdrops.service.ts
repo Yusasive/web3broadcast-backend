@@ -2,12 +2,18 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  ForbiddenException,
 } from "@nestjs/common";
+import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
-import { generateUniqueSlug, paginate } from "../../common/utils";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+  requireExists,
+} from "../../common/utils";
 import {
   AirdropQueryDto,
   CreateAirdropDto,
@@ -75,8 +81,8 @@ export class AirdropsService {
         maxParticipants: data.maxParticipants,
         requireWalletAddress: data.requireWalletAddress,
         requireSocialFollow: data.requireSocialFollow,
-        status: (data.status as any) || "DRAFT",
-        publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
+        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+        publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
         scheduledAt: data.scheduledAt,
         tasks: data.tasks ? { createMany: { data: data.tasks } } : undefined,
       },
@@ -169,19 +175,18 @@ export class AirdropsService {
     userRole: string,
     data: UpdateAirdropDto,
   ) {
-    const airdrop = await this.prisma.airdrop.findUnique({ where: { id } });
-    if (!airdrop || airdrop.deletedAt)
-      throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const airdrop = requireActive(
+      await this.prisma.airdrop.findUnique({ where: { id } }),
+      "Airdrop",
+    );
+    assertOwner(airdrop.ownerId, userId, userRole);
 
     const updated = await this.prisma.airdrop.update({
       where: { id },
       data: {
         ...data,
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         tasks: data.tasks
           ? { deleteMany: {}, createMany: { data: data.tasks } }
           : undefined,
@@ -192,8 +197,8 @@ export class AirdropsService {
     await this.redisService.delPattern("airdrops:*");
 
     if (
-      (airdrop.status as string) !== "PUBLISHED" &&
-      data.status === ("PUBLISHED" as any)
+      airdrop.status !== PostStatus.PUBLISHED &&
+      data.status === PostStatus.PUBLISHED
     ) {
       this.notifyOnPublish(updated);
     }
@@ -202,12 +207,11 @@ export class AirdropsService {
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const airdrop = await this.prisma.airdrop.findUnique({ where: { id } });
-    if (!airdrop || airdrop.deletedAt)
-      throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const airdrop = requireActive(
+      await this.prisma.airdrop.findUnique({ where: { id } }),
+      "Airdrop",
+    );
+    assertOwner(airdrop.ownerId, userId, userRole);
 
     await this.prisma.airdrop.update({
       where: { id },
@@ -218,11 +222,10 @@ export class AirdropsService {
   }
 
   async participate(airdropId: string, userId: string, walletAddress?: string) {
-    const airdrop = await this.prisma.airdrop.findUnique({
-      where: { id: airdropId },
-    });
-    if (!airdrop || airdrop.deletedAt)
-      throw new NotFoundException("Airdrop not found");
+    const airdrop = requireActive(
+      await this.prisma.airdrop.findUnique({ where: { id: airdropId } }),
+      "Airdrop",
+    );
     if (airdrop.ownerId === userId) {
       throw new BadRequestException(
         "Project owners cannot participate in airdrops",
@@ -264,13 +267,11 @@ export class AirdropsService {
     userRole: string,
     query: PaginationQueryDto,
   ) {
-    const airdrop = await this.prisma.airdrop.findUnique({
-      where: { id: airdropId },
-    });
-    if (!airdrop) throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const airdrop = requireExists(
+      await this.prisma.airdrop.findUnique({ where: { id: airdropId } }),
+      "Airdrop",
+    );
+    assertOwner(airdrop.ownerId, userId, userRole);
 
     const [items, total] = await Promise.all([
       this.prisma.airdropParticipant.findMany({
