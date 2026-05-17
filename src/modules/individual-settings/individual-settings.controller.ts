@@ -6,14 +6,12 @@ import {
   Delete,
   Body,
   Param,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -24,8 +22,8 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { IndividualSettingsService } from "./individual-settings.service";
-import { JwtAuthGuard, JwtPayload } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { CurrentUser, Auth } from "../../common/decorators";
 import {
   UpdateProfileInfoDto,
   VerifyTotpDto,
@@ -40,8 +38,7 @@ import {
 
 @ApiTags("Individual Settings")
 @Controller("settings")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })

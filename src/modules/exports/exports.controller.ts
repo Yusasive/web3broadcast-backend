@@ -1,20 +1,18 @@
-import { Controller, Get, Param, UseGuards } from "@nestjs/common";
+import { Controller, Get, Param } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiNotFoundResponse,
   ApiUnauthorizedResponse,
   ApiParam,
 } from "@nestjs/swagger";
 import { ExportsService } from "./exports.service";
-import { JwtAuthGuard } from "../../common/guards";
+import { Auth } from "../../common/decorators";
 
 @ApiTags("Exports")
 @Controller("exports")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })

@@ -7,7 +7,6 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Res,
@@ -16,7 +15,6 @@ import { Response } from "express";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -29,8 +27,8 @@ import {
   ApiQuery,
 } from "@nestjs/swagger";
 import { AmbassadorService } from "./ambassador.service";
-import { JwtAuthGuard, JwtPayload, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import { ExportsService, ExportFormat } from "../exports/exports.service";
 import { ShareService } from "../exports/share.service";
@@ -50,9 +48,7 @@ export class AmbassadorController {
   ) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Create ambassador program",
     description:
@@ -104,8 +100,7 @@ export class AmbassadorController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Update ambassador program",
     description:
@@ -128,8 +123,7 @@ export class AmbassadorController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Soft delete ambassador program",
     description:
@@ -147,9 +141,7 @@ export class AmbassadorController {
   }
 
   @Post(":id/apply")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "Apply to ambassador program",
@@ -189,8 +181,7 @@ export class AmbassadorController {
   }
 
   @Get(":id/applications")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "List applicants",
     description:
@@ -219,8 +210,7 @@ export class AmbassadorController {
   }
 
   @Patch(":id/applications/:appId")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Update application status",
     description:
@@ -266,8 +256,7 @@ export class AmbassadorController {
   }
 
   @Get(":id/applications/export")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Export ambassador applicants",
     description:
@@ -346,8 +335,7 @@ export class AmbassadorController {
   // ─── Individual: my applications ──────────────────────────────────────────
 
   @Get("applications/my")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Get my ambassador applications",
     description:
@@ -365,8 +353,7 @@ export class AmbassadorController {
   }
 
   @Get("applications/:applicationId")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Get ambassador application detail",
     description:
@@ -386,8 +373,7 @@ export class AmbassadorController {
   }
 
   @Post("applications/:applicationId/withdraw")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Withdraw ambassador application",

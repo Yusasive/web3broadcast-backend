@@ -8,14 +8,12 @@ import {
   Param,
   Query,
   Req,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -25,9 +23,8 @@ import {
 } from "@nestjs/swagger";
 import { Request } from "express";
 import { ArticlesService } from "./articles.service";
-import { JwtAuthGuard, JwtPayload } from "../../common/guards";
-import { RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import {
   ArticleQueryDto,
@@ -51,14 +48,12 @@ export class ArticlesController {
   constructor(private readonly articlesService: ArticlesService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(
+  @Auth(
     UserRole.PUBLISHER,
     UserRole.PROJECT_OWNER,
     UserRole.RESEARCHER,
     UserRole.ADMIN,
   )
-  @ApiBearerAuth("access-token")
   @ApiOperation({ summary: "Create an article" })
   @ApiCreatedResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -99,8 +94,7 @@ export class ArticlesController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Update own article (author or admin)" })
   @ApiOkResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -116,8 +110,7 @@ export class ArticlesController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Soft delete article" })
   @ApiOkResponse({ type: DeleteArticleResponseDto })
   @ApiNotFoundResponse({ description: "Article not found" })
@@ -128,8 +121,7 @@ export class ArticlesController {
   }
 
   @Post(":id/like")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Toggle like on article" })
   @ApiOkResponse({ type: ToggleLikeResponseDto })
@@ -143,8 +135,7 @@ export class ArticlesController {
   }
 
   @Post(":id/save")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Toggle save (bookmark) on article",
@@ -186,8 +177,7 @@ export class ArticlesController {
   }
 
   @Post(":id/comments")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Post comment on article" })
   @ApiCreatedResponse({ type: CommentResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -210,8 +200,7 @@ export class ArticlesController {
   }
 
   @Patch(":id/comments-toggle")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Toggle comments on/off for an article" })
   @ApiOkResponse({ type: ToggleCommentsResponseDto })
   @ApiNotFoundResponse({ description: "Article not found" })

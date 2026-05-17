@@ -1,8 +1,7 @@
-import { Controller, Get, Patch, Body, Param, UseGuards } from "@nestjs/common";
+import { Controller, Get, Patch, Body, Param } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiNotFoundResponse,
   ApiForbiddenResponse,
@@ -11,8 +10,7 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { PagesService } from "./pages.service";
-import { JwtAuthGuard, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 
 @ApiTags("Pages")
 @Controller("pages")
@@ -38,9 +36,7 @@ export class PagesController {
   }
 
   @Patch(":slug")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "Update static page content",
     description:
@@ -78,9 +74,7 @@ export class PagesController {
   }
 
   @Get(":slug/versions")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "Get page version history",
     description:

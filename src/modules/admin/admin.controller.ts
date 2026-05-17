@@ -7,12 +7,10 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiNotFoundResponse,
   ApiForbiddenResponse,
@@ -22,15 +20,12 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { AdminService } from "./admin.service";
-import { JwtAuthGuard, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, CurrentUser } from "../../common/decorators";
+import { UserRole, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 
 @ApiTags("Admin")
 @Controller("admin")
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.ADMIN)
-@ApiBearerAuth("access-token")
+@Auth(UserRole.ADMIN)
 @ApiUnauthorizedResponse({
   description: "Unauthorized — invalid or missing access token",
 })

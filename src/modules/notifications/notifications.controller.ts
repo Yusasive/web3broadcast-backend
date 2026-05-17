@@ -6,27 +6,23 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiNotFoundResponse,
   ApiUnauthorizedResponse,
   ApiParam,
 } from "@nestjs/swagger";
 import { NotificationsService } from "./notifications.service";
-import { JwtAuthGuard } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import { UpdatePreferenceDto } from "./dto";
 
 @ApiTags("Notifications")
 @Controller("notifications")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })

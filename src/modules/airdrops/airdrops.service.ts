@@ -4,10 +4,10 @@ import {
   BadRequestException,
   ForbiddenException,
 } from "@nestjs/common";
-import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import { generateUniqueSlug, paginate } from "../../common/utils";
 import {
   AirdropQueryDto,
   CreateAirdropDto,
@@ -23,8 +23,38 @@ export class AirdropsService {
     private subscribersService: SubscribersService,
   ) {}
 
+  private readonly airdropInclude = {
+    owner: { include: { profile: true } },
+    tasks: true,
+  } as const;
+
+  private notifyOnPublish(entity: {
+    title: string;
+    description?: string | null;
+    slug: string;
+  }) {
+    this.subscribersService
+      .notifySubscribers(
+        "airdrops",
+        entity.title,
+        (entity.description ?? "").slice(0, 200),
+        `/airdrops/${entity.slug}`,
+      )
+      .catch(() => {});
+  }
+
+  private computeStatus(startDate: Date, endDate: Date | null): string {
+    const now = new Date();
+    if (startDate > now) return "upcoming";
+    if (!endDate || endDate >= now) return "ongoing";
+    return "ended";
+  }
+
   async create(ownerId: string, data: CreateAirdropDto) {
-    const slug = await this.generateUniqueSlug(data.title);
+    const slug = await generateUniqueSlug(data.title, (s) =>
+      this.prisma.airdrop.findUnique({ where: { slug: s } }),
+    );
+
     const airdrop = await this.prisma.airdrop.create({
       data: {
         ownerId,
@@ -50,20 +80,14 @@ export class AirdropsService {
         scheduledAt: data.scheduledAt,
         tasks: data.tasks ? { createMany: { data: data.tasks } } : undefined,
       },
-      include: { owner: { include: { profile: true } }, tasks: true },
+      include: {
+        ...this.airdropInclude,
+        _count: { select: { participants: true } },
+      },
     });
-    await this.redisService.delPattern("airdrops:*");
 
-    if (data.status === ("PUBLISHED" as any)) {
-      this.subscribersService
-        .notifySubscribers(
-          "airdrops",
-          airdrop.title,
-          (airdrop.description ?? "").slice(0, 200),
-          `/airdrops/${airdrop.slug}`,
-        )
-        .catch(() => {});
-    }
+    await this.redisService.delPattern("airdrops:*");
+    if (data.status === ("PUBLISHED" as any)) this.notifyOnPublish(airdrop);
 
     return airdrop;
   }
@@ -88,7 +112,6 @@ export class AirdropsService {
     if (query.type) where.type = query.type;
     if (query.blockchain) where.blockchain = query.blockchain;
 
-    // Dynamic timeline filtering
     const now = new Date();
     if (query.status === "ongoing") {
       where.startDate = { lte: now };
@@ -103,8 +126,7 @@ export class AirdropsService {
       this.prisma.airdrop.findMany({
         where,
         include: {
-          owner: { include: { profile: true } },
-          tasks: true,
+          ...this.airdropInclude,
           _count: { select: { participants: true } },
         },
         orderBy: {
@@ -116,21 +138,12 @@ export class AirdropsService {
       this.prisma.airdrop.count({ where }),
     ]);
 
-    // Add computed status to each airdrop
     const enriched = items.map((a: any) => ({
       ...a,
       status: this.computeStatus(a.startDate, a.endDate),
     }));
 
-    const result = {
-      data: enriched,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
+    const result = paginate(enriched, total, query);
     await this.redisService.setJson(cacheKey, result, 60);
     return result;
   }
@@ -139,8 +152,7 @@ export class AirdropsService {
     const airdrop = await this.prisma.airdrop.findUnique({
       where: { id, deletedAt: null },
       include: {
-        owner: { include: { profile: true } },
-        tasks: true,
+        ...this.airdropInclude,
         _count: { select: { participants: true } },
       },
     });
@@ -160,8 +172,9 @@ export class AirdropsService {
     const airdrop = await this.prisma.airdrop.findUnique({ where: { id } });
     if (!airdrop || airdrop.deletedAt)
       throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN")
+    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
       throw new ForbiddenException("Insufficient permissions");
+    }
 
     const updated = await this.prisma.airdrop.update({
       where: { id },
@@ -170,28 +183,19 @@ export class AirdropsService {
         publishedAt:
           data.status === ("PUBLISHED" as any) ? new Date() : undefined,
         tasks: data.tasks
-          ? {
-              deleteMany: {},
-              createMany: { data: data.tasks },
-            }
+          ? { deleteMany: {}, createMany: { data: data.tasks } }
           : undefined,
       },
-      include: { owner: { include: { profile: true } }, tasks: true },
+      include: this.airdropInclude,
     });
+
     await this.redisService.delPattern("airdrops:*");
 
     if (
       (airdrop.status as string) !== "PUBLISHED" &&
       data.status === ("PUBLISHED" as any)
     ) {
-      this.subscribersService
-        .notifySubscribers(
-          "airdrops",
-          updated.title,
-          (updated.description ?? "").slice(0, 200),
-          `/airdrops/${updated.slug}`,
-        )
-        .catch(() => {});
+      this.notifyOnPublish(updated);
     }
 
     return updated;
@@ -201,8 +205,9 @@ export class AirdropsService {
     const airdrop = await this.prisma.airdrop.findUnique({ where: { id } });
     if (!airdrop || airdrop.deletedAt)
       throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN")
+    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
       throw new ForbiddenException("Insufficient permissions");
+    }
 
     await this.prisma.airdrop.update({
       where: { id },
@@ -218,14 +223,15 @@ export class AirdropsService {
     });
     if (!airdrop || airdrop.deletedAt)
       throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId === userId)
+    if (airdrop.ownerId === userId) {
       throw new BadRequestException(
         "Project owners cannot participate in airdrops",
       );
+    }
 
-    const status = this.computeStatus(airdrop.startDate, airdrop.endDate);
-    if (status === "ended")
+    if (this.computeStatus(airdrop.startDate, airdrop.endDate) === "ended") {
       throw new BadRequestException("This airdrop has ended");
+    }
 
     const existing = await this.prisma.airdropParticipant.findUnique({
       where: { airdropId_userId: { airdropId, userId } },
@@ -262,8 +268,9 @@ export class AirdropsService {
       where: { id: airdropId },
     });
     if (!airdrop) throw new NotFoundException("Airdrop not found");
-    if (airdrop.ownerId !== userId && userRole !== "ADMIN")
+    if (airdrop.ownerId !== userId && userRole !== "ADMIN") {
       throw new ForbiddenException("Insufficient permissions");
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.airdropParticipant.findMany({
@@ -275,33 +282,7 @@ export class AirdropsService {
       }),
       this.prisma.airdropParticipant.count({ where: { airdropId } }),
     ]);
-    return {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 25)),
-      },
-    };
-  }
 
-  private computeStatus(startDate: Date, endDate: Date | null): string {
-    const now = new Date();
-    if (startDate > now) return "upcoming";
-    if (!endDate || endDate >= now) return "ongoing";
-    return "ended";
-  }
-
-  private async generateUniqueSlug(title: string): Promise<string> {
-    let slug = slugify(title, { lower: true, strict: true });
-    let existing = await this.prisma.airdrop.findUnique({ where: { slug } });
-    let counter = 1;
-    while (existing) {
-      slug = `${slugify(title, { lower: true, strict: true })}-${counter}`;
-      existing = await this.prisma.airdrop.findUnique({ where: { slug } });
-      counter++;
-    }
-    return slug;
+    return paginate(items, total, query);
   }
 }

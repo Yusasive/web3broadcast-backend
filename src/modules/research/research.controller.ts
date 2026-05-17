@@ -7,14 +7,12 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -29,8 +27,8 @@ import { ResearcherDashboardService } from "./researcher-dashboard.service";
 import { ResearcherLibraryService } from "./researcher-library.service";
 import { ResearcherAcademicService } from "./researcher-academic.service";
 import { ResearcherCareerService } from "./researcher-career.service";
-import { JwtAuthGuard, JwtPayload, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import {
   CreateResearchPaperDto,
@@ -69,9 +67,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("overview")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Researcher dashboard overview",
     description:
@@ -116,9 +112,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("library")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "My research library",
     description:
@@ -182,9 +176,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Post("papers")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Upload research paper",
     description:
@@ -203,8 +195,7 @@ export class ResearchController {
   }
 
   @Patch("papers/:id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Update paper metadata",
     description:
@@ -223,8 +214,7 @@ export class ResearchController {
   }
 
   @Delete("papers/:id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Soft delete paper" })
   @ApiParam({ name: "id", description: "UUID of the research paper" })
   @ApiOkResponse({ description: "Paper soft-deleted" })
@@ -236,8 +226,7 @@ export class ResearchController {
   // ─── Paper Versions ──────────────────────────────────────────────────────────
 
   @Post("papers/:id/versions")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Upload new paper version",
     description:
@@ -257,8 +246,7 @@ export class ResearchController {
   }
 
   @Get("papers/:id/versions")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "List paper versions",
     description:
@@ -313,8 +301,7 @@ export class ResearchController {
   }
 
   @Patch("researchers/profile")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Update own researcher profile",
     description:
@@ -332,9 +319,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/education")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "List my education history" })
   @ApiOkResponse({ description: "Education history returned" })
   async getEducation(@CurrentUser("sub") userId: string) {
@@ -342,9 +327,7 @@ export class ResearchController {
   }
 
   @Post("academic/education")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Add education entry",
     description:
@@ -359,9 +342,7 @@ export class ResearchController {
   }
 
   @Patch("academic/education/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Update education entry" })
   @ApiParam({ name: "id", description: "UUID of the education entry" })
   @ApiOkResponse({ description: "Education entry updated" })
@@ -375,9 +356,7 @@ export class ResearchController {
   }
 
   @Delete("academic/education/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Delete education entry" })
   @ApiParam({ name: "id", description: "UUID of the education entry" })
   @ApiOkResponse({ description: "Education entry deleted" })
@@ -394,9 +373,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/awards")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "List my awards" })
   @ApiOkResponse({ description: "Awards list returned" })
   async getAwards(@CurrentUser("sub") userId: string) {
@@ -404,9 +381,7 @@ export class ResearchController {
   }
 
   @Post("academic/awards")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Add award",
     description:
@@ -421,9 +396,7 @@ export class ResearchController {
   }
 
   @Patch("academic/awards/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Update award" })
   @ApiParam({ name: "id", description: "UUID of the award" })
   @ApiOkResponse({ description: "Award updated" })
@@ -437,9 +410,7 @@ export class ResearchController {
   }
 
   @Delete("academic/awards/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Delete award" })
   @ApiParam({ name: "id", description: "UUID of the award" })
   @ApiOkResponse({ description: "Award deleted" })
@@ -456,9 +427,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/institutions")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "List my linked institutions",
     description:
@@ -470,9 +439,7 @@ export class ResearchController {
   }
 
   @Post("academic/institutions")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Request institution affiliation",
     description:
@@ -490,9 +457,7 @@ export class ResearchController {
   }
 
   @Patch("academic/institutions/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update institution link",
     description:
@@ -510,9 +475,7 @@ export class ResearchController {
   }
 
   @Delete("academic/institutions/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Remove institution link" })
   @ApiParam({ name: "id", description: "UUID of the institution link" })
   @ApiOkResponse({ description: "Institution link removed" })
@@ -529,9 +492,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/grants")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "List my research grants (private)",
     description:
@@ -543,9 +504,7 @@ export class ResearchController {
   }
 
   @Post("academic/grants")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Register a research grant",
     description:
@@ -561,9 +520,7 @@ export class ResearchController {
   }
 
   @Patch("academic/grants/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Update grant" })
   @ApiParam({ name: "id", description: "UUID of the grant" })
   @ApiOkResponse({ description: "Grant updated" })
@@ -577,9 +534,7 @@ export class ResearchController {
   }
 
   @Delete("academic/grants/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Delete grant" })
   @ApiParam({ name: "id", description: "UUID of the grant" })
   @ApiOkResponse({ description: "Grant deleted" })
@@ -596,9 +551,7 @@ export class ResearchController {
   // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("career")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "List my career roadmap",
     description:
@@ -611,9 +564,7 @@ export class ResearchController {
   }
 
   @Post("career")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Add career entry",
     description:
@@ -629,9 +580,7 @@ export class ResearchController {
   }
 
   @Patch("career/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update career entry",
     description:
@@ -649,9 +598,7 @@ export class ResearchController {
   }
 
   @Delete("career/:id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.RESEARCHER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "Delete career entry" })
   @ApiParam({ name: "id", description: "UUID of the career entry" })
   @ApiOkResponse({ description: "Career entry deleted" })

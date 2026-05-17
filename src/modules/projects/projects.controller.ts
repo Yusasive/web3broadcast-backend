@@ -7,12 +7,10 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -22,8 +20,8 @@ import {
   ApiParam,
 } from "@nestjs/swagger";
 import { ProjectsService } from "./projects.service";
-import { JwtAuthGuard, JwtPayload, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import {
   CreateProjectDto,
@@ -38,9 +36,7 @@ export class ProjectsController {
   constructor(private readonly projectsService: ProjectsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Create project listing",
     description:
@@ -88,8 +84,7 @@ export class ProjectsController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Update project",
     description:
@@ -112,8 +107,7 @@ export class ProjectsController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Soft delete project",
     description:
@@ -131,8 +125,7 @@ export class ProjectsController {
   }
 
   @Post(":id/updates")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Post project update",
     description:

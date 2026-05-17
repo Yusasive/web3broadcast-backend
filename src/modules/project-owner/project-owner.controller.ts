@@ -7,10 +7,8 @@ import {
   Param,
   Patch,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
-  ApiBearerAuth,
   ApiForbiddenResponse,
   ApiBody,
   ApiOkResponse,
@@ -20,10 +18,7 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
-import { CurrentUser } from "../../common/decorators";
-import { JwtAuthGuard } from "../../common/guards";
-import { Roles, UserRole } from "../../common/decorators/roles.decorator";
-import { RolesGuard } from "../../common/guards/roles.guard";
+import { CurrentUser, UserRole, Auth } from "../../common/decorators";
 import { ProjectOwnerDashboardService } from "./project-owner-dashboard.service";
 import { ProjectOwnerArticlesService } from "./project-owner-articles.service";
 import { ProjectOwnerApplicationsService } from "./project-owner-applications.service";
@@ -37,9 +32,7 @@ import {
 
 @ApiTags("Project Owner")
 @Controller("project-owner")
-@UseGuards(JwtAuthGuard, RolesGuard)
-@Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
-@ApiBearerAuth("access-token")
+@Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
 @ApiUnauthorizedResponse({ description: "Unauthorized" })
 @ApiForbiddenResponse({ description: "Project owner role required" })
 export class ProjectOwnerController {

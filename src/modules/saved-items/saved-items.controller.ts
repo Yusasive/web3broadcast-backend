@@ -7,12 +7,10 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -23,16 +21,14 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { SavedItemsService } from "./saved-items.service";
-import { JwtAuthGuard } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { CurrentUser, Auth } from "../../common/decorators";
 import { SaveItemDto } from "./dto/saved-item.dto";
 import { PaginationQueryDto } from "../../common/dto";
 import { SavedItemType } from "@prisma/client";
 
 @ApiTags("Saved Items")
 @Controller("saved-items")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })
