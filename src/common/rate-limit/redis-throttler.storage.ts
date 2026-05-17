@@ -1,12 +1,15 @@
 import { Injectable } from "@nestjs/common";
-import {
-  ThrottlerStorage,
-  ThrottlerStorageRecord,
-} from "@nestjs/throttler";
 import { RedisService } from "../../redis/redis.service";
 
+interface StorageRecord {
+  totalHits: number;
+  timeToExpire: number;
+  isBlocked: boolean;
+  timeToBlockExpire: number;
+}
+
 @Injectable()
-export class RedisThrottlerStorage implements ThrottlerStorage {
+export class RedisThrottlerStorage {
   constructor(private readonly redis: RedisService) {}
 
   async increment(
@@ -15,7 +18,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage {
     limit: number,
     blockDuration: number,
     throttlerName: string,
-  ): Promise<ThrottlerStorageRecord> {
+  ): Promise<StorageRecord> {
     const hitKey = `throttle:${throttlerName}:${key}`;
     const blockKey = `throttle:block:${throttlerName}:${key}`;
 

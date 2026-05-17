@@ -29,10 +29,7 @@ export class ChaosMiddleware implements NestMiddleware {
     );
     this.errorRate = Math.min(
       1,
-      Math.max(
-        0,
-        this.configService.get<number>("CHAOS_ERROR_RATE", 0.05),
-      ),
+      Math.max(0, this.configService.get<number>("CHAOS_ERROR_RATE", 0.05)),
     );
 
     if (this.enabled) {
@@ -52,8 +49,7 @@ export class ChaosMiddleware implements NestMiddleware {
     // Latency injection
     const range = this.maxLatencyMs - this.minLatencyMs;
     if (range > 0 || this.minLatencyMs > 0) {
-      const delay =
-        this.minLatencyMs + Math.floor(Math.random() * (range + 1));
+      const delay = this.minLatencyMs + Math.floor(Math.random() * (range + 1));
       if (delay > 0) {
         await new Promise((resolve) => setTimeout(resolve, delay));
       }

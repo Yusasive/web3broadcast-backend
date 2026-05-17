@@ -1,8 +1,4 @@
-import {
-  Processor,
-  WorkerHost,
-  OnWorkerEvent,
-} from "@nestjs/bullmq";
+import { Processor, WorkerHost, OnWorkerEvent } from "@nestjs/bullmq";
 import { Job, UnrecoverableError } from "bullmq";
 import { Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";

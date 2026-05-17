@@ -1,4 +1,8 @@
-import { Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 
 export enum CircuitState {
   CLOSED = "CLOSED",
@@ -116,7 +120,8 @@ export class CircuitBreakerService {
 
     if (!circuit.shouldPassThrough()) {
       this.logger.warn(`[${name}] OPEN — fast-failing`);
-      if (options?.fallback) return (options.fallback as () => T | Promise<T>)();
+      if (options?.fallback)
+        return (options.fallback as () => T | Promise<T>)();
       throw new ServiceUnavailableException(
         `${name} is temporarily unavailable (circuit open)`,
       );

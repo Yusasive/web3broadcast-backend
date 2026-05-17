@@ -157,9 +157,7 @@ export class RedisService implements OnModuleDestroy {
     } catch (err) {
       // Fail closed: if we can't blacklist a token, re-throw so the caller
       // knows the logout may be incomplete
-      this.logger.error(
-        `blacklistToken failed for jti=${jti}: ${err.message}`,
-      );
+      this.logger.error(`blacklistToken failed for jti=${jti}: ${err.message}`);
       throw err;
     }
   }
