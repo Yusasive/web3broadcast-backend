@@ -67,7 +67,12 @@ async function bootstrap() {
       .addTag("Airdrops", "Airdrops, bounties & testnets")
       .addTag("Ambassador", "Ambassador programs")
       .addTag("Projects", "Project directory")
-      .addTag("Research", "Research papers")
+      .addTag(
+        "Research",
+        "Researcher dashboard — KPIs & auth score, paper library with versioning, " +
+          "upload & manage papers, academic history (education, awards, linked institutions, grants), " +
+          "professional history (career roadmap), and public researcher profiles",
+      )
       .addTag("Contact", "Contact form")
       .addTag("Pages", "Static pages CMS")
       .addTag("Banners", "Advertisements & banners")

@@ -17,6 +17,7 @@ import {
   UpdatePrivacyDto,
   ConnectIntegrationDto,
   UpdateAppearanceDto,
+  UpdatePublishingReferencesDto,
 } from "./dto/settings.dto";
 
 @Injectable()
@@ -294,10 +295,16 @@ export class IndividualSettingsService {
 
     // Return defaults for well-known types if not yet configured
     const types = [
+      // Individual / job-seeker types
       "APPLICATION_UPDATES",
       "INTERVIEW_UPDATES",
       "NEW_OPPORTUNITIES",
       "MESSAGES",
+      // Researcher / publisher types
+      "CONTENT_ENGAGEMENT_ALERT",
+      "PLATFORM_ANNOUNCEMENTS",
+      "COLLABORATION_INVITATIONS",
+      "APPROVED_ARTICLES_ALERT",
     ];
     const prefMap: Record<string, any> = {};
     prefs.forEach((p) => (prefMap[p.type] = p));
@@ -346,6 +353,8 @@ export class IndividualSettingsService {
     return {
       publicProfile: settings.publicProfile,
       showActivityHistory: settings.showActivityHistory,
+      displayWallet: settings.displayWallet,
+      showMetrics: settings.showMetrics,
     };
   }
 
@@ -360,11 +369,54 @@ export class IndividualSettingsService {
         ...(dto.showActivityHistory !== undefined && {
           showActivityHistory: dto.showActivityHistory,
         }),
+        ...(dto.displayWallet !== undefined && {
+          displayWallet: dto.displayWallet,
+        }),
+        ...(dto.showMetrics !== undefined && { showMetrics: dto.showMetrics }),
       },
     });
     return {
       publicProfile: updated.publicProfile,
       showActivityHistory: updated.showActivityHistory,
+      displayWallet: updated.displayWallet,
+      showMetrics: updated.showMetrics,
+    };
+  }
+
+  // ─── Publishing References ────────────────────────────────────────────────────
+
+  async getPublishingReferences(userId: string) {
+    const settings = await this._getOrCreateSettings(userId);
+    return {
+      displayAsVerified: settings.displayAsVerified,
+      allowCollaborators: settings.allowCollaborators,
+      autoPublishArticles: settings.autoPublishArticles,
+    };
+  }
+
+  async updatePublishingReferences(
+    userId: string,
+    dto: UpdatePublishingReferencesDto,
+  ) {
+    const settings = await this._getOrCreateSettings(userId);
+    const updated = await this.prisma.userSettings.update({
+      where: { id: settings.id },
+      data: {
+        ...(dto.displayAsVerified !== undefined && {
+          displayAsVerified: dto.displayAsVerified,
+        }),
+        ...(dto.allowCollaborators !== undefined && {
+          allowCollaborators: dto.allowCollaborators,
+        }),
+        ...(dto.autoPublishArticles !== undefined && {
+          autoPublishArticles: dto.autoPublishArticles,
+        }),
+      },
+    });
+    return {
+      displayAsVerified: updated.displayAsVerified,
+      allowCollaborators: updated.allowCollaborators,
+      autoPublishArticles: updated.autoPublishArticles,
     };
   }
 

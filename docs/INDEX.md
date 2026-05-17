@@ -16,7 +16,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Airdrops | /airdrops | Airdrops, bounties, testnets |
 | Ambassador | /ambassador-programs | Ambassador programs |
 | Projects | /projects | Web3 project directory |
-| Research | /research | Research papers and researcher profiles |
+| Research | /research | Researcher dashboard (KPIs, auth score, account completion), paper library with versioning, academic history (education, awards, linked institutions, grants), career roadmap, and public researcher profiles |
 | Contact | /contact | Contact form |
 | Pages | /pages | CMS static pages |
 | Banners | /banners | Banner/ad management |

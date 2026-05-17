@@ -49,6 +49,7 @@ model User {
   walletConnections      WalletConnection[]
   settings               UserSettings?
   messageDrafts          MessageDraft[]
+  paperVersionUploads    ResearchPaperVersion[]
   publisherFollowers     PublisherFollower[]    @relation("PublisherFollowers")
   followingPublishers    PublisherFollower[]    @relation("FollowingPublishers")
   publisherBadges        PublisherBadge[]
@@ -620,8 +621,13 @@ model ResearcherProfile {
   visibility        Json            @default("{}")
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
-  papers            ResearchPaper[]
-  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  papers             ResearchPaper[]
+  educationHistory   ResearcherEducation[]
+  awardsHistory      ResearcherAward[]
+  linkedInstitutions LinkedInstitution[]
+  grants             ResearchGrant[]
+  careerRoadmap      CareerRoadmap[]
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("researcher_profiles")
 }
@@ -637,15 +643,24 @@ model ResearchPaper {
   paperKey        String            @map("paper_key")
   publicationDate DateTime?         @map("publication_date") @db.Timestamptz(6)
   viewCount       Int               @default(0) @map("view_count")
-  downloadCount   Int               @default(0) @map("download_count")
+  downloadCount            Int                  @default(0) @map("download_count")
+  status                   ResearchPaperStatus  @default(DRAFT)
+  documentType             ResearchDocumentType? @map("document_type")
+  privacyLevel             ResearchPrivacyLevel @default(PUBLIC) @map("privacy_level")
+  category                 String?
+  primaryAuthor            String?              @map("primary_author")
+  institutionalAffiliation String?              @map("institutional_affiliation")
   createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt       DateTime?         @map("deleted_at") @db.Timestamptz(6)
   author          User              @relation(fields: [authorId], references: [id])
   researcher      ResearcherProfile @relation(fields: [researcherId], references: [id])
+  versions        ResearchPaperVersion[]
 
   @@index([researcherId])
   @@index([authorId])
+  @@index([status])
+  @@index([privacyLevel])
   @@index([deletedAt])
   @@map("research_papers")
 }
@@ -1126,4 +1141,135 @@ model ArticleReadSession {
   @@index([articleId])
   @@index([articleId, createdAt])
   @@map("article_read_sessions")
+}
+
+// ─── Researcher Extended Models ─────────────────────────────────────────────
+
+model ResearchPaperVersion {
+  id            String        @id @default(uuid()) @db.Uuid
+  paperId       String        @map("paper_id") @db.Uuid
+  versionNumber Int           @map("version_number")
+  paperKey      String        @map("paper_key")
+  changeNote    String?       @map("change_note")
+  uploadedById  String        @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  paper         ResearchPaper @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  uploadedBy    User          @relation(fields: [uploadedById], references: [id])
+
+  @@unique([paperId, versionNumber])
+  @@index([paperId])
+  @@map("research_paper_versions")
+}
+
+model ResearcherEducation {
+  id               String            @id @default(uuid()) @db.Uuid
+  researcherId     String            @map("researcher_id") @db.Uuid
+  institution      String
+  degreeType       String            @map("degree_type")
+  yearOfGraduation Int?              @map("year_of_graduation")
+  location         String?
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researcher       ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  @@index([researcherId])
+  @@map("researcher_education")
+}
+
+model ResearcherAward {
+  id           String            @id @default(uuid()) @db.Uuid
+  researcherId String            @map("researcher_id") @db.Uuid
+  awardTitle   String            @map("award_title")
+  institution  String
+  yearReceived Int?              @map("year_received")
+  officialLink String?           @map("official_link")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researcher   ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  @@index([researcherId])
+  @@map("researcher_awards")
+}
+
+model LinkedInstitution {
+  id            String                   @id @default(uuid()) @db.Uuid
+  researcherId  String                   @map("researcher_id") @db.Uuid
+  organization  String
+  roleTitle     String                   @map("role_title")
+  isPrimary     Boolean                  @default(false) @map("is_primary")
+  requestStatus InstitutionRequestStatus @default(PENDING) @map("request_status")
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researcher    ResearcherProfile        @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  @@index([researcherId])
+  @@map("linked_institutions")
+}
+
+model ResearchGrant {
+  id               String            @id @default(uuid()) @db.Uuid
+  researcherId     String            @map("researcher_id") @db.Uuid
+  projectTitle     String            @map("project_title")
+  fundingBody      String            @map("funding_body")
+  grantAmount      Decimal?          @map("grant_amount") @db.Decimal(20, 2)
+  grantCurrency    String            @default("USD") @map("grant_currency")
+  verificationLink String?           @map("verification_link")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researcher       ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  @@index([researcherId])
+  @@map("research_grants")
+}
+
+model CareerRoadmap {
+  id              String            @id @default(uuid()) @db.Uuid
+  researcherId    String            @map("researcher_id") @db.Uuid
+  appointmentType String            @map("appointment_type")
+  positionTitle   String            @map("position_title")
+  organization    String
+  startDate       DateTime          @map("start_date") @db.Date
+  endDate         DateTime?         @map("end_date") @db.Date
+  isPresent       Boolean           @default(false) @map("is_present")
+  researchFocus   String?           @map("research_focus")
+  linkEmail       String?           @map("link_email")
+  imageKey        String?           @map("image_key")
+  status          CareerEntryStatus @default(DRAFT)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  researcher      ResearcherProfile @relation(fields: [researcherId], references: [id], onDelete: Cascade)
+
+  @@index([researcherId, startDate(sort: Desc)])
+  @@map("career_roadmap")
+}
+
+// ─── New Enums ───────────────────────────────────────────────────────────────
+
+enum ResearchPaperStatus {
+  DRAFT
+  UNDER_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ResearchDocumentType {
+  PDF
+  LATEX
+  DOCX
+}
+
+enum ResearchPrivacyLevel {
+  PRIVATE
+  PUBLIC
+}
+
+enum InstitutionRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CareerEntryStatus {
+  SAVED
+  DRAFT
 }

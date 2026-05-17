@@ -35,6 +35,7 @@ import {
   UpdatePrivacyDto,
   ConnectIntegrationDto,
   UpdateAppearanceDto,
+  UpdatePublishingReferencesDto,
 } from "./dto/settings.dto";
 
 @ApiTags("Individual Settings")
@@ -296,7 +297,9 @@ export class IndividualSettingsController {
   @ApiOperation({
     summary: "Update a notification preference",
     description:
-      "Toggles inApp and/or email delivery for a specific notification type. Valid types: APPLICATION_UPDATES, INTERVIEW_UPDATES, NEW_OPPORTUNITIES, MESSAGES.",
+      "Toggles inApp and/or email delivery for a specific notification type. " +
+      "Individual types: APPLICATION_UPDATES, INTERVIEW_UPDATES, NEW_OPPORTUNITIES, MESSAGES. " +
+      "Researcher/Publisher types: CONTENT_ENGAGEMENT_ALERT, PLATFORM_ANNOUNCEMENTS, COLLABORATION_INVITATIONS, APPROVED_ARTICLES_ALERT.",
   })
   @ApiBody({
     schema: {
@@ -305,12 +308,16 @@ export class IndividualSettingsController {
       properties: {
         type: {
           type: "string",
-          example: "APPLICATION_UPDATES",
+          example: "CONTENT_ENGAGEMENT_ALERT",
           enum: [
             "APPLICATION_UPDATES",
             "INTERVIEW_UPDATES",
             "NEW_OPPORTUNITIES",
             "MESSAGES",
+            "CONTENT_ENGAGEMENT_ALERT",
+            "PLATFORM_ANNOUNCEMENTS",
+            "COLLABORATION_INVITATIONS",
+            "APPROVED_ARTICLES_ALERT",
           ],
         },
         inApp: {
@@ -388,25 +395,7 @@ export class IndividualSettingsController {
   @ApiOperation({
     summary: "Update privacy settings",
     description:
-      "Toggle public profile visibility and activity history display. All fields optional.",
-  })
-  @ApiBody({
-    schema: {
-      type: "object",
-      properties: {
-        publicProfile: {
-          type: "boolean",
-          example: true,
-          description: "When false, your profile is hidden from other users",
-        },
-        showActivityHistory: {
-          type: "boolean",
-          example: true,
-          description:
-            "When false, your activity feed is hidden on your public profile",
-        },
-      },
-    },
+      "Toggle public profile, activity history, wallet display, and metrics visibility. All fields optional.",
   })
   @ApiOkResponse({ description: "Privacy settings updated" })
   async updatePrivacy(
@@ -508,6 +497,34 @@ export class IndividualSettingsController {
     @Body() dto: UpdateAppearanceDto,
   ) {
     return this.settingsService.updateAppearance(userId, dto);
+  }
+
+  // ─── Publishing References ────────────────────────────────────────────────────
+
+  @Get("publishing-references")
+  @ApiOperation({
+    summary: "Get publishing reference settings",
+    description:
+      "Returns current state of displayAsVerified, allowCollaborators, and autoPublishArticles toggles.",
+  })
+  @ApiOkResponse({ description: "Publishing reference settings returned" })
+  async getPublishingReferences(@CurrentUser("sub") userId: string) {
+    return this.settingsService.getPublishingReferences(userId);
+  }
+
+  @Patch("publishing-references")
+  @ApiOperation({
+    summary: "Update publishing reference settings",
+    description:
+      "Toggle Display as Verified Publisher, Allow Collaborators, and Auto Publish Articles. " +
+      "All fields optional — send only the toggles you want to change.",
+  })
+  @ApiOkResponse({ description: "Publishing reference settings updated" })
+  async updatePublishingReferences(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: UpdatePublishingReferencesDto,
+  ) {
+    return this.settingsService.updatePublishingReferences(userId, dto);
   }
 
   // ─── Danger Zone ──────────────────────────────────────────────────────────────
