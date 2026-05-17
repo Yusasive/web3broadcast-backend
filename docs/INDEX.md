@@ -33,6 +33,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Saved Items | /saved-items | Bookmark jobs, airdrops, and research papers |
 | Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
 | Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
+| Project Owner | /project-owner | Project owner dashboard — KPIs (articles, airdrop participants, ambassador applicants, job applications), recent activity, active listings, last applicants, program progress, article management, and unified application management |
 
 ## Authentication
 
@@ -86,3 +87,4 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [SAVED_ITEMS.md](./SAVED_ITEMS.md) — Saved items (bookmarks)
 - [SETTINGS.md](./SETTINGS.md) — Individual user settings
 - [PUBLISHER.md](./PUBLISHER.md) — Publisher dashboard (KPIs, analytics, articles, followers, comments, participations, public profile, settings)
+- [PROJECT_OWNER.md](./PROJECT_OWNER.md) — Project owner dashboard (KPIs, recent activity, active listings, applicants, program progress, articles, applications)

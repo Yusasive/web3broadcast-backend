@@ -99,6 +99,12 @@ async function bootstrap() {
         "Publisher",
         "Publisher dashboard — overview KPIs, analytics, articles, comments, followers, participations, public profile, and publisher-specific settings",
       )
+      .addTag(
+        "Project Owner",
+        "Project owner dashboard — overview KPIs (articles, airdrop participants, ambassador applicants, job applications), " +
+          "recent activity, active listings, last applicants, program progress, " +
+          "article management, and unified application management (job pipeline + ambassador status)",
+      )
       .build();
 
     const document = SwaggerModule.createDocument(app, swaggerConfig);

@@ -32,6 +32,7 @@ import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { SavedItemsModule } from "./modules/saved-items/saved-items.module";
 import { IndividualSettingsModule } from "./modules/individual-settings/individual-settings.module";
 import { PublisherModule } from "./modules/publisher/publisher.module";
+import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module";
 
 @Module({
   controllers: [HealthController],
@@ -98,6 +99,7 @@ import { PublisherModule } from "./modules/publisher/publisher.module";
     SavedItemsModule,
     IndividualSettingsModule,
     PublisherModule,
+    ProjectOwnerModule,
   ],
   providers: [
     {

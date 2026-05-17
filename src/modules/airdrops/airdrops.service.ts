@@ -233,9 +233,23 @@ export class AirdropsService {
     if (existing)
       throw new BadRequestException("You are already participating");
 
-    return this.prisma.airdropParticipant.create({
+    const participant = await this.prisma.airdropParticipant.create({
       data: { airdropId, userId, walletAddress },
     });
+
+    this.prisma.notification
+      .create({
+        data: {
+          userId: airdrop.ownerId,
+          type: "NEW_AIRDROP_PARTICIPANT",
+          title: "New airdrop participant",
+          body: `Someone joined "${airdrop.title}"`,
+          data: { airdropId, participantId: participant.id },
+        },
+      })
+      .catch(() => {});
+
+    return participant;
   }
 
   async getParticipants(

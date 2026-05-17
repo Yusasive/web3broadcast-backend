@@ -209,7 +209,7 @@ export class AmbassadorService {
       },
     });
 
-    return this.prisma.ambassadorApplication.create({
+    const application = await this.prisma.ambassadorApplication.create({
       data: {
         programId,
         applicantId,
@@ -218,6 +218,20 @@ export class AmbassadorService {
       },
       include: { applicant: { include: { profile: true } } },
     });
+
+    this.prisma.notification
+      .create({
+        data: {
+          userId: program.ownerId,
+          type: "NEW_AMBASSADOR_APPLICATION",
+          title: "New ambassador application received",
+          body: `Someone applied to "${program.title}"`,
+          data: { programId, applicationId: application.id },
+        },
+      })
+      .catch(() => {});
+
+    return application;
   }
 
   async getApplications(
