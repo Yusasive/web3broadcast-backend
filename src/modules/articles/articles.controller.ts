@@ -142,6 +142,25 @@ export class ArticlesController {
     return this.articlesService.toggleLike(id, userId);
   }
 
+  @Post(":id/save")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth("access-token")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Toggle save (bookmark) on article",
+    description:
+      "Saves or unsaves an article for the authenticated user. Returns { saved: true/false }.",
+  })
+  @ApiOkResponse({ schema: { example: { saved: true } } })
+  @ApiNotFoundResponse({ description: "Article not found" })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
+  async toggleSave(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.articlesService.toggleSave(id, userId);
+  }
+
   @Post(":id/view")
   @Public()
   @HttpCode(HttpStatus.OK)

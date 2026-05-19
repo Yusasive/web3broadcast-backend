@@ -19,6 +19,7 @@ The Settings module covers every user-configurable preference available from the
 7. [Integrations](#7-integrations)
 8. [Appearance](#8-appearance)
 9. [Danger Zone](#9-danger-zone)
+10. [Publishing References](#10-publishing-references)
 
 ---
 
@@ -38,7 +39,14 @@ The Settings module covers every user-configurable preference available from the
   "displayName": "Yusuf Abdulahi",
   "bio": "Web3 developer passionate about DeFi and decentralized governance.",
   "location": "Lagos, Nigeria",
-  "avatarKey": "avatars/yusuf-profile.jpg"
+  "avatarKey": "avatars/yusuf-profile.jpg",
+  "publisherTitle": "Web3 Research Analyst",
+  "tagline": "Bridging traditional finance and decentralized ecosystems.",
+  "expertiseFocus": ["DeFi", "Layer 2", "Governance"],
+  "twitter": "https://twitter.com/yusuf_web3",
+  "linkedin": "https://linkedin.com/in/yusuf",
+  "website": "https://yusuf.dev",
+  "telegram": "@yusuf_web3"
 }
 ```
 
@@ -50,6 +58,8 @@ The Settings module covers every user-configurable preference available from the
 
 All fields are optional. Only the fields provided will be updated.
 
+All fields are optional. Only the fields provided will be updated.
+
 **Request Body:**
 ```json
 {
@@ -57,7 +67,14 @@ All fields are optional. Only the fields provided will be updated.
   "lastName": "Abdulahi",
   "username": "yusuf_web3",
   "bio": "Web3 developer passionate about DeFi and decentralized governance.",
-  "location": "Lagos, Nigeria"
+  "location": "Lagos, Nigeria",
+  "publisherTitle": "Web3 Research Analyst",
+  "tagline": "Bridging traditional finance and decentralized ecosystems.",
+  "expertiseFocus": ["DeFi", "Layer 2", "Governance"],
+  "twitter": "https://twitter.com/yusuf_web3",
+  "linkedin": "https://linkedin.com/in/yusuf",
+  "website": "https://yusuf.dev",
+  "telegram": "@yusuf_web3"
 }
 ```
 
@@ -68,6 +85,13 @@ All fields are optional. Only the fields provided will be updated.
 | `username` | string | 3–30 chars, `^[a-zA-Z0-9_]+$` | Unique username |
 | `bio` | string | Max 300 chars | Short biography |
 | `location` | string | Max 100 chars | City, country, or region |
+| `publisherTitle` | string | Max 100 chars | Publisher role label shown on public profile (e.g. "Web3 Research Analyst") |
+| `tagline` | string | Max 160 chars | One-line tagline shown beneath the publisher name |
+| `expertiseFocus` | string[] | — | List of topic areas the publisher specialises in (e.g. `["DeFi", "Layer 2"]`) |
+| `twitter` | string | Max 255 chars | Full Twitter/X profile URL |
+| `linkedin` | string | Max 255 chars | Full LinkedIn profile URL |
+| `website` | string | Max 255 chars | Personal or company website URL |
+| `telegram` | string | Max 255 chars | Telegram handle or invite link |
 
 **Response `200`:** Updated `UserProfile` object.
 
@@ -289,16 +313,24 @@ Returns preferences for all supported notification types. Defaults to `inApp: tr
   { "type": "APPLICATION_UPDATES", "inApp": true, "email": true },
   { "type": "INTERVIEW_UPDATES", "inApp": true, "email": false },
   { "type": "NEW_OPPORTUNITIES", "inApp": true, "email": false },
-  { "type": "MESSAGES", "inApp": true, "email": true }
+  { "type": "MESSAGES", "inApp": true, "email": true },
+  { "type": "CONTENT_ENGAGEMENT_ALERT", "inApp": true, "email": true },
+  { "type": "PLATFORM_ANNOUNCEMENTS", "inApp": true, "email": false },
+  { "type": "COLLABORATION_INVITATIONS", "inApp": true, "email": true },
+  { "type": "APPROVED_ARTICLES_ALERT", "inApp": true, "email": true }
 ]
 ```
 
-| Notification Type | Description |
-|-------------------|-------------|
-| `APPLICATION_UPDATES` | Status changes on job/ambassador applications |
-| `INTERVIEW_UPDATES` | Interview scheduling and reschedule updates |
-| `NEW_OPPORTUNITIES` | New jobs and airdrops matching your interests |
-| `MESSAGES` | New messages in your conversations |
+| Notification Type | Audience | Description |
+|-------------------|----------|-------------|
+| `APPLICATION_UPDATES` | All | Status changes on job/ambassador applications |
+| `INTERVIEW_UPDATES` | All | Interview scheduling and reschedule updates |
+| `NEW_OPPORTUNITIES` | All | New jobs and airdrops matching your interests |
+| `MESSAGES` | All | New messages in your conversations |
+| `CONTENT_ENGAGEMENT_ALERT` | Researcher | Downloads, views, and citations on your research papers |
+| `PLATFORM_ANNOUNCEMENTS` | Researcher | Platform-wide news and feature announcements |
+| `COLLABORATION_INVITATIONS` | Researcher | Incoming collaboration requests on papers |
+| `APPROVED_ARTICLES_ALERT` | Researcher | When a submitted article is approved for publication |
 
 ---
 
@@ -311,7 +343,7 @@ Upserts the preference for a single notification type. Call once per type you wa
 **Request Body:**
 ```json
 {
-  "type": "INTERVIEW_UPDATES",
+  "type": "COLLABORATION_INVITATIONS",
   "inApp": true,
   "email": false
 }
@@ -319,7 +351,7 @@ Upserts the preference for a single notification type. Call once per type you wa
 
 | Field | Type | Required |
 |-------|------|----------|
-| `type` | string | Yes — see types above |
+| `type` | string | Yes — one of the 8 types listed above |
 | `inApp` | boolean | Yes |
 | `email` | boolean | Yes |
 
@@ -374,7 +406,9 @@ Upserts the preference for a single notification type. Call once per type you wa
 ```json
 {
   "publicProfile": true,
-  "showActivityHistory": true
+  "showActivityHistory": true,
+  "displayWallet": false,
+  "showMetrics": true
 }
 ```
 
@@ -388,14 +422,18 @@ Upserts the preference for a single notification type. Call once per type you wa
 ```json
 {
   "publicProfile": false,
-  "showActivityHistory": true
+  "showActivityHistory": true,
+  "displayWallet": false,
+  "showMetrics": true
 }
 ```
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `publicProfile` | boolean | When `false`, your profile is hidden from other users and search results |
-| `showActivityHistory` | boolean | When `false`, your activity feed is not visible on your public profile |
+| `publicProfile` | boolean | When `false`, profile is hidden from other users and search results |
+| `showActivityHistory` | boolean | When `false`, activity feed is not visible on your public profile |
+| `displayWallet` | boolean | Display connected wallet address on your public profile |
+| `showMetrics` | boolean | Show engagement metrics (views, downloads) on your public profile |
 
 **Response `200`:** Updated privacy settings object.
 
@@ -564,6 +602,50 @@ Initiates a soft account deletion:
 - Support contact email
 
 > **Admin Recovery:** Super admins can recover deleted accounts via `PATCH /admin/users/:id/recover` within the 10-year retention window.
+
+---
+
+## 10. Publishing References
+
+> Available to users with the `RESEARCHER` role. Controls how the researcher's work and identity are presented on the platform.
+
+### Get Publishing References
+
+**`GET /settings/publishing-references`** — 🔒 Bearer Token (RESEARCHER)
+
+**Response `200`:**
+```json
+{
+  "displayAsVerified": true,
+  "allowCollaborators": true,
+  "autoPublishArticles": false
+}
+```
+
+| Field | Default | Description |
+|-------|---------|-------------|
+| `displayAsVerified` | `false` | Display verified publisher badge on your public profile |
+| `allowCollaborators` | `false` | Allow other researchers to request collaboration on your papers |
+| `autoPublishArticles` | `false` | Automatically publish submitted articles without manual review step |
+
+---
+
+### Update Publishing References
+
+**`PATCH /settings/publishing-references`** — 🔒 Bearer Token (RESEARCHER)
+
+All fields are optional. Only provided fields are updated.
+
+**Request Body:**
+```json
+{
+  "displayAsVerified": true,
+  "allowCollaborators": true,
+  "autoPublishArticles": false
+}
+```
+
+**Response `200`:** Updated publishing references object.
 
 ---
 

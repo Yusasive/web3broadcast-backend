@@ -18,6 +18,8 @@ The Articles module is the consolidated content platform for long-form content �
   - [Delete Article](#delete-article)
   - [Track View](#track-view)
   - [Toggle Like](#toggle-like)
+  - [Toggle Save (Bookmark)](#toggle-save-bookmark)
+  - [Record Read Session](#record-read-session)
   - [List Categories](#list-categories)
   - [Comments](#comments)
   - [Toggle Comments](#toggle-comments)
@@ -231,6 +233,59 @@ Toggles the like status on an article for the authenticated user. If the user ha
 **Error responses:**
 - `401` — Unauthorized
 - `404` — Article not found
+
+---
+
+### Toggle Save (Bookmark)
+
+**`POST /articles/:id/save`** — 🔒 Requires Bearer Token
+
+Toggles the bookmark/save status on an article for the authenticated user. Calling it again on an already-saved article removes the bookmark.
+
+**Response `200`:**
+```json
+{ "saved": true }
+```
+
+| Field | Description |
+|-------|-------------|
+| `saved` | `true` when the article was just saved; `false` when the bookmark was removed |
+
+**Error responses:**
+- `401` — Unauthorized
+- `404` — Article not found
+
+> Saved articles are retrievable from the **Saved Items** module (`GET /saved-items`). Publisher-side save counts appear in analytics under engagement breakdown.
+
+---
+
+### Record Read Session
+
+**`POST /publisher/articles/:articleId/read`** — Public (no token required)
+
+Records a client-side read session (time spent reading, scroll completion). Used to power the publisher analytics "Average Read Time" and "Completion %" KPIs.
+
+Call this endpoint once per reading session — typically when the user closes the tab or navigates away. Pass the same `sessionId` for the full session; repeated submissions for the same `sessionId` are idempotent.
+
+**Request Body:**
+```json
+{
+  "sessionId": "client-generated-uuid",
+  "readTimeSeconds": 142,
+  "completionPct": 78
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `sessionId` | string | Yes | UUID generated on the client to deduplicate submissions |
+| `readTimeSeconds` | integer | Yes | Seconds the user actively spent reading |
+| `completionPct` | integer | Yes | Percentage (0–100) of the article the user scrolled through |
+
+**Response `201`:**
+```json
+{ "recorded": true }
+```
 
 ---
 

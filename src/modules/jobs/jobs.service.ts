@@ -226,6 +226,18 @@ export class JobsService {
       include: { applicant: { include: { profile: true } } },
     });
 
+    this.prisma.notification
+      .create({
+        data: {
+          userId: job.ownerId,
+          type: "NEW_JOB_APPLICATION",
+          title: "New job application received",
+          body: `Someone applied to "${job.title}"`,
+          data: { jobId, applicationId: application.id },
+        },
+      })
+      .catch(() => {});
+
     return application;
   }
 

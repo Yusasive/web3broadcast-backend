@@ -17,6 +17,7 @@ import {
   UpdatePrivacyDto,
   ConnectIntegrationDto,
   UpdateAppearanceDto,
+  UpdatePublishingReferencesDto,
 } from "./dto/settings.dto";
 
 @Injectable()
@@ -43,9 +44,16 @@ export class IndividualSettingsService {
       lastName: user.profile?.lastName,
       username: user.profile?.username,
       displayName: user.profile?.displayName,
+      publisherTitle: user.profile?.publisherTitle,
+      tagline: user.profile?.tagline,
+      expertiseFocus: user.profile?.expertiseFocus ?? [],
       bio: user.profile?.bio,
       location: user.profile?.location,
       avatarKey: user.profile?.avatarKey,
+      twitter: user.profile?.twitter,
+      linkedin: user.profile?.linkedin,
+      website: user.profile?.website,
+      telegram: user.profile?.telegram,
     };
   }
 
@@ -68,8 +76,19 @@ export class IndividualSettingsService {
         ...(dto.firstName !== undefined && { firstName: dto.firstName }),
         ...(dto.lastName !== undefined && { lastName: dto.lastName }),
         ...(dto.username !== undefined && { username: dto.username }),
+        ...(dto.publisherTitle !== undefined && {
+          publisherTitle: dto.publisherTitle,
+        }),
+        ...(dto.tagline !== undefined && { tagline: dto.tagline }),
+        ...(dto.expertiseFocus !== undefined && {
+          expertiseFocus: dto.expertiseFocus,
+        }),
         ...(dto.bio !== undefined && { bio: dto.bio }),
         ...(dto.location !== undefined && { location: dto.location }),
+        ...(dto.twitter !== undefined && { twitter: dto.twitter }),
+        ...(dto.linkedin !== undefined && { linkedin: dto.linkedin }),
+        ...(dto.website !== undefined && { website: dto.website }),
+        ...(dto.telegram !== undefined && { telegram: dto.telegram }),
         ...(displayName && { displayName }),
       },
       create: {
@@ -77,8 +96,15 @@ export class IndividualSettingsService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         username: dto.username,
+        publisherTitle: dto.publisherTitle,
+        tagline: dto.tagline,
+        expertiseFocus: dto.expertiseFocus ?? [],
         bio: dto.bio,
         location: dto.location,
+        twitter: dto.twitter,
+        linkedin: dto.linkedin,
+        website: dto.website,
+        telegram: dto.telegram,
         displayName: displayName ?? dto.firstName ?? "",
       },
     });
@@ -269,10 +295,16 @@ export class IndividualSettingsService {
 
     // Return defaults for well-known types if not yet configured
     const types = [
+      // Individual / job-seeker types
       "APPLICATION_UPDATES",
       "INTERVIEW_UPDATES",
       "NEW_OPPORTUNITIES",
       "MESSAGES",
+      // Researcher / publisher types
+      "CONTENT_ENGAGEMENT_ALERT",
+      "PLATFORM_ANNOUNCEMENTS",
+      "COLLABORATION_INVITATIONS",
+      "APPROVED_ARTICLES_ALERT",
     ];
     const prefMap: Record<string, any> = {};
     prefs.forEach((p) => (prefMap[p.type] = p));
@@ -321,6 +353,8 @@ export class IndividualSettingsService {
     return {
       publicProfile: settings.publicProfile,
       showActivityHistory: settings.showActivityHistory,
+      displayWallet: settings.displayWallet,
+      showMetrics: settings.showMetrics,
     };
   }
 
@@ -335,11 +369,54 @@ export class IndividualSettingsService {
         ...(dto.showActivityHistory !== undefined && {
           showActivityHistory: dto.showActivityHistory,
         }),
+        ...(dto.displayWallet !== undefined && {
+          displayWallet: dto.displayWallet,
+        }),
+        ...(dto.showMetrics !== undefined && { showMetrics: dto.showMetrics }),
       },
     });
     return {
       publicProfile: updated.publicProfile,
       showActivityHistory: updated.showActivityHistory,
+      displayWallet: updated.displayWallet,
+      showMetrics: updated.showMetrics,
+    };
+  }
+
+  // ─── Publishing References ────────────────────────────────────────────────────
+
+  async getPublishingReferences(userId: string) {
+    const settings = await this._getOrCreateSettings(userId);
+    return {
+      displayAsVerified: settings.displayAsVerified,
+      allowCollaborators: settings.allowCollaborators,
+      autoPublishArticles: settings.autoPublishArticles,
+    };
+  }
+
+  async updatePublishingReferences(
+    userId: string,
+    dto: UpdatePublishingReferencesDto,
+  ) {
+    const settings = await this._getOrCreateSettings(userId);
+    const updated = await this.prisma.userSettings.update({
+      where: { id: settings.id },
+      data: {
+        ...(dto.displayAsVerified !== undefined && {
+          displayAsVerified: dto.displayAsVerified,
+        }),
+        ...(dto.allowCollaborators !== undefined && {
+          allowCollaborators: dto.allowCollaborators,
+        }),
+        ...(dto.autoPublishArticles !== undefined && {
+          autoPublishArticles: dto.autoPublishArticles,
+        }),
+      },
+    });
+    return {
+      displayAsVerified: updated.displayAsVerified,
+      allowCollaborators: updated.allowCollaborators,
+      autoPublishArticles: updated.autoPublishArticles,
     };
   }
 

@@ -16,7 +16,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Airdrops | /airdrops | Airdrops, bounties, testnets |
 | Ambassador | /ambassador-programs | Ambassador programs |
 | Projects | /projects | Web3 project directory |
-| Research | /research | Research papers and researcher profiles |
+| Research | /research | Researcher dashboard (KPIs, auth score, account completion), paper library with versioning, academic history (education, awards, linked institutions, grants), career roadmap, and public researcher profiles |
 | Contact | /contact | Contact form |
 | Pages | /pages | CMS static pages |
 | Banners | /banners | Banner/ad management |
@@ -32,6 +32,8 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Dashboard | /dashboard | Individual dashboard overview and activity feed |
 | Saved Items | /saved-items | Bookmark jobs, airdrops, and research papers |
 | Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
+| Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
+| Project Owner | /project-owner | Project owner dashboard — KPIs (articles, airdrop participants, ambassador applicants, job applications), recent activity, active listings, last applicants, program progress, article management, and unified application management |
 
 ## Authentication
 
@@ -84,3 +86,5 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [DASHBOARD.md](./DASHBOARD.md) — Individual dashboard overview and activity feed
 - [SAVED_ITEMS.md](./SAVED_ITEMS.md) — Saved items (bookmarks)
 - [SETTINGS.md](./SETTINGS.md) — Individual user settings
+- [PUBLISHER.md](./PUBLISHER.md) — Publisher dashboard (KPIs, analytics, articles, followers, comments, participations, public profile, settings)
+- [PROJECT_OWNER.md](./PROJECT_OWNER.md) — Project owner dashboard (KPIs, recent activity, active listings, applicants, program progress, articles, applications)

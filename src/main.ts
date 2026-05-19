@@ -67,7 +67,12 @@ async function bootstrap() {
       .addTag("Airdrops", "Airdrops, bounties & testnets")
       .addTag("Ambassador", "Ambassador programs")
       .addTag("Projects", "Project directory")
-      .addTag("Research", "Research papers")
+      .addTag(
+        "Research",
+        "Researcher dashboard — KPIs & auth score, paper library with versioning, " +
+          "upload & manage papers, academic history (education, awards, linked institutions, grants), " +
+          "professional history (career roadmap), and public researcher profiles",
+      )
       .addTag("Contact", "Contact form")
       .addTag("Pages", "Static pages CMS")
       .addTag("Banners", "Advertisements & banners")
@@ -89,6 +94,16 @@ async function bootstrap() {
       .addTag(
         "Individual Settings",
         "Profile, security, wallet, preferences, privacy, integrations, appearance, danger zone",
+      )
+      .addTag(
+        "Publisher",
+        "Publisher dashboard — overview KPIs, analytics, articles, comments, followers, participations, public profile, and publisher-specific settings",
+      )
+      .addTag(
+        "Project Owner",
+        "Project owner dashboard — overview KPIs (articles, airdrop participants, ambassador applicants, job applications), " +
+          "recent activity, active listings, last applicants, program progress, " +
+          "article management, and unified application management (job pipeline + ambassador status)",
       )
       .build();
 

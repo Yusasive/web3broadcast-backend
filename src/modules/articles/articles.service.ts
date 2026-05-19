@@ -253,6 +253,26 @@ export class ArticlesService {
     return { message: "Article deleted" };
   }
 
+  // ── Save toggle (bookmark) ──
+  async toggleSave(articleId: string, userId: string) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId, deletedAt: null },
+    });
+    if (!article) throw new NotFoundException("Article not found");
+
+    const existing = await this.prisma.articleSave.findUnique({
+      where: { articleId_userId: { articleId, userId } },
+    });
+
+    if (existing) {
+      await this.prisma.articleSave.delete({ where: { id: existing.id } });
+      return { saved: false };
+    }
+
+    await this.prisma.articleSave.create({ data: { articleId, userId } });
+    return { saved: true };
+  }
+
   // ── Like toggle ──
   async toggleLike(articleId: string, userId: string) {
     const article = await this.prisma.article.findUnique({

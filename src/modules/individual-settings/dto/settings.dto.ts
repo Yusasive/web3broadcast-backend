@@ -38,6 +38,34 @@ export class UpdateProfileInfoDto {
   })
   username?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "Publisher professional title (e.g. 'Web3 Analyst', 'DeFi Researcher')",
+    maxLength: 100,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  publisherTitle?: string;
+
+  @ApiPropertyOptional({
+    description: "Short tagline shown under the publisher name",
+    maxLength: 160,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  tagline?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "List of expertise/focus areas (e.g. ['DeFi', 'Layer 2', 'NFTs'])",
+    type: [String],
+  })
+  @IsOptional()
+  @IsString({ each: true })
+  expertiseFocus?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -49,6 +77,30 @@ export class UpdateProfileInfoDto {
   @IsString()
   @MaxLength(100)
   location?: string;
+
+  @ApiPropertyOptional({ description: "Twitter/X handle (with or without @)" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  twitter?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  linkedin?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  website?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  telegram?: string;
 }
 
 // ─── 2FA ─────────────────────────────────────────────────────────────────────
@@ -114,15 +166,60 @@ export class UpdatePreferencesDto {
 // ─── Privacy ──────────────────────────────────────────────────────────────────
 
 export class UpdatePrivacyDto {
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: "When false, your profile is hidden from other users",
+  })
   @IsOptional()
   @IsBoolean()
   publicProfile?: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description:
+      "When false, your activity feed is hidden on your public profile",
+  })
   @IsOptional()
   @IsBoolean()
   showActivityHistory?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Display connected wallet address on your public profile",
+  })
+  @IsOptional()
+  @IsBoolean()
+  displayWallet?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "Show engagement metrics (views, downloads) on your public profile",
+  })
+  @IsOptional()
+  @IsBoolean()
+  showMetrics?: boolean;
+}
+
+// ─── Publishing References ────────────────────────────────────────────────────
+
+export class UpdatePublishingReferencesDto {
+  @ApiPropertyOptional({
+    description: "Display verified publisher badge on your profile",
+  })
+  @IsOptional()
+  @IsBoolean()
+  displayAsVerified?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Allow other researchers to collaborate on your papers",
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowCollaborators?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Automatically publish articles without manual review",
+  })
+  @IsOptional()
+  @IsBoolean()
+  autoPublishArticles?: boolean;
 }
 
 // ─── Integrations ─────────────────────────────────────────────────────────────

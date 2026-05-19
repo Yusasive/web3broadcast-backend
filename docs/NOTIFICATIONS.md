@@ -1,52 +1,65 @@
-# Notifications API Documentation
+# Notifications API
 
-Base path: `/api/v1`
-
-The Notifications module provides API endpoints for managing user notifications, including listing, marking as read, and managing notification preferences.
+Base path: `/api/v1`  
+Controller prefix: `/notifications`  
+Authentication: Bearer Token required on all endpoints
 
 ---
 
-## Table of Contents
+## Overview
 
-- [Notification Types](#notification-types)
-- [Endpoints](#endpoints)
-  - [List Notifications](#list-notifications)
-  - [Mark Notification as Read](#mark-notification-as-read)
-  - [Mark All Notifications as Read](#mark-all-notifications-as-read)
-  - [Get Notification Preferences](#get-notification-preferences)
-  - [Update Notification Preferences](#update-notification-preferences)
+The Notifications module handles in-app notification delivery for all user roles. Notifications are created automatically by other modules when relevant events occur. Users read and manage them through the endpoints below.
 
 ---
 
 ## Notification Types
 
-| Type | Description |
-|------|-------------|
-| `NEW_MESSAGE` | New chat message received |
-| `JOB_APPLICATION_UPDATE` | Job application status changed |
-| `AMBASSADOR_APPLICATION_UPDATE` | Ambassador application status changed |
-| `AIRDROP_STATUS_CHANGE` | An airdrop you're participating in changed status |
-| `SYSTEM_ANNOUNCEMENT` | Platform-wide announcement |
-| `ARTICLE_COMMENT` | A comment was posted on your article |
-| `ARTICLE_LIKE` | Your article was liked |
+### Received by all authenticated users
+
+| `type` | Trigger |
+|---|---|
+| `NEW_MESSAGE` | A new message was sent to a conversation you participate in |
+| `SYSTEM_ANNOUNCEMENT` | Platform-wide announcement from admins |
+
+### Received by Project Owners
+
+| `type` | Trigger | `data` payload |
+|---|---|---|
+| `NEW_JOB_APPLICATION` | Someone applied to one of your job listings | `{ jobId, applicationId }` |
+| `NEW_AMBASSADOR_APPLICATION` | Someone applied to one of your ambassador programs | `{ programId, applicationId }` |
+| `NEW_AIRDROP_PARTICIPANT` | Someone joined one of your airdrops / bounties / testnets | `{ airdropId, participantId }` |
+
+### Received by applicants / participants
+
+| `type` | Trigger |
+|---|---|
+| `JOB_APPLICATION_UPDATE` | Your job application status or stage changed |
+| `AMBASSADOR_APPLICATION_UPDATE` | Your ambassador application status changed |
+| `AIRDROP_STATUS_CHANGE` | An airdrop you joined changed status |
+
+### Received by Publishers
+
+| `type` | Trigger |
+|---|---|
+| `ARTICLE_COMMENT` | A comment was posted on one of your articles |
+| `ARTICLE_LIKE` | One of your articles was liked |
 
 ---
 
 ## Endpoints
 
-### List Notifications
+### GET /notifications
 
-**`GET /notifications`** — 🔒 Requires Bearer Token
+🔒 Bearer Token
 
-List notifications for the authenticated user (paginated, ordered by most recent first).
+Paginated list of all notifications for the authenticated user, ordered by most recent first.
 
-**Query Parameters:**
+**Query params:**
 
 | Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `page` | number | `1` | Page number |
-| `limit` | number | `20` | Items per page |
-| `unreadOnly` | boolean | `false` | Show only unread notifications |
+|---|---|---|---|
+| `page` | integer | `1` | Page number |
+| `limit` | integer | `12` | Items per page (max 100) |
 
 **Response `200`:**
 ```json
@@ -54,138 +67,141 @@ List notifications for the authenticated user (paginated, ordered by most recent
   "data": [
     {
       "id": "uuid",
-      "type": "NEW_MESSAGE",
-      "body": "You have a new message from Alice",
+      "type": "NEW_JOB_APPLICATION",
+      "title": "New job application received",
+      "body": "Someone applied to \"Senior Solidity Engineer\"",
+      "data": {
+        "jobId": "uuid",
+        "applicationId": "uuid"
+      },
       "isRead": false,
-      "link": "/messages/conv-uuid",
-      "createdAt": "2026-01-01T12:00:00.000Z"
+      "readAt": null,
+      "createdAt": "2026-05-17T10:30:00.000Z"
+    },
+    {
+      "id": "uuid",
+      "type": "NEW_MESSAGE",
+      "title": "New message",
+      "body": null,
+      "data": {},
+      "isRead": true,
+      "readAt": "2026-05-16T14:00:00.000Z",
+      "createdAt": "2026-05-16T13:55:00.000Z"
     }
   ],
-  "total": 12,
-  "unreadCount": 5
-}
-```
-
-**Error responses:**
-- `401` — Unauthorized
-
----
-
-### Mark Notification as Read
-
-**`POST /notifications/:id/read`** — 🔒 Requires Bearer Token
-
-Mark a single notification as read. Returns the updated notification object.
-
-**Response `200`:**
-```json
-{
-  "id": "uuid",
-  "type": "NEW_MESSAGE",
-  "body": "You have a new message from Alice",
-  "isRead": true,
-  "link": "/messages/conv-uuid",
-  "createdAt": "2026-01-01T12:00:00.000Z",
-  "readAt": "2026-01-01T12:30:00.000Z"
-}
-```
-
-**Error responses:**
-- `401` — Unauthorized
-- `403` — Notification does not belong to user
-- `404` — Notification not found
-
----
-
-### Mark All Notifications as Read
-
-**`POST /notifications/read-all`** — 🔒 Requires Bearer Token
-
-Mark all notifications as read.
-
-**Response `200`:**
-```json
-{
-  "message": "All notifications marked as read",
-  "count": 12
-}
-```
-
-**Error responses:**
-- `401` — Unauthorized
-
----
-
-### Get Notification Preferences
-
-**`GET /notifications/preferences`** — 🔒 Requires Bearer Token
-
-Get the user's notification preferences. Shows which notification types are enabled/disabled.
-
-**Response `200`:**
-```json
-{
-  "email": {
-    "newMessage": true,
-    "jobApplicationUpdate": true,
-    "ambassadorApplicationUpdate": true,
-    "systemAnnouncements": false
-  },
-  "inApp": {
-    "newMessage": true,
-    "jobApplicationUpdate": true,
-    "ambassadorApplicationUpdate": true,
-    "systemAnnouncements": true
+  "meta": {
+    "page": 1,
+    "limit": 12,
+    "total": 28,
+    "totalPages": 3
   }
 }
 ```
 
-**Error responses:**
-- `401` — Unauthorized
-
 ---
 
-### Update Notification Preferences
+### GET /notifications/unread-count
 
-**`PATCH /notifications/preferences`** — 🔒 Requires Bearer Token
+🔒 Bearer Token
 
-Update notification preferences. Body contains partial update of the preferences object.
-
-**Request Body:**
-```json
-{
-  "email": {
-    "newMessage": false
-  },
-  "inApp": {
-    "systemAnnouncements": false
-  }
-}
-```
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `email` | object | No | Email notification preferences |
-| `inApp` | object | No | In-app notification preferences |
+Returns the number of unread notifications. Used to drive the notification bell badge.
 
 **Response `200`:**
 ```json
-{
-  "email": {
-    "newMessage": false,
-    "jobApplicationUpdate": true,
-    "ambassadorApplicationUpdate": true,
-    "systemAnnouncements": false
+{ "unreadCount": 5 }
+```
+
+---
+
+### PATCH /notifications/:id/read
+
+🔒 Bearer Token
+
+Marks a single notification as read. The notification must belong to the authenticated user.
+
+**Path params:** `:id` — notification UUID
+
+**Response `200`:** Updated notification object with `isRead: true` and `readAt` timestamp.
+
+**Errors:**
+
+| Status | Reason |
+|---|---|
+| `404` | Notification not found or does not belong to this user |
+
+---
+
+### PATCH /notifications/read-all
+
+🔒 Bearer Token
+
+Marks every unread notification for the authenticated user as read in a single operation.
+
+**Response `200`:**
+```json
+{ "message": "All notifications marked as read" }
+```
+
+---
+
+### GET /notifications/preferences
+
+🔒 Bearer Token
+
+Returns the authenticated user's per-notification-type preferences. Each preference record controls whether notifications of that type are delivered in-app and/or by email.
+
+**Response `200`:**
+```json
+[
+  {
+    "id": "uuid",
+    "userId": "uuid",
+    "type": "NEW_JOB_APPLICATION",
+    "inApp": true,
+    "email": false
   },
-  "inApp": {
-    "newMessage": true,
-    "jobApplicationUpdate": true,
-    "ambassadorApplicationUpdate": true,
-    "systemAnnouncements": false
+  {
+    "id": "uuid",
+    "userId": "uuid",
+    "type": "ARTICLE_COMMENT",
+    "inApp": true,
+    "email": true
   }
+]
+```
+
+> Preference records are created on first update (upsert). If no record exists for a type the platform defaults to `inApp: true, email: true`.
+
+---
+
+### PATCH /notifications/preferences
+
+🔒 Bearer Token
+
+Creates or updates a preference for a single notification type. Send one preference at a time.
+
+**Body:**
+```json
+{
+  "type": "NEW_JOB_APPLICATION",
+  "inApp": true,
+  "email": false
 }
 ```
 
-**Error responses:**
-- `400` — Invalid request body
-- `401` — Unauthorized
+| Field | Required | Description |
+|---|---|---|
+| `type` | Yes | Notification type string (see types table above) |
+| `inApp` | Yes | Whether to show this notification type in the bell |
+| `email` | Yes | Whether to send this notification type by email |
+
+**Response `200`:** Upserted preference record.
+
+---
+
+## Error Responses
+
+| Status | Meaning |
+|---|---|
+| `401` | Missing or invalid access token |
+| `404` | Notification not found or does not belong to the authenticated user |
