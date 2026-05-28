@@ -7,10 +7,11 @@ import {
 import { PrismaService } from "../../prisma/prisma.service";
 import { PaginationQueryDto } from "../../common/dto";
 import { JSDOM } from "jsdom";
-import DOMPurify from "dompurify";
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const createDOMPurify = require("dompurify");
 const { window } = new JSDOM("");
-const purify = DOMPurify(window as any);
+const purify = createDOMPurify(window as any);
 
 function sanitize(input: string): string {
   return purify.sanitize(input, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
