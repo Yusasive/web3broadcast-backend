@@ -4,8 +4,8 @@ import {
   ForbiddenException,
   BadRequestException,
 } from "@nestjs/common";
-import slugify from "slugify";
 import { PrismaService } from "../../prisma/prisma.service";
+import { ArticleType, PostStatus } from "@prisma/client";
 import { RedisService } from "../../redis/redis.service";
 import {
   ArticleQueryDto,
@@ -13,6 +13,12 @@ import {
   UpdateArticleDto,
 } from "./dto/article-query.dto";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+} from "../../common/utils";
 
 @Injectable()
 export class ArticlesService {
@@ -21,16 +27,13 @@ export class ArticlesService {
     private redisService: RedisService,
   ) {}
 
-  async create(authorId: string, data: CreateArticleDto) {
-    const user = await this.prisma.user.findUnique({ where: { id: authorId } });
-    if (!user) throw new NotFoundException("User not found");
-    const allowedRoles = ["PROJECT_OWNER", "ADMIN"];
-    if (!allowedRoles.includes(user.role)) {
-      throw new ForbiddenException(
-        "You do not have permission to post articles",
-      );
-    }
+  private readonly articleInclude = {
+    author: { include: { profile: true } },
+    category: true,
+    _count: { select: { likes: true, comments: true } },
+  } as const;
 
+  async create(authorId: string, data: CreateArticleDto) {
     if (data.categoryId) {
       const category = await this.prisma.articleCategory.findUnique({
         where: { id: data.categoryId },
@@ -42,64 +45,40 @@ export class ArticlesService {
       }
     }
 
-    const slug = await this.generateUniqueSlug(data.title);
+    const slug = await generateUniqueSlug(data.title, (s) =>
+      this.prisma.article.findUnique({ where: { slug: s } }),
+    );
+
+    const articleData = {
+      authorId,
+      type: (data.type ?? "ARTICLE") as ArticleType,
+      title: data.title,
+      slug,
+      summary: data.summary,
+      content: data.content,
+      excerpt: data.excerpt,
+      coverImageKey: data.coverImageKey,
+      categoryId: data.categoryId,
+      tags: data.tags || [],
+      commentsEnabled: data.commentsEnabled ?? true,
+      moderateBeforePublish: data.moderateBeforePublish ?? false,
+      status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+      publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
+      scheduledAt: data.scheduledAt,
+    };
 
     try {
       const article = await this.prisma.article.create({
-        data: {
-          authorId,
-          type: data.type ?? "ARTICLE",
-          title: data.title,
-          slug,
-          summary: data.summary,
-          content: data.content,
-          excerpt: data.excerpt,
-          coverImageKey: data.coverImageKey,
-          categoryId: data.categoryId,
-          tags: data.tags || [],
-          commentsEnabled: data.commentsEnabled ?? true,
-          moderateBeforePublish: data.moderateBeforePublish ?? false,
-          status: (data.status as any) || "DRAFT",
-          publishedAt: data.status === ("PUBLISHED" as any) ? new Date() : null,
-          scheduledAt: data.scheduledAt,
-        },
-        include: {
-          author: { include: { profile: true } },
-          category: true,
-          _count: { select: { likes: true, comments: true } },
-        },
+        data: articleData,
+        include: this.articleInclude,
       });
-
       await this.redisService.delPattern("articles:list:*");
       return article;
     } catch (err: any) {
       if (err?.code === "P2002") {
-        // Slug collision from concurrent insert — retry with timestamp suffix
-        const fallbackSlug = `${slug}-${Date.now()}`;
         const article = await this.prisma.article.create({
-          data: {
-            authorId,
-            type: data.type ?? "ARTICLE",
-            title: data.title,
-            slug: fallbackSlug,
-            summary: data.summary,
-            content: data.content,
-            excerpt: data.excerpt,
-            coverImageKey: data.coverImageKey,
-            categoryId: data.categoryId,
-            tags: data.tags || [],
-            commentsEnabled: data.commentsEnabled ?? true,
-            moderateBeforePublish: data.moderateBeforePublish ?? false,
-            status: (data.status as any) || "DRAFT",
-            publishedAt:
-              data.status === ("PUBLISHED" as any) ? new Date() : null,
-            scheduledAt: data.scheduledAt,
-          },
-          include: {
-            author: { include: { profile: true } },
-            category: true,
-            _count: { select: { likes: true, comments: true } },
-          },
+          data: { ...articleData, slug: `${slug}-${Date.now()}` },
+          include: this.articleInclude,
         });
         await this.redisService.delPattern("articles:list:*");
         return article;
@@ -118,7 +97,6 @@ export class ArticlesService {
       ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
     };
 
-    // Non-admins can only see published articles
     if (userRole !== "ADMIN" && query.status && query.status !== "PUBLISHED") {
       where.status = "PUBLISHED";
     }
@@ -146,11 +124,7 @@ export class ArticlesService {
     const [items, total] = await Promise.all([
       this.prisma.article.findMany({
         where,
-        include: {
-          author: { include: { profile: true } },
-          category: true,
-          _count: { select: { likes: true, comments: true } },
-        },
+        include: this.articleInclude,
         orderBy: {
           [sortField as string]: query.order?.toLowerCase() || "desc",
         },
@@ -160,16 +134,7 @@ export class ArticlesService {
       this.prisma.article.count({ where }),
     ]);
 
-    const result = {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
-
+    const result = paginate(items, total, query);
     await this.redisService.setJson(cacheKey, result, 60);
     return result;
   }
@@ -177,23 +142,23 @@ export class ArticlesService {
   async findOne(id: string) {
     const article = await this.prisma.article.findUnique({
       where: { id, deletedAt: null },
-      include: {
-        author: { include: { profile: true } },
-        category: true,
-        _count: { select: { likes: true, comments: true } },
-      },
+      include: this.articleInclude,
     });
     if (!article) throw new NotFoundException("Article not found");
     return article;
   }
 
-  async update(id: string, userId: string, data: UpdateArticleDto) {
-    const article = await this.prisma.article.findUnique({ where: { id } });
-    if (!article || article.deletedAt)
-      throw new NotFoundException("Article not found");
-    if (article.authorId !== userId) {
-      throw new ForbiddenException("You can only edit your own articles");
-    }
+  async update(
+    id: string,
+    userId: string,
+    userRole: string,
+    data: UpdateArticleDto,
+  ) {
+    const article = requireActive(
+      await this.prisma.article.findUnique({ where: { id } }),
+      "Article",
+    );
+    assertOwner(article.authorId, userId, userRole);
 
     if (data.categoryId) {
       const category = await this.prisma.articleCategory.findUnique({
@@ -219,15 +184,12 @@ export class ArticlesService {
         tags: data.tags,
         commentsEnabled: data.commentsEnabled,
         moderateBeforePublish: data.moderateBeforePublish,
-        status: data.status as any,
+        status: data.status as PostStatus,
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         scheduledAt: data.scheduledAt,
       },
-      include: {
-        author: { include: { profile: true } },
-        category: true,
-      },
+      include: this.articleInclude,
     });
 
     await this.redisService.del(`articles:detail:${id}`);
@@ -236,24 +198,21 @@ export class ArticlesService {
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const article = await this.prisma.article.findUnique({ where: { id } });
-    if (!article || article.deletedAt)
-      throw new NotFoundException("Article not found");
-    if (article.authorId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const article = requireActive(
+      await this.prisma.article.findUnique({ where: { id } }),
+      "Article",
+    );
+    assertOwner(article.authorId, userId, userRole);
 
     await this.prisma.article.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
-
     await this.redisService.del(`articles:detail:${id}`);
     await this.redisService.delPattern("articles:list:*");
     return { message: "Article deleted" };
   }
 
-  // ── Save toggle (bookmark) ──
   async toggleSave(articleId: string, userId: string) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId, deletedAt: null },
@@ -268,12 +227,10 @@ export class ArticlesService {
       await this.prisma.articleSave.delete({ where: { id: existing.id } });
       return { saved: false };
     }
-
     await this.prisma.articleSave.create({ data: { articleId, userId } });
     return { saved: true };
   }
 
-  // ── Like toggle ──
   async toggleLike(articleId: string, userId: string) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId, deletedAt: null },
@@ -293,19 +250,18 @@ export class ArticlesService {
         }),
       ]);
       return { liked: false };
-    } else {
-      await this.prisma.$transaction([
-        this.prisma.articleLike.create({ data: { articleId, userId } }),
-        this.prisma.article.update({
-          where: { id: articleId },
-          data: { likesCount: { increment: 1 } },
-        }),
-      ]);
-      return { liked: true };
     }
+
+    await this.prisma.$transaction([
+      this.prisma.articleLike.create({ data: { articleId, userId } }),
+      this.prisma.article.update({
+        where: { id: articleId },
+        data: { likesCount: { increment: 1 } },
+      }),
+    ]);
+    return { liked: true };
   }
 
-  // ── View count (debounced via Redis) ──
   async incrementView(articleId: string, ipAddress: string, userId?: string) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId, deletedAt: null },
@@ -316,7 +272,7 @@ export class ArticlesService {
     const alreadySeen = await this.redisService.get(dedupeKey);
     if (alreadySeen) return { viewCount: article.viewCount };
 
-    await this.redisService.set(dedupeKey, "1", 3600); // 1-hour TTL
+    await this.redisService.set(dedupeKey, "1", 3600);
     await this.prisma.$transaction([
       this.prisma.articleView.create({
         data: { articleId, ipAddress, userId },
@@ -326,11 +282,9 @@ export class ArticlesService {
         data: { viewCount: { increment: 1 } },
       }),
     ]);
-
     return { viewCount: article.viewCount + 1 };
   }
 
-  // ── Comments ──
   async getComments(articleId: string, query: PaginationQueryDto) {
     const article = await this.prisma.article.findUnique({
       where: { id: articleId, deletedAt: null },
@@ -357,15 +311,7 @@ export class ArticlesService {
       }),
     ]);
 
-    return {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
+    return paginate(items, total, query);
   }
 
   async createComment(
@@ -410,18 +356,5 @@ export class ArticlesService {
       orderBy: { name: "asc" },
       select: { id: true, name: true, slug: true, isCustom: true },
     });
-  }
-
-  // ── Slug helper ──
-  private async generateUniqueSlug(title: string): Promise<string> {
-    let slug = slugify(title, { lower: true, strict: true });
-    let existing = await this.prisma.article.findUnique({ where: { slug } });
-    let counter = 1;
-    while (existing) {
-      slug = `${slugify(title, { lower: true, strict: true })}-${counter}`;
-      existing = await this.prisma.article.findUnique({ where: { slug } });
-      counter++;
-    }
-    return slug;
   }
 }

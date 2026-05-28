@@ -514,8 +514,6 @@ export class IndividualSettingsService {
     if (!user) throw new NotFoundException("User not found");
 
     const now = new Date();
-    // Anonymize email so the address is free for re-registration.
-    // Original email is preserved in the deletion confirmation sent below.
     const anonymizedEmail = `deleted_${userId}@deleted.invalid`;
 
     await this.prisma.$transaction(async (tx) => {
@@ -523,6 +521,7 @@ export class IndividualSettingsService {
         where: { id: userId },
         data: {
           email: anonymizedEmail,
+          originalEmail: user.email,
           deletedAt: now,
           status: "DEACTIVATED" as any,
         },

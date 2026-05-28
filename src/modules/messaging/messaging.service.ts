@@ -6,10 +6,29 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { PaginationQueryDto } from "../../common/dto";
+import { JSDOM } from "jsdom";
+import DOMPurify from "dompurify";
+
+const { window } = new JSDOM("");
+const purify = DOMPurify(window as any);
+
+function sanitize(input: string): string {
+  return purify.sanitize(input, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
+}
 
 @Injectable()
 export class MessagingService {
   constructor(private prisma: PrismaService) {}
+
+  async assertParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
+    const participant = await this.prisma.conversationParticipant.findFirst({
+      where: { conversationId, userId },
+    });
+    if (!participant) throw new ForbiddenException("Not a participant");
+  }
 
   async getConversations(userId: string) {
     const participations = await this.prisma.conversationParticipant.findMany({
@@ -85,7 +104,7 @@ export class MessagingService {
     if (!participant) throw new ForbiddenException("Not a participant");
 
     const message = await this.prisma.message.create({
-      data: { conversationId, senderId, body },
+      data: { conversationId, senderId, body: sanitize(body) },
       include: { sender: { include: { profile: true } } },
     });
 
@@ -276,12 +295,16 @@ export class MessagingService {
       }
     }
 
-    const fullBody = subject
-      ? `[${category ?? "Inquiry"}] ${subject}\n\n${body}`
-      : body;
+    const cleanSubject = sanitize(subject ?? "");
+    const cleanCategory = sanitize(category ?? "Inquiry");
+    const cleanBody = sanitize(body ?? "");
+    const parts = cleanSubject
+      ? ["[", cleanCategory, "] ", cleanSubject, "\n\n", cleanBody]
+      : [cleanBody];
+    const messageBody: string = sanitize(Array.from(parts).join(""));
 
     const message = await this.prisma.message.create({
-      data: { conversationId, senderId, body: fullBody },
+      data: { conversationId, senderId, body: messageBody },
       include: { sender: { include: { profile: true } } },
     });
 
@@ -312,9 +335,9 @@ export class MessagingService {
         contextType: dto.contextType,
         contextId: dto.contextId,
         recipientId: dto.recipientId,
-        subject: dto.subject,
-        category: dto.category,
-        body: dto.body ?? "",
+        subject: dto.subject ? sanitize(dto.subject) : undefined,
+        category: dto.category ? sanitize(dto.category) : undefined,
+        body: dto.body ? sanitize(dto.body) : "",
       },
     });
   }
@@ -333,9 +356,9 @@ export class MessagingService {
         contextType: dto.contextType ?? draft.contextType,
         contextId: dto.contextId ?? draft.contextId,
         recipientId: dto.recipientId ?? draft.recipientId,
-        subject: dto.subject ?? draft.subject,
-        category: dto.category ?? draft.category,
-        body: dto.body ?? draft.body,
+        subject: sanitize(dto.subject ?? draft.subject ?? ""),
+        category: sanitize(dto.category ?? draft.category ?? ""),
+        body: sanitize(dto.body ?? draft.body ?? ""),
       },
     });
   }

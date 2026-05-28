@@ -15,3 +15,5 @@ Web3Broadcast_Backend_TRD.md
 .claude
 .zencoder
 public
+
+scripts/test-mailjet.ts

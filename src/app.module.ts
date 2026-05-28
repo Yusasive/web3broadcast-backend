@@ -1,12 +1,19 @@
 import { Module, MiddlewareConsumer, NestModule } from "@nestjs/common";
-import { ConfigModule } from "@nestjs/config";
+import { ConfigModule, ConfigService } from "@nestjs/config";
+import { JwtModule } from "@nestjs/jwt";
 import * as Joi from "joi";
 import { RequestIdMiddleware } from "./common/middleware/request-id.middleware";
+import { IdempotencyMiddleware } from "./common/idempotency/idempotency.middleware";
 import { HealthController } from "./health.controller";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { RedisService } from "./redis/redis.service";
+import { RedisThrottlerStorage } from "./common/rate-limit/redis-throttler.storage";
+import { CircuitBreakerModule } from "./common/circuit-breaker/circuit-breaker.module";
+import { IdempotencyModule } from "./common/idempotency/idempotency.module";
+import { ChaosModule } from "./common/chaos/chaos.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
 import { ArticlesModule } from "./modules/articles/articles.module";
@@ -60,18 +67,34 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
       }),
     }),
 
-    // ── Rate Limiting ──
-    ThrottlerModule.forRoot([
-      {
-        name: "default",
-        ttl: 60000,
-        limit: 300,
-      },
-    ]),
+    // ── Rate Limiting (Redis-backed, distributed) ──
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisService],
+      useFactory: (redis: RedisService) => ({
+        throttlers: [{ name: "default", ttl: 60_000, limit: 300 }],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
+
+    // ── Resilience ──
+    CircuitBreakerModule,
+    IdempotencyModule,
+    ChaosModule,
 
     // ── Infrastructure ──
     PrismaModule,
     RedisModule,
+    JwtModule.registerAsync({
+      global: true,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        secret: config.get<string>("JWT_ACCESS_SECRET"),
+        signOptions: {
+          expiresIn: config.get<string>("JWT_ACCESS_EXPIRY", "15m") as any,
+        },
+      }),
+    }),
 
     // ── Feature Modules ──
     AuthModule,
@@ -111,5 +134,6 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer.apply(RequestIdMiddleware).forRoutes("*");
+    consumer.apply(IdempotencyMiddleware).forRoutes("*");
   }
 }

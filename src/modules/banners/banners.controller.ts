@@ -8,14 +8,12 @@ import {
   Param,
   Query,
   Req,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -27,8 +25,7 @@ import {
 } from "@nestjs/swagger";
 import { Request } from "express";
 import { BannersService } from "./banners.service";
-import { JwtAuthGuard, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public } from "../../common/decorators";
+import { UserRole, Public, Auth } from "../../common/decorators";
 
 @ApiTags("Banners")
 @Controller("banners")
@@ -63,9 +60,7 @@ export class BannersController {
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "Create banner",
     description:
@@ -81,9 +76,7 @@ export class BannersController {
   }
 
   @Get("all")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "List all banners",
     description:
@@ -99,9 +92,7 @@ export class BannersController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "Update banner",
     description:
@@ -119,9 +110,7 @@ export class BannersController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.ADMIN)
   @ApiOperation({
     summary: "Delete banner",
     description: "Permanently removes a banner. Admin only.",

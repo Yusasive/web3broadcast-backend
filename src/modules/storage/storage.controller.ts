@@ -1,28 +1,18 @@
-import {
-  Controller,
-  Get,
-  Post,
-  Delete,
-  Body,
-  Query,
-  UseGuards,
-} from "@nestjs/common";
+import { Controller, Get, Post, Delete, Body, Query } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiUnauthorizedResponse,
   ApiBadRequestResponse,
 } from "@nestjs/swagger";
 import { StorageService } from "./storage.service";
-import { JwtAuthGuard } from "../../common/guards";
+import { Auth } from "../../common/decorators";
 import { PresignedUploadDto, PresignedDownloadDto, DeleteFileDto } from "./dto";
 
 @ApiTags("Storage")
 @Controller("storage")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })

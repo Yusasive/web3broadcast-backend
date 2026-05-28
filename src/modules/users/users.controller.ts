@@ -1,21 +1,19 @@
-import { Controller, Get, Patch, Body, UseGuards } from "@nestjs/common";
+import { Controller, Get, Patch, Body } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiUnauthorizedResponse,
   ApiBadRequestResponse,
 } from "@nestjs/swagger";
 import { UsersService } from "./users.service";
-import { JwtAuthGuard, JwtPayload } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { CurrentUser, Auth } from "../../common/decorators";
 import { UpdateProfileDto } from "./dto/update-profile.dto";
 
 @ApiTags("Users")
 @Controller("users")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })

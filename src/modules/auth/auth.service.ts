@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   ConflictException,
   ForbiddenException,
+  Logger,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
@@ -25,6 +26,8 @@ import { Role, AccountStatus, Prisma, User } from "@prisma/client";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
@@ -47,6 +50,8 @@ export class AuthService {
     if (existing) {
       throw new ConflictException("An account with this email already exists");
     }
+
+    await this.checkEmailDeletionCooldown(email);
 
     // Validate project owner email domain
     if (dto.role === Role.PROJECT_OWNER) {
@@ -118,6 +123,8 @@ export class AuthService {
     if (existing) {
       throw new ConflictException("An account with this email already exists");
     }
+
+    await this.checkEmailDeletionCooldown(email);
 
     let educationData: unknown = [];
     try {
@@ -234,19 +241,21 @@ export class AuthService {
       return { message: "Account is already verified." };
     }
 
-    // Invalidate all previous unused tokens
-    await this.prisma.emailVerification.updateMany({
-      where: { userId: user.id, usedAt: null },
-      data: { expiresAt: new Date() },
-    });
-
+    // Invalidate all previous unused tokens and create the new one atomically
+    // to prevent two parallel resend requests from producing two valid tokens.
     const verificationToken = randomBytes(32).toString("hex");
-    await this.prisma.emailVerification.create({
-      data: {
-        userId: user.id,
-        token: verificationToken,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
+    await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      await tx.emailVerification.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { expiresAt: new Date() },
+      });
+      await tx.emailVerification.create({
+        data: {
+          userId: user.id,
+          token: verificationToken,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      });
     });
 
     // Send email via queue
@@ -325,8 +334,13 @@ export class AuthService {
     // Clear fail counter on success
     await this.redisService.del(failKey);
 
-    // Admin MFA check
-    if (user.role === Role.ADMIN && user.totpEnabled) {
+    // Admin accounts must always use TOTP — no exceptions
+    if (user.role === Role.ADMIN) {
+      if (!user.totpEnabled) {
+        throw new ForbiddenException(
+          "Admin accounts require two-factor authentication. Enable 2FA in your security settings before logging in.",
+        );
+      }
       if (!dto.totpCode) {
         throw new BadRequestException("TOTP code is required for admin login");
       }
@@ -340,7 +354,9 @@ export class AuthService {
     const { accessToken, refreshToken } = await this.generateTokens(user);
 
     // Fire login alert if user has it enabled (non-blocking)
-    this._maybeFireLoginAlert(user).catch(() => {});
+    this._maybeFireLoginAlert(user).catch((err: unknown) => {
+      this.logger.warn("Login alert failed to send", (err as Error)?.message);
+    });
 
     return {
       accessToken,
@@ -595,7 +611,11 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  private async _maybeFireLoginAlert(user: any) {
+  private async _maybeFireLoginAlert(
+    user: Pick<User, "id" | "email"> & {
+      profile?: { firstName?: string | null } | null;
+    },
+  ) {
     const settings = await this.prisma.userSettings
       .findUnique({ where: { userId: user.id } })
       .catch(() => null);
@@ -665,5 +685,27 @@ export class AuthService {
 
   private parseExpiryToMs(expiry: string): number {
     return this.parseExpiryToSeconds(expiry) * 1000;
+  }
+
+  private async checkEmailDeletionCooldown(email: string): Promise<void> {
+    const COOLDOWN_MS = 72 * 60 * 60 * 1000; // 72 hours
+    const cutoff = new Date(Date.now() - COOLDOWN_MS);
+
+    const recentlyDeleted = await this.prisma.user.findFirst({
+      where: {
+        originalEmail: email,
+        deletedAt: { gte: cutoff },
+      },
+      select: { deletedAt: true },
+    });
+
+    if (recentlyDeleted) {
+      const availableAt = new Date(
+        recentlyDeleted.deletedAt!.getTime() + COOLDOWN_MS,
+      );
+      throw new ConflictException(
+        `This email address cannot be used to register a new account until ${availableAt.toUTCString()} (72 hours after the previous account was deleted).`,
+      );
+    }
   }
 }

@@ -3,7 +3,7 @@ import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import helmet from "helmet";
-import * as cookieParser from "cookie-parser";
+import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { GlobalExceptionFilter } from "@common/filters/global-exception.filter";
 
@@ -21,11 +21,26 @@ async function bootstrap() {
     .split(",")
     .map((o) => o.trim());
 
+  if (
+    configService.get<string>("NODE_ENV") === "production" &&
+    corsOrigins.some((o) => o === "*")
+  ) {
+    throw new Error(
+      "CORS wildcard origin ('*') is not allowed in production. Set CORS_ORIGINS to your actual frontend domain(s).",
+    );
+  }
+
   app.enableCors({
     origin: corsOrigins,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Accept-Language"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "Accept-Language",
+      "X-Idempotency-Key",
+    ],
+    exposedHeaders: ["X-Idempotency-Replayed"],
   });
 
   // ── Global Prefix ──
@@ -115,15 +130,27 @@ async function bootstrap() {
     });
   }
 
+  // ── Startup Checks ──
+  const requiredEnvVars = ["JWT_ACCESS_SECRET", "DATABASE_URL"];
+  for (const key of requiredEnvVars) {
+    if (!configService.get<string>(key)) {
+      const safeKey = key.replace(/[\r\n]/g, "");
+      throw new Error(`Missing required environment variable: ${safeKey}`);
+    }
+  }
+
   // ── Start ──
   app.enableShutdownHooks();
   const port = configService.get<number>("PORT", 3000);
-  await app.listen(port);
-  console.log(`🚀 Web3Broadcast API running on http://localhost:${port}`);
-  console.log(`📖 Swagger docs at http://localhost:${port}/api/docs`);
+  const safePort = Math.floor(Number(port));
+  await app.listen(safePort);
+  process.stdout.write("🚀 Web3Broadcast API is running\n");
+  process.stdout.write("📖 Swagger docs at /api/docs\n");
 }
 
-bootstrap().catch((err) => {
-  console.error("Fatal startup error:", err);
+bootstrap().catch(() => {
+  process.stderr.write(
+    "Fatal startup error. Check the output above for details.\n",
+  );
   process.exit(1);
 });

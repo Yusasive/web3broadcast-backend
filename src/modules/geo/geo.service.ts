@@ -60,28 +60,31 @@ export class GeoService {
   }
 
   async detectFromIp(ip: string): Promise<GeoResult> {
-    this.logger.debug(`Detecting geolocation for IP: ${ip}`);
+    const safeIp = ip.replace(/[^\w.:]/g, "");
+    this.logger.debug(`Detecting geolocation for IP: ${safeIp}`);
 
     // Don't geolocate loopback or private IPs
-    if (this.isPrivateOrLocalIp(ip)) {
-      this.logger.warn(`IP ${ip} is private/local, returning default location`);
+    if (this.isPrivateOrLocalIp(safeIp)) {
+      this.logger.warn(
+        `IP ${safeIp} is private/local, returning default location`,
+      );
       return { countryCode: "US", countryName: "Local", suggestedLocale: "en" };
     }
 
-    const cacheKey = `geo:${ip}`;
+    const cacheKey = `geo:${safeIp}`;
     const cached = await this.redisService.getJson<GeoResult>(cacheKey);
     if (cached) {
-      this.logger.debug(`Cache hit for IP: ${ip}`);
+      this.logger.debug(`Cache hit for IP: ${safeIp}`);
       return cached;
     }
 
     try {
-      const result = await this.fetchFromIpApi(ip);
-      this.logger.debug(`Geo result for IP ${ip}:`, result);
+      const result = await this.fetchFromIpApi(safeIp);
+      this.logger.debug(`Geo result for IP ${safeIp}:`, result);
       await this.redisService.setJson(cacheKey, result, this.CACHE_TTL);
       return result;
     } catch (error) {
-      this.logger.error(`Failed to fetch geolocation for IP ${ip}:`, error);
+      this.logger.error(`Failed to fetch geolocation for IP ${safeIp}:`, error);
       return {
         countryCode: "US",
         countryName: "Unknown",
@@ -117,12 +120,13 @@ export class GeoService {
   }
 
   private async fetchFromIpApi(ip: string): Promise<GeoResult> {
-    const url = `https://ip-api.com/json/${ip}?fields=status,country,countryCode,regionName,city`;
+    const safeIp = encodeURIComponent(ip);
+    const url = `https://ip-api.com/json/${safeIp}?fields=status,country,countryCode,regionName,city`;
     const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
     const data: any = await response.json();
 
     if (data.status !== "success") {
-      this.logger.warn(`ip-api.com failed for IP ${ip}: ${data.query}`);
+      this.logger.warn("ip-api.com returned non-success status");
       return {
         countryCode: "US",
         countryName: "Unknown",

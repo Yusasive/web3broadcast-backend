@@ -7,14 +7,12 @@ import {
   Body,
   Param,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -25,8 +23,8 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { AirdropsService } from "./airdrops.service";
-import { JwtAuthGuard, JwtPayload, RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import {
   AirdropQueryDto,
@@ -40,9 +38,7 @@ export class AirdropsController {
   constructor(private readonly airdropsService: AirdropsService) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Create airdrop / bounty / testnet listing",
     description:
@@ -90,8 +86,7 @@ export class AirdropsController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update airdrop listing",
     description:
@@ -114,8 +109,7 @@ export class AirdropsController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete airdrop",
     description:
@@ -133,9 +127,7 @@ export class AirdropsController {
   }
 
   @Post(":id/participate")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "Register participation in airdrop",
@@ -175,8 +167,7 @@ export class AirdropsController {
   }
 
   @Get(":id/participants")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "List participants",
     description:

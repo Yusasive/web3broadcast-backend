@@ -40,7 +40,9 @@ export class ArticlesQueryDto {
 }
 
 export class ApplicationsQueryDto {
-  @ApiPropertyOptional({ description: "Search by applicant name, username, or program title" })
+  @ApiPropertyOptional({
+    description: "Search by applicant name, username, or program title",
+  })
   @IsOptional()
   @IsString()
   search?: string;

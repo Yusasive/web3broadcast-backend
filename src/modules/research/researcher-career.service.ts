@@ -2,12 +2,26 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
   CreateCareerRoadmapDto,
   UpdateCareerRoadmapDto,
 } from "./dto/career-roadmap.dto";
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertUuid(value: string, label = "ID"): string {
+  if (!UUID_RE.test(value)) throw new BadRequestException(`Invalid ${label}`);
+  return value;
+}
+
+function s(value: string | undefined | null): string | undefined {
+  if (value == null) return undefined;
+  return value.replace(/[\r\n]/g, " ").trim();
+}
 
 @Injectable()
 export class ResearcherCareerService {
@@ -27,8 +41,8 @@ export class ResearcherCareerService {
       data: {
         researcherId: profile.id,
         appointmentType: dto.appointmentType,
-        positionTitle: dto.positionTitle,
-        organization: dto.organization,
+        positionTitle: s(dto.positionTitle)!,
+        organization: s(dto.organization)!,
         startDate: new Date(dto.startDate),
         endDate: dto.isPresent
           ? null
@@ -36,8 +50,8 @@ export class ResearcherCareerService {
             ? new Date(dto.endDate)
             : null,
         isPresent: dto.isPresent ?? false,
-        researchFocus: dto.researchFocus,
-        linkEmail: dto.linkEmail,
+        researchFocus: s(dto.researchFocus),
+        linkEmail: s(dto.linkEmail),
         imageKey: dto.imageKey,
         status: dto.status ?? "DRAFT",
       },
@@ -51,16 +65,16 @@ export class ResearcherCareerService {
   ) {
     await this.requireOwnEntry(userId, entryId);
     return this.prisma.careerRoadmap.update({
-      where: { id: entryId },
+      where: { id: assertUuid(entryId, "entryId") },
       data: {
         ...(dto.appointmentType !== undefined && {
           appointmentType: dto.appointmentType,
         }),
         ...(dto.positionTitle !== undefined && {
-          positionTitle: dto.positionTitle,
+          positionTitle: s(dto.positionTitle)!,
         }),
         ...(dto.organization !== undefined && {
-          organization: dto.organization,
+          organization: s(dto.organization)!,
         }),
         ...(dto.startDate !== undefined && {
           startDate: new Date(dto.startDate),
@@ -76,9 +90,9 @@ export class ResearcherCareerService {
         ...(dto.endDate !== undefined &&
           !dto.isPresent && { endDate: new Date(dto.endDate) }),
         ...(dto.researchFocus !== undefined && {
-          researchFocus: dto.researchFocus,
+          researchFocus: s(dto.researchFocus),
         }),
-        ...(dto.linkEmail !== undefined && { linkEmail: dto.linkEmail }),
+        ...(dto.linkEmail !== undefined && { linkEmail: s(dto.linkEmail) }),
         ...(dto.imageKey !== undefined && { imageKey: dto.imageKey }),
         ...(dto.status !== undefined && { status: dto.status }),
       },
@@ -87,13 +101,16 @@ export class ResearcherCareerService {
 
   async deleteCareerEntry(userId: string, entryId: string) {
     await this.requireOwnEntry(userId, entryId);
-    await this.prisma.careerRoadmap.delete({ where: { id: entryId } });
+    await this.prisma.careerRoadmap.delete({
+      where: { id: assertUuid(entryId, "entryId") },
+    });
     return { message: "Career entry deleted" };
   }
 
   private async requireProfile(userId: string) {
+    const safeId = assertUuid(userId, "userId");
     const profile = await this.prisma.researcherProfile.findUnique({
-      where: { userId },
+      where: { userId: safeId },
     });
     if (!profile) throw new ForbiddenException("Researcher profile not found");
     return profile;
@@ -102,7 +119,7 @@ export class ResearcherCareerService {
   private async requireOwnEntry(userId: string, entryId: string) {
     const profile = await this.requireProfile(userId);
     const entry = await this.prisma.careerRoadmap.findUnique({
-      where: { id: entryId },
+      where: { id: assertUuid(entryId, "entryId") },
     });
     if (!entry || entry.researcherId !== profile.id) {
       throw new NotFoundException("Career entry not found");

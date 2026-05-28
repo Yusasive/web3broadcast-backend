@@ -4,14 +4,12 @@ import {
   Body,
   Res,
   Req,
-  UseGuards,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiUnauthorizedResponse,
@@ -35,9 +33,8 @@ import {
   MfaSetupResponseDto,
   MfaVerifyResponseDto,
 } from "./dto";
-import { Public } from "../../common/decorators";
-import { JwtAuthGuard, JwtPayload } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { Public, CurrentUser, Auth } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
 import { Throttle } from "@nestjs/throttler";
 import { ConfigService } from "@nestjs/config";
 
@@ -139,8 +136,7 @@ export class AuthController {
   }
 
   @Post("logout")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Logout — blacklists token and clears session" })
   @ApiOkResponse({ type: MessageResponseDto })
@@ -200,8 +196,7 @@ export class AuthController {
   }
 
   @Post("mfa/setup")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({ summary: "Generate TOTP secret for MFA setup" })
   @ApiOkResponse({ type: MfaSetupResponseDto })
   @ApiUnauthorizedResponse({ description: "Unauthorized" })
@@ -210,8 +205,7 @@ export class AuthController {
   }
 
   @Post("mfa/verify")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Verify TOTP code and enable MFA" })
   @ApiOkResponse({ type: MfaVerifyResponseDto })

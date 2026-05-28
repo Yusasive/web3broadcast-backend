@@ -7,6 +7,7 @@ import { getRedisConfig } from "./redis.utils";
 export class RedisService implements OnModuleDestroy {
   public readonly client: Redis;
   private readonly logger = new Logger(RedisService.name);
+  private _isReady = false;
 
   constructor(private configService: ConfigService) {
     const config = getRedisConfig(this.configService);
@@ -50,20 +51,28 @@ export class RedisService implements OnModuleDestroy {
     });
 
     this.client.on("ready", () => {
+      this._isReady = true;
       this.logger.log("Ready to accept commands");
     });
 
     this.client.on("reconnecting", (delay: number) => {
+      this._isReady = false;
       this.logger.log(`Reconnecting in ${delay}ms...`);
     });
 
     this.client.on("close", () => {
+      this._isReady = false;
       this.logger.warn("Connection closed");
     });
 
     this.client.on("end", () => {
+      this._isReady = false;
       this.logger.error("Connection ended permanently");
     });
+  }
+
+  get isHealthy(): boolean {
+    return this._isReady;
   }
 
   async onModuleDestroy() {
@@ -73,42 +82,67 @@ export class RedisService implements OnModuleDestroy {
   // ── Cache helpers ──
 
   async get(key: string): Promise<string | null> {
-    return this.client.get(key);
+    try {
+      return await this.client.get(key);
+    } catch (err) {
+      this.logger.warn(`get("${key}") failed, returning null: ${err.message}`);
+      return null;
+    }
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
-    if (ttlSeconds) {
-      await this.client.set(key, value, "EX", ttlSeconds);
-    } else {
-      await this.client.set(key, value);
+    try {
+      if (ttlSeconds) {
+        await this.client.set(key, value, "EX", ttlSeconds);
+      } else {
+        await this.client.set(key, value);
+      }
+    } catch (err) {
+      this.logger.warn(`set("${key}") failed, skipping: ${err.message}`);
     }
   }
 
   async del(key: string): Promise<void> {
-    await this.client.del(key);
+    try {
+      await this.client.del(key);
+    } catch (err) {
+      this.logger.warn(`del("${key}") failed, skipping: ${err.message}`);
+    }
   }
 
   async delPattern(pattern: string): Promise<void> {
     let cursor = "0";
-    do {
-      const [nextCursor, keys] = await this.client.scan(
-        cursor,
-        "MATCH",
-        pattern,
-        "COUNT",
-        100,
+    try {
+      do {
+        const [nextCursor, keys] = await this.client.scan(
+          cursor,
+          "MATCH",
+          pattern,
+          "COUNT",
+          100,
+        );
+        cursor = nextCursor;
+        if (keys.length > 0) {
+          await this.client.del(...keys);
+        }
+      } while (cursor !== "0");
+    } catch (err) {
+      this.logger.error(
+        `delPattern failed mid-scan for pattern "${pattern}"`,
+        err,
       );
-      cursor = nextCursor;
-      if (keys.length > 0) {
-        await this.client.del(...keys);
-      }
-    } while (cursor !== "0");
+    }
   }
 
   async getJson<T>(key: string): Promise<T | null> {
     const value = await this.get(key);
     if (!value) return null;
-    return JSON.parse(value) as T;
+    try {
+      return JSON.parse(value) as T;
+    } catch {
+      this.logger.warn(`getJson("${key}") parse failed, returning null`);
+      return null;
+    }
   }
 
   async setJson<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
@@ -118,11 +152,26 @@ export class RedisService implements OnModuleDestroy {
   // ── Token blacklist ──
 
   async blacklistToken(jti: string, expiresInSeconds: number): Promise<void> {
-    await this.set(`bl:${jti}`, "1", expiresInSeconds);
+    try {
+      await this.client.set(`bl:${jti}`, "1", "EX", expiresInSeconds);
+    } catch (err) {
+      // Fail closed: if we can't blacklist a token, re-throw so the caller
+      // knows the logout may be incomplete
+      this.logger.error(`blacklistToken failed for jti=${jti}: ${err.message}`);
+      throw err;
+    }
   }
 
   async isTokenBlacklisted(jti: string): Promise<boolean> {
-    const result = await this.get(`bl:${jti}`);
-    return result !== null;
+    try {
+      const result = await this.client.get(`bl:${jti}`);
+      return result !== null;
+    } catch (err) {
+      // Fail closed: deny access when we can't verify the blacklist
+      this.logger.error(
+        `isTokenBlacklisted failed for jti=${jti}, denying: ${err.message}`,
+      );
+      return true;
+    }
   }
 }

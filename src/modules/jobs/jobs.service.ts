@@ -1,13 +1,19 @@
 import {
   Injectable,
-  NotFoundException,
-  ForbiddenException,
   BadRequestException,
+  NotFoundException,
 } from "@nestjs/common";
-import slugify from "slugify";
+import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
+import {
+  generateUniqueSlug,
+  paginate,
+  assertOwner,
+  requireActive,
+  requireExists,
+} from "../../common/utils";
 import { CreateJobDto, JobQueryDto, UpdateJobDto } from "./dto/job.dto";
 import { SubscribersService } from "../subscribers/subscribers.service";
 
@@ -19,8 +25,30 @@ export class JobsService {
     private subscribersService: SubscribersService,
   ) {}
 
+  private readonly jobInclude = {
+    owner: { include: { profile: true } },
+    category: true,
+  } as const;
+
+  private notifyOnPublish(entity: {
+    title: string;
+    description?: string | null;
+    slug: string;
+  }) {
+    this.subscribersService
+      .notifySubscribers(
+        "jobs",
+        entity.title,
+        (entity.description ?? "").slice(0, 200),
+        `/jobs/${entity.slug}`,
+      )
+      .catch(() => {});
+  }
+
   async create(ownerId: string, data: CreateJobDto) {
-    const slug = await this.generateUniqueSlug(data.title);
+    const slug = await generateUniqueSlug(data.title, (s) =>
+      this.prisma.jobPost.findUnique({ where: { slug: s } }),
+    );
 
     const job = await this.prisma.jobPost.create({
       data: {
@@ -39,7 +67,7 @@ export class JobsService {
         salaryMax: data.salaryMax,
         salaryCurrency: data.salaryCurrency,
         applicationUrl: data.applicationUrl,
-        status: (data.status as any) || "DRAFT",
+        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
         deadline: data.deadline,
         department: data.department,
         jobLevels: data.jobLevels,
@@ -47,24 +75,16 @@ export class JobsService {
         requiredSkills: data.requiredSkills,
         salaryRange: data.salaryRange,
         acceptInternalMessages: data.acceptInternalMessages || false,
-        publishedAt: data.status === "PUBLISHED" ? new Date() : undefined,
+        publishedAt:
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         scheduledAt: data.scheduledAt,
       },
-      include: { owner: { include: { profile: true } }, category: true },
+      include: this.jobInclude,
     });
 
     await this.redisService.delPattern("jobs:list:*");
 
-    if (data.status === "PUBLISHED") {
-      this.subscribersService
-        .notifySubscribers(
-          "jobs",
-          job.title,
-          (job.description ?? "").slice(0, 200),
-          `/jobs/${job.slug}`,
-        )
-        .catch(() => {});
-    }
+    if (data.status === PostStatus.PUBLISHED) this.notifyOnPublish(job);
 
     return job;
   }
@@ -93,8 +113,7 @@ export class JobsService {
       this.prisma.jobPost.findMany({
         where,
         include: {
-          owner: { include: { profile: true } },
-          category: true,
+          ...this.jobInclude,
           _count: { select: { applications: true } },
         },
         orderBy: {
@@ -106,16 +125,7 @@ export class JobsService {
       this.prisma.jobPost.count({ where }),
     ]);
 
-    const result = {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
-
+    const result = paginate(items, total, query);
     await this.redisService.setJson(cacheKey, result, 60);
     return result;
   }
@@ -124,8 +134,7 @@ export class JobsService {
     const job = await this.prisma.jobPost.findUnique({
       where: { id, deletedAt: null },
       include: {
-        owner: { include: { profile: true } },
-        category: true,
+        ...this.jobInclude,
         _count: { select: { applications: true } },
       },
     });
@@ -139,46 +148,40 @@ export class JobsService {
     userRole: string,
     data: UpdateJobDto,
   ) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id } });
-    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN") {
-      throw new ForbiddenException("Insufficient permissions");
-    }
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     const updated = await this.prisma.jobPost.update({
       where: { id },
       data: {
         ...(data as any),
         publishedAt:
-          data.status === ("PUBLISHED" as any) ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
       },
-      include: { owner: { include: { profile: true } }, category: true },
+      include: this.jobInclude,
     });
 
     await this.redisService.delPattern("jobs:*");
 
     if (
-      (job.status as string) !== "PUBLISHED" &&
-      data.status === ("PUBLISHED" as any)
+      job.status !== PostStatus.PUBLISHED &&
+      data.status === PostStatus.PUBLISHED
     ) {
-      this.subscribersService
-        .notifySubscribers(
-          "jobs",
-          updated.title,
-          (updated.description ?? "").slice(0, 200),
-          `/jobs/${updated.slug}`,
-        )
-        .catch(() => {});
+      this.notifyOnPublish(updated);
     }
 
     return updated;
   }
 
   async remove(id: string, userId: string, userRole: string) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id } });
-    if (!job || job.deletedAt) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     await this.prisma.jobPost.update({
       where: { id },
@@ -189,22 +192,23 @@ export class JobsService {
   }
 
   async apply(jobId: string, applicantId: string, data: any) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job || job.deletedAt || (job.status as any) !== "PUBLISHED") {
+    const job = requireActive(
+      await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
+      "Job",
+    );
+    if (job.status !== PostStatus.PUBLISHED) {
       throw new NotFoundException("Job not found or not active");
     }
     if (job.ownerId === applicantId) {
       throw new BadRequestException("You cannot apply for your own job");
     }
 
-    // Check duplicate application
     const existing = await this.prisma.jobApplication.findUnique({
       where: { jobId_applicantId: { jobId, applicantId } },
     });
     if (existing)
       throw new BadRequestException("You have already applied for this job");
 
-    // Create conversation thread between owner and applicant
     const conversation = await this.prisma.conversation.create({
       data: {
         participants: {
@@ -247,10 +251,11 @@ export class JobsService {
     userRole: string,
     query: PaginationQueryDto,
   ) {
-    const job = await this.prisma.jobPost.findUnique({ where: { id: jobId } });
-    if (!job) throw new NotFoundException("Job not found");
-    if (job.ownerId !== userId && userRole !== "ADMIN")
-      throw new ForbiddenException("Insufficient permissions");
+    const job = requireExists(
+      await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
+      "Job",
+    );
+    assertOwner(job.ownerId, userId, userRole);
 
     const [items, total] = await Promise.all([
       this.prisma.jobApplication.findMany({
@@ -263,18 +268,8 @@ export class JobsService {
       this.prisma.jobApplication.count({ where: { jobId } }),
     ]);
 
-    return {
-      data: items,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 25)),
-      },
-    };
+    return paginate(items, total, query);
   }
-
-  // ─── Individual: my applications ────────────────────────────────────────────
 
   async getMyApplications(userId: string, query: PaginationQueryDto) {
     const [items, total] = await Promise.all([
@@ -282,10 +277,7 @@ export class JobsService {
         where: { applicantId: userId },
         include: {
           job: {
-            include: {
-              owner: { include: { profile: true } },
-              category: true,
-            },
+            include: { owner: { include: { profile: true } }, category: true },
           },
         },
         orderBy: { updatedAt: "desc" },
@@ -295,15 +287,7 @@ export class JobsService {
       this.prisma.jobApplication.count({ where: { applicantId: userId } }),
     ]);
 
-    return {
-      data: items.map(this._formatApplicationSummary),
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / (query.limit || 12)),
-      },
-    };
+    return paginate(items.map(this._formatApplicationSummary), total, query);
   }
 
   async getMyApplicationDetail(applicationId: string, userId: string) {
@@ -311,10 +295,7 @@ export class JobsService {
       where: { id: applicationId },
       include: {
         job: {
-          include: {
-            owner: { include: { profile: true } },
-            category: true,
-          },
+          include: { owner: { include: { profile: true } }, category: true },
         },
         rescheduleRequests: { orderBy: { createdAt: "desc" } },
       },
@@ -333,14 +314,15 @@ export class JobsService {
     ];
     const currentStage = application.currentStage as string;
     const currentIdx = stageOrder.indexOf(currentStage);
-    const nextStage =
-      currentIdx < stageOrder.length - 1 ? stageOrder[currentIdx + 1] : null;
 
     return {
       ...application,
       statusOverview: {
         currentStage,
-        nextStage,
+        nextStage:
+          currentIdx < stageOrder.length - 1
+            ? stageOrder[currentIdx + 1]
+            : null,
         nextDate: application.interviewDate ?? null,
         location: application.interviewLocation ?? null,
         isWithdrawn: !!application.withdrawnAt,
@@ -360,15 +342,13 @@ export class JobsService {
   ) {
     const application = await this.prisma.jobApplication.findUnique({
       where: { id: applicationId },
-      include: { job: true },
     });
 
     if (!application || application.applicantId !== userId) {
       throw new NotFoundException("Application not found");
     }
-    if (application.withdrawnAt) {
+    if (application.withdrawnAt)
       throw new BadRequestException("Application already withdrawn");
-    }
 
     return this.prisma.jobApplication.update({
       where: { id: applicationId },
@@ -434,17 +414,5 @@ export class JobsService {
         category: app.job.category,
       },
     };
-  }
-
-  private async generateUniqueSlug(title: string): Promise<string> {
-    let slug = slugify(title, { lower: true, strict: true });
-    let existing = await this.prisma.jobPost.findUnique({ where: { slug } });
-    let counter = 1;
-    while (existing) {
-      slug = `${slugify(title, { lower: true, strict: true })}-${counter}`;
-      existing = await this.prisma.jobPost.findUnique({ where: { slug } });
-      counter++;
-    }
-    return slug;
   }
 }

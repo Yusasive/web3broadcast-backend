@@ -8,7 +8,6 @@ import {
   Param,
   ParseUUIDPipe,
   Query,
-  UseGuards,
   HttpCode,
   HttpStatus,
   Res,
@@ -18,7 +17,6 @@ import { Response } from "express";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiCreatedResponse,
   ApiNotFoundResponse,
@@ -31,9 +29,8 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { JobsService } from "./jobs.service";
-import { JwtAuthGuard, JwtPayload } from "../../common/guards";
-import { RolesGuard } from "../../common/guards";
-import { Roles, UserRole, Public, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
+import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import { CreateJobDto, JobQueryDto, UpdateJobDto } from "./dto/job.dto";
 import { ExportsService, ExportFormat } from "../exports/exports.service";
@@ -49,9 +46,7 @@ export class JobsController {
   ) {}
 
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.PROJECT_OWNER, UserRole.ADMIN)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Post a new job listing",
     description:
@@ -96,8 +91,7 @@ export class JobsController {
   }
 
   @Patch(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Update job listing",
     description:
@@ -122,8 +116,7 @@ export class JobsController {
   }
 
   @Delete(":id")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({
     summary: "Soft delete job listing",
     description:
@@ -144,9 +137,7 @@ export class JobsController {
   }
 
   @Post(":id/apply")
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
-  @ApiBearerAuth("access-token")
+  @Auth(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
     summary: "Submit job application",
@@ -172,8 +163,7 @@ export class JobsController {
   }
 
   @Get(":id/applications")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "List job applicants",
     description:
@@ -197,8 +187,7 @@ export class JobsController {
   }
 
   @Get(":id/export")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Export job applicants",
     description:
@@ -277,8 +266,7 @@ export class JobsController {
   // ─── Individual: my applications ──────────────────────────────────────────
 
   @Get("applications/my")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Get my job applications",
     description:
@@ -294,8 +282,7 @@ export class JobsController {
   }
 
   @Get("applications/:applicationId")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Get application detail with timeline",
     description:
@@ -316,8 +303,7 @@ export class JobsController {
   }
 
   @Post("applications/:applicationId/withdraw")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: "Withdraw job application",
@@ -361,8 +347,7 @@ export class JobsController {
   }
 
   @Post("applications/:applicationId/reschedule")
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth("access-token")
+  @Auth()
   @ApiOperation({
     summary: "Request interview reschedule",
     description:

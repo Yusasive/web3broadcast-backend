@@ -9,10 +9,8 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
 } from "@nestjs/common";
 import {
-  ApiBearerAuth,
   ApiBody,
   ApiOperation,
   ApiParam,
@@ -22,11 +20,13 @@ import {
   ApiForbiddenResponse,
   ApiOkResponse,
 } from "@nestjs/swagger";
-import { CurrentUser } from "../../common/decorators";
-import { JwtAuthGuard } from "../../common/guards";
-import { Roles, UserRole } from "../../common/decorators/roles.decorator";
-import { RolesGuard } from "../../common/guards/roles.guard";
-import { Public } from "../../common/decorators/public.decorator";
+import {
+  CurrentUser,
+  Roles,
+  UserRole,
+  Public,
+  Auth,
+} from "../../common/decorators";
 import { PublisherService } from "./publisher.service";
 import { PublisherAnalyticsService } from "./publisher-analytics.service";
 import { PublisherProfileService } from "./publisher-profile.service";
@@ -46,8 +46,7 @@ import {
 
 @ApiTags("Publisher")
 @Controller("publisher")
-@UseGuards(JwtAuthGuard, RolesGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({ description: "Unauthorized" })
 @ApiForbiddenResponse({ description: "Publisher role required" })
 export class PublisherController {

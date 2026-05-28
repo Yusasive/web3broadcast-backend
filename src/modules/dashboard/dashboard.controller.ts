@@ -1,20 +1,17 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Query } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
-  ApiBearerAuth,
   ApiOkResponse,
   ApiUnauthorizedResponse,
   ApiQuery,
 } from "@nestjs/swagger";
 import { DashboardService } from "./dashboard.service";
-import { JwtAuthGuard } from "../../common/guards";
-import { CurrentUser } from "../../common/decorators";
+import { CurrentUser, Auth } from "../../common/decorators";
 
 @ApiTags("Individual Dashboard")
 @Controller("dashboard")
-@UseGuards(JwtAuthGuard)
-@ApiBearerAuth("access-token")
+@Auth()
 @ApiUnauthorizedResponse({
   description: "Unauthorized — access token required",
 })
