@@ -20,7 +20,7 @@ services:
       - key: APP_NAME
         value: Web3Broadcast
 
-      # Set APP_URL and FRONTEND_URL in Render dashboard after first deploy
+      # Set these in the Render dashboard after first deploy
       - key: APP_URL
         sync: false
       - key: FRONTEND_URL
@@ -35,21 +35,11 @@ services:
           property: connectionString
 
       # Redis - auto-wired from managed Redis below
-      - key: REDIS_HOST
+      - key: REDIS_URL
         fromService:
           name: web3broadcast-redis
           type: redis
-          property: host
-      - key: REDIS_PORT
-        fromService:
-          name: web3broadcast-redis
-          type: redis
-          property: port
-      - key: REDIS_PASSWORD
-        fromService:
-          name: web3broadcast-redis
-          type: redis
-          property: password
+          property: connectionString
 
       # JWT - set secrets in Render dashboard
       - key: JWT_ACCESS_SECRET
@@ -61,12 +51,14 @@ services:
       - key: JWT_REFRESH_EXPIRY
         value: 30d
 
-      # SendGrid - set in Render dashboard
-      - key: SENDGRID_API_KEY
+      # Mailjet - set in Render dashboard
+      - key: MAILJET_API_KEY
         sync: false
-      - key: SENDGRID_FROM_EMAIL
+      - key: MAILJET_API_SECRET
         sync: false
-      - key: SENDGRID_FROM_NAME
+      - key: MAILJET_FROM_EMAIL
+        sync: false
+      - key: MAILJET_FROM_NAME
         value: Web3Broadcast
 
       # Cloudflare R2 / S3 - set in Render dashboard
