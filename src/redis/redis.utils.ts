@@ -31,8 +31,8 @@ export function getRedisConfig(
     keepAlive: 30000,
     family: 4,
     retryStrategy: (times: number) => {
-      if (times > 5) return null; // give up after 5 retries — fail fast on bad config
-      return Math.min(times * 1000, 5000);
+      if (times > 20) return null; // give up after 20 retries (~2 min total)
+      return Math.min(times * 500, 5000);
     },
   };
 
