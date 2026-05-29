@@ -148,9 +148,7 @@ async function bootstrap() {
   process.stdout.write("📖 Swagger docs at /api/docs\n");
 }
 
-bootstrap().catch(() => {
-  process.stderr.write(
-    "Fatal startup error. Check the output above for details.\n",
-  );
+bootstrap().catch((error) => {
+  process.stderr.write(`Fatal startup error: ${error?.message ?? error}\n`);
   process.exit(1);
 });
