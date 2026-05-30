@@ -158,7 +158,10 @@ export class AdminService {
       "http://localhost:5173",
     );
     const inviteUrl = `${frontendUrl}/register/researcher?token=${token}`;
-    await this.emailService.sendResearcherInviteEmail(normalizedEmail, inviteUrl);
+    await this.emailService.sendResearcherInviteEmail(
+      normalizedEmail,
+      inviteUrl,
+    );
 
     return { message: `Researcher invitation sent to ${normalizedEmail}` };
   }
