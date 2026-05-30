@@ -112,6 +112,57 @@ export class AdminService {
     return { message: "User account has been soft-deleted" };
   }
 
+  // ── Researcher Invites ──
+  async inviteResearcher(email: string, actorId: string) {
+    const normalizedEmail = email.toLowerCase().trim();
+
+    const activeUser = await this.prisma.user.findFirst({
+      where: { email: normalizedEmail, deletedAt: null },
+    });
+    if (activeUser) {
+      throw new BadRequestException(
+        "An active account already exists with this email",
+      );
+    }
+
+    // Invalidate any previous unused invites for this email
+    await this.prisma.researcherInvite.updateMany({
+      where: { email: normalizedEmail, usedAt: null },
+      data: { expiresAt: new Date() },
+    });
+
+    const { randomBytes } = await import("crypto");
+    const token = randomBytes(32).toString("hex");
+
+    await this.prisma.$transaction([
+      this.prisma.researcherInvite.create({
+        data: {
+          email: normalizedEmail,
+          token,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId,
+          action: "researcher.invite",
+          targetType: "researcher_invite",
+          targetId: normalizedEmail,
+          details: {},
+        },
+      }),
+    ]);
+
+    const frontendUrl = this.configService.get<string>(
+      "FRONTEND_URL",
+      "http://localhost:5173",
+    );
+    const inviteUrl = `${frontendUrl}/register/researcher?token=${token}`;
+    await this.emailService.sendResearcherInviteEmail(normalizedEmail, inviteUrl);
+
+    return { message: `Researcher invitation sent to ${normalizedEmail}` };
+  }
+
   // ── Archived Users ──
   async getArchivedUsers(query: PaginationQueryDto) {
     const where: any = { status: AccountStatus.ARCHIVED };

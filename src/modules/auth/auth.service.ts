@@ -128,6 +128,25 @@ export class AuthService {
   async registerResearcher(dto: RegisterResearcherDto) {
     const email = dto.email.toLowerCase().trim();
 
+    // Validate invite token
+    const invite = await this.prisma.researcherInvite.findUnique({
+      where: { token: dto.inviteToken },
+    });
+    if (!invite) {
+      throw new BadRequestException("Invalid invite token");
+    }
+    if (invite.usedAt) {
+      throw new BadRequestException("Invite token has already been used");
+    }
+    if (invite.expiresAt < new Date()) {
+      throw new BadRequestException("Invite token has expired");
+    }
+    if (invite.email.toLowerCase() !== email) {
+      throw new BadRequestException(
+        "Email address does not match the invitation",
+      );
+    }
+
     const existing = await this.prisma.user.findFirst({
       where: { email, deletedAt: null },
     });
@@ -176,13 +195,20 @@ export class AuthService {
     });
 
     const verificationToken = randomBytes(32).toString("hex");
-    await this.prisma.emailVerification.create({
-      data: {
-        userId: user.id,
-        token: verificationToken,
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      },
-    });
+    await this.prisma.$transaction([
+      this.prisma.emailVerification.create({
+        data: {
+          userId: user.id,
+          token: verificationToken,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        },
+      }),
+      // Mark invite as used
+      this.prisma.researcherInvite.update({
+        where: { token: dto.inviteToken },
+        data: { usedAt: new Date() },
+      }),
+    ]);
 
     const frontendUrl = this.configService.get<string>(
       "FRONTEND_URL",

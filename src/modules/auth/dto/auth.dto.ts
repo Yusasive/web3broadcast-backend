@@ -193,6 +193,14 @@ export class RegisterResearcherDto {
   @IsOptional()
   @MaxLength(50)
   orcid?: string;
+
+  @ApiProperty({
+    example: "a1b2c3d4e5f6...",
+    description: "Invite token sent by admin via email",
+  })
+  @IsString()
+  @IsNotEmpty()
+  inviteToken: string;
 }
 
 export class LoginDto {

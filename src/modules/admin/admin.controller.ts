@@ -102,6 +102,36 @@ export class AdminController {
     return this.adminService.deleteUser(userId, actorId);
   }
 
+  @Post("researchers/invite")
+  @ApiOperation({
+    summary: "Invite a researcher",
+    description:
+      "Sends an invitation email to the given address. The recipient must use the invite token to register as a researcher. Tokens expire after 7 days.",
+  })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["email"],
+      properties: {
+        email: {
+          type: "string",
+          example: "researcher@university.edu",
+          description: "Email address to invite",
+        },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Invitation sent successfully" })
+  @ApiBadRequestResponse({
+    description: "Active account already exists with this email",
+  })
+  async inviteResearcher(
+    @Body("email") email: string,
+    @CurrentUser("sub") actorId: string,
+  ) {
+    return this.adminService.inviteResearcher(email, actorId);
+  }
+
   @Get("archived-users")
   @ApiOperation({
     summary: "List archived users",
@@ -120,7 +150,9 @@ export class AdminController {
       "Returns the complete activity history of an archived user — articles, jobs, applications, airdrops, projects, wallet connections, and audit logs.",
   })
   @ApiParam({ name: "userId", description: "UUID of the archived user" })
-  @ApiOkResponse({ description: "Archived user activity returned successfully" })
+  @ApiOkResponse({
+    description: "Archived user activity returned successfully",
+  })
   @ApiNotFoundResponse({ description: "Archived user not found" })
   async getArchivedUserActivity(@Param("userId") userId: string) {
     return this.adminService.getArchivedUserActivity(userId);
