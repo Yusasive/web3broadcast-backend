@@ -84,10 +84,20 @@ export class AdminService {
   }
 
   async deleteUser(userId: string, actorId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException("User not found");
+
+    const anonymizedEmail = `deleted_${userId}@deleted.invalid`;
+
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
-        data: { deletedAt: new Date(), status: AccountStatus.DEACTIVATED },
+        data: {
+          deletedAt: new Date(),
+          status: AccountStatus.DEACTIVATED,
+          email: anonymizedEmail,
+          originalEmail: user.email,
+        },
       }),
       this.prisma.auditLog.create({
         data: {
@@ -100,6 +110,79 @@ export class AdminService {
       }),
     ]);
     return { message: "User account has been soft-deleted" };
+  }
+
+  // ── Archived Users ──
+  async getArchivedUsers(query: PaginationQueryDto) {
+    const where: any = { status: AccountStatus.ARCHIVED };
+    if (query.search) {
+      where.OR = [
+        { originalEmail: { contains: query.search, mode: "insensitive" } },
+      ];
+    }
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        include: { profile: true },
+        orderBy: { deletedAt: "desc" },
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    const safe = items.map(
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      ({ passwordHash: _p, totpSecret: _t, ...u }: any) => u,
+    );
+    return {
+      data: safe,
+      meta: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        totalPages: Math.ceil(total / (query.limit || 25)),
+      },
+    };
+  }
+
+  async getArchivedUserActivity(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        profile: true,
+        articles: { orderBy: { createdAt: "desc" }, take: 50 },
+        jobPosts: { orderBy: { createdAt: "desc" }, take: 50 },
+        jobApplications: {
+          include: { job: { select: { title: true, company: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        },
+        airdrops: { orderBy: { createdAt: "desc" }, take: 50 },
+        airdropParticipations: {
+          include: { airdrop: { select: { title: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        },
+        ambassadorPrograms: { orderBy: { createdAt: "desc" }, take: 50 },
+        ambassadorApplications: {
+          include: { program: { select: { title: true } } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        },
+        projects: { orderBy: { createdAt: "desc" }, take: 50 },
+        walletConnections: true,
+        publisherActivities: { orderBy: { createdAt: "desc" }, take: 100 },
+        auditLogs: { orderBy: { createdAt: "desc" }, take: 100 },
+      },
+    });
+
+    if (!user || user.status !== AccountStatus.ARCHIVED) {
+      throw new NotFoundException("Archived user not found");
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { passwordHash: _p, totpSecret: _t, ...safeUser } = user as any;
+    return safeUser;
   }
 
   // ── Feature Flags ──

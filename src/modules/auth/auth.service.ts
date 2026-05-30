@@ -53,6 +53,17 @@ export class AuthService {
 
     await this.checkEmailDeletionCooldown(email);
 
+    // Archive the previous soft-deleted account for this email so admins retain access
+    const previousAccount = await this.prisma.user.findFirst({
+      where: { originalEmail: email, deletedAt: { not: null } },
+    });
+    if (previousAccount) {
+      await this.prisma.user.update({
+        where: { id: previousAccount.id },
+        data: { status: AccountStatus.ARCHIVED },
+      });
+    }
+
     // Validate project owner email domain
     if (dto.role === Role.PROJECT_OWNER) {
       if (!dto.projectWebsite) {

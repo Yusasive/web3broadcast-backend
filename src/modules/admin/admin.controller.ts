@@ -102,6 +102,30 @@ export class AdminController {
     return this.adminService.deleteUser(userId, actorId);
   }
 
+  @Get("archived-users")
+  @ApiOperation({
+    summary: "List archived users",
+    description:
+      "Returns all users whose accounts were archived when they re-registered after deletion. Only accessible by admins.",
+  })
+  @ApiOkResponse({ description: "Archived users returned successfully" })
+  async getArchivedUsers(@Query() query: PaginationQueryDto) {
+    return this.adminService.getArchivedUsers(query);
+  }
+
+  @Get("archived-users/:userId/activity")
+  @ApiOperation({
+    summary: "Get archived user full activity",
+    description:
+      "Returns the complete activity history of an archived user — articles, jobs, applications, airdrops, projects, wallet connections, and audit logs.",
+  })
+  @ApiParam({ name: "userId", description: "UUID of the archived user" })
+  @ApiOkResponse({ description: "Archived user activity returned successfully" })
+  @ApiNotFoundResponse({ description: "Archived user not found" })
+  async getArchivedUserActivity(@Param("userId") userId: string) {
+    return this.adminService.getArchivedUserActivity(userId);
+  }
+
   @Get("feature-flags")
   @ApiOperation({
     summary: "List feature flags",

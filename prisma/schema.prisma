@@ -880,6 +880,7 @@ enum AccountStatus {
   ACTIVE
   FROZEN
   DEACTIVATED
+  ARCHIVED
 }
 
 enum PostStatus {
