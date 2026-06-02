@@ -23,7 +23,8 @@ Base path: `/api/v1`
 | `PENDING_VERIFICATION` | Registered but email not yet verified. Cannot log in. |
 | `ACTIVE` | Verified and fully active. |
 | `FROZEN` | Suspended by admin. Cannot log in. |
-| `DEACTIVATED` | Deactivated account. Cannot log in. |
+| `DEACTIVATED` | Deactivated by self or admin. Cannot log in. |
+| `ARCHIVED` | Previously deleted account that was archived when the same email re-registered after the 72-hour cooldown. Read-only — accessible to admins only via `/admin/archived-users`. |
 
 ---
 
@@ -89,20 +90,28 @@ Registers a new `INDIVIDUAL`, `PUBLISHER`, or `PROJECT_OWNER`. Sends a verificat
 ### Register Researcher
 **`POST /auth/register/researcher`** — Public · Rate-limited (10 req/min)
 
-Registers a `RESEARCHER` account. The account is immediately active — no email verification step is required.
+> **Invite-only.** Researcher registration requires a valid invite token issued by an admin via `POST /admin/researchers/invite`. Tokens expire after **7 days**. The email used must match the address the invite was sent to.
+
+**Invite flow:**
+1. Admin calls `POST /admin/researchers/invite` with the researcher's email
+2. Researcher receives an email with a link: `{FRONTEND_URL}/register/researcher?token=<token>`
+3. Researcher submits this endpoint including the `inviteToken` from the link
+4. Account is created with `PENDING_VERIFICATION` status
+5. A verification email is sent — researcher must verify before logging in
 
 **Request Body:**
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `fullName` | string | Yes | Full name. Max 200 characters |
-| `email` | string | Yes | Email address |
+| `email` | string | Yes | Must match the email the invite was sent to |
 | `password` | string | Yes | Password. Min 8, max 128 characters |
 | `affiliation` | string | Yes | Academic or research institution (e.g. `"MIT"`). Max 200 characters |
 | `country` | string | Yes | Country of residence. Max 100 characters |
 | `bio` | string | Yes | Professional biography. Max 1000 characters |
 | `education` | string | Yes | Educational background as a JSON-encoded array string |
 | `orcid` | string | No | ORCID identifier (e.g. `"0000-0002-1825-0097"`). Max 50 characters |
+| `inviteToken` | string | Yes | Invite token from the admin-issued invitation email |
 
 ```json
 {
@@ -113,20 +122,21 @@ Registers a `RESEARCHER` account. The account is immediately active — no email
   "country": "United States",
   "bio": "Blockchain researcher specializing in consensus mechanisms.",
   "education": "[{\"degree\": \"PhD in Computer Science\", \"institution\": \"MIT\", \"year\": 2020}]",
-  "orcid": "0000-0002-1825-0097"
+  "orcid": "0000-0002-1825-0097",
+  "inviteToken": "a1b2c3d4e5f6..."
 }
 ```
 
 **Response `201`:**
 ```json
 {
-  "message": "Researcher registration successful.",
+  "message": "Researcher registration successful. Please check your email to verify your account.",
   "userId": "uuid"
 }
 ```
 
 **Error responses:**
-- `400` — Validation error
+- `400` — Validation error / Invalid invite token / Token already used / Token expired / Email does not match invitation
 - `409` — Email already registered
 
 ---
@@ -436,6 +446,34 @@ Updates the authenticated user's profile. All fields are optional. Uses upsert �
 
 ---
 
+## Account Lifecycle
+
+### Deletion & Re-registration
+
+When a user deletes their account (self-deletion or admin deletion):
+- The email is **anonymized** to `deleted_{userId}@deleted.invalid`
+- The original email is stored in `originalEmail` for cooldown enforcement
+- Account status is set to `DEACTIVATED`
+
+**Re-registration cooldown:** The same email cannot be used to register a new account for **72 hours** after deletion. Attempting to do so returns:
+```json
+{
+  "statusCode": 409,
+  "message": "This email address cannot be used to register a new account until <date> (72 hours after the previous account was deleted)."
+}
+```
+
+**After 72 hours:** Re-registration succeeds with a fresh account. The previous deleted account is automatically marked as `ARCHIVED`. Admins can view archived accounts and their full activity history via `GET /admin/archived-users`.
+
+| Event | What happens |
+|-------|-------------|
+| Account deleted | Email anonymized, status → `DEACTIVATED`, `deletedAt` set |
+| Re-register within 72h | Blocked with `409` |
+| Re-register after 72h | New account created; old account status → `ARCHIVED` |
+| Archived account | User cannot access it; admins can view full history |
+
+---
+
 ## Security Notes
 
 - Passwords are hashed with **bcrypt** (12 rounds).
@@ -444,3 +482,4 @@ Updates the authenticated user's profile. All fields are optional. Uses upsert �
 - All sessions are invalidated on **logout** and **password reset**.
 - Forgot-password and resend-verification endpoints always return the same message to **prevent email enumeration**.
 - `PROJECT_OWNER` registration enforces that the **email domain matches the project website domain**.
+- Researcher registration is **invite-only** — open self-registration is disabled for this role.

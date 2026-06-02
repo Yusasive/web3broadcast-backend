@@ -13,9 +13,14 @@ The Admin module provides administrative controls for managing users, content mo
   - [List Users](#list-users)
   - [Update User Status](#update-user-status)
   - [Delete User](#delete-user)
+  - [Invite Researcher](#invite-researcher)
+  - [List Archived Users](#list-archived-users)
+  - [Get Archived User Activity](#get-archived-user-activity)
   - [List Feature Flags](#list-feature-flags)
   - [Toggle Feature Flag](#toggle-feature-flag)
   - [Moderate Content](#moderate-content)
+  - [View Audit Log](#view-audit-log)
+  - [View Contact Submissions](#view-contact-submissions)
 
 ---
 
@@ -123,12 +128,12 @@ Update a user's account status. Records action in audit log.
 
 **`DELETE /admin/users/:userId`** — 🔒 Requires Bearer Token + ADMIN role
 
-Soft delete a user account. Records action in audit log.
+Soft-deletes a user account. The email is **anonymized** to `deleted_{userId}@deleted.invalid` and the original email is stored in `originalEmail` to enforce the 72-hour re-registration cooldown. Records action in audit log.
 
 **Response `200`:**
 ```json
 {
-  "message": "User deleted successfully"
+  "message": "User account has been soft-deleted"
 }
 ```
 
@@ -136,6 +141,98 @@ Soft delete a user account. Records action in audit log.
 - `401` — Unauthorized
 - `403` — Insufficient role
 - `404` — User not found
+
+---
+
+### Invite Researcher
+
+**`POST /admin/researchers/invite`** — 🔒 Requires Bearer Token + ADMIN role
+
+Sends a researcher registration invitation to the specified email address. Generates a one-time token valid for **7 days**. Any previous unused invites for the same email are automatically invalidated. Records action in audit log.
+
+**Request Body:**
+```json
+{
+  "email": "researcher@university.edu"
+}
+```
+
+**Response `200`:**
+```json
+{
+  "message": "Researcher invitation sent to researcher@university.edu"
+}
+```
+
+**Error responses:**
+- `400` — An active account already exists with this email
+- `401` — Unauthorized
+- `403` — Insufficient role
+
+---
+
+### List Archived Users
+
+**`GET /admin/archived-users`** — 🔒 Requires Bearer Token + ADMIN role
+
+Returns a paginated list of archived user accounts. Accounts are archived when a previously deleted user re-registers with the same email after the 72-hour cooldown. Sensitive fields (`passwordHash`, `totpSecret`) are stripped.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `25` | Items per page |
+| `search` | string | — | Search by original email |
+
+**Response `200`:**
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "email": "deleted_uuid@deleted.invalid",
+      "originalEmail": "user@example.com",
+      "role": "INDIVIDUAL",
+      "status": "ARCHIVED",
+      "deletedAt": "2026-01-01T00:00:00.000Z",
+      "profile": { "firstName": "John", "lastName": "Doe" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 25, "total": 3, "totalPages": 1 }
+}
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+
+---
+
+### Get Archived User Activity
+
+**`GET /admin/archived-users/:userId/activity`** — 🔒 Requires Bearer Token + ADMIN role
+
+Returns the complete activity history of a specific archived user — all content they created and all actions they performed on the platform. Sensitive fields are stripped.
+
+**Response `200`:** Full user object including:
+- `profile` — Profile details
+- `articles` — Articles authored (up to 50)
+- `jobPosts` — Job posts created (up to 50)
+- `jobApplications` — Job applications submitted (up to 50)
+- `airdrops` — Airdrops created (up to 50)
+- `airdropParticipations` — Airdrops participated in (up to 50)
+- `ambassadorPrograms` — Ambassador programs created (up to 50)
+- `ambassadorApplications` — Ambassador applications submitted (up to 50)
+- `projects` — Projects created (up to 50)
+- `walletConnections` — Connected wallets
+- `publisherActivities` — Publisher activity feed (up to 100)
+- `auditLogs` — Audit trail for this user (up to 100)
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+- `404` — Archived user not found
 
 ---
 
@@ -226,3 +323,79 @@ Apply a moderation action on content. Records in audit log.
 - `401` — Unauthorized
 - `403` — Insufficient role
 - `404` — Entity not found
+
+---
+
+### View Audit Log
+
+**`GET /admin/audit-log`** — 🔒 Requires Bearer Token + ADMIN role
+
+Returns a paginated, chronologically ordered list of all admin and system actions recorded on the platform.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `25` | Items per page |
+
+**Response `200`:**
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "actorId": "uuid",
+      "action": "user.delete",
+      "targetType": "user",
+      "targetId": "uuid",
+      "details": {},
+      "ipAddress": "1.2.3.4",
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "actor": { "id": "uuid", "email": "admin@web3broadcast.com" }
+    }
+  ],
+  "meta": { "page": 1, "limit": 25, "total": 412, "totalPages": 17 }
+}
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+
+---
+
+### View Contact Submissions
+
+**`GET /admin/contact-submissions`** — 🔒 Requires Bearer Token + ADMIN role
+
+Returns a paginated list of all contact form submissions.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | number | `1` | Page number |
+| `limit` | number | `25` | Items per page |
+
+**Response `200`:**
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "name": "John Doe",
+      "email": "john@example.com",
+      "subject": "Partnership inquiry",
+      "message": "Hi, I'd like to discuss...",
+      "ipAddress": "1.2.3.4",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "meta": { "page": 1, "limit": 25, "total": 58, "totalPages": 3 }
+}
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
