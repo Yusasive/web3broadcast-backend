@@ -293,11 +293,16 @@ export class ArticlesService {
 
     const [items, total] = await Promise.all([
       this.prisma.articleComment.findMany({
-        where: { articleId, parentId: null, deletedAt: null },
+        where: {
+          articleId,
+          parentId: null,
+          deletedAt: null,
+          status: "APPROVED",
+        },
         include: {
           user: { include: { profile: true } },
           replies: {
-            where: { deletedAt: null },
+            where: { deletedAt: null, status: "APPROVED" },
             include: { user: { include: { profile: true } } },
             orderBy: { createdAt: "asc" },
           },
@@ -307,7 +312,12 @@ export class ArticlesService {
         take: query.limit,
       }),
       this.prisma.articleComment.count({
-        where: { articleId, parentId: null, deletedAt: null },
+        where: {
+          articleId,
+          parentId: null,
+          deletedAt: null,
+          status: "APPROVED",
+        },
       }),
     ]);
 
@@ -328,8 +338,10 @@ export class ArticlesService {
       throw new ForbiddenException("Comments are disabled for this article");
     }
 
+    const status = article.moderateBeforePublish ? "PENDING" : "APPROVED";
+
     return this.prisma.articleComment.create({
-      data: { articleId, userId, body, parentId },
+      data: { articleId, userId, body, parentId, status },
       include: { user: { include: { profile: true } } },
     });
   }

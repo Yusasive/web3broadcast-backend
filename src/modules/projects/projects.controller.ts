@@ -24,6 +24,8 @@ import { JwtPayload } from "../../common/guards";
 import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import {
+  AddInvestorDto,
+  AddTeamMemberDto,
   CreateProjectDto,
   CreateProjectUpdateDto,
   ProjectQueryDto,
@@ -164,5 +166,121 @@ export class ProjectsController {
     @Query() query: PaginationQueryDto,
   ) {
     return this.projectsService.getUpdates(id, query);
+  }
+
+  @Post(":id/team-members")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Add a team member by email",
+    description:
+      "Adds an existing platform user as a team member, looked up by email. " +
+      "The requesting user must be the project owner or an Admin.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiCreatedResponse({ description: "Team member added" })
+  @ApiBadRequestResponse({ description: "User is already a team member" })
+  @ApiNotFoundResponse({ description: "Project or user not found" })
+  @ApiForbiddenResponse({ description: "You can only edit your own projects" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
+  async addTeamMember(
+    @Param("id") id: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AddTeamMemberDto,
+  ) {
+    return this.projectsService.addTeamMember(id, user.sub, user.role, dto);
+  }
+
+  @Get(":id/team-members")
+  @Public()
+  @ApiOperation({ summary: "List a project's team members" })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiOkResponse({ description: "Team members returned" })
+  async getTeamMembers(@Param("id") id: string) {
+    return this.projectsService.getTeamMembers(id);
+  }
+
+  @Delete(":id/team-members/:memberId")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Remove a team member" })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiParam({ name: "memberId", description: "UUID of the team member entry" })
+  @ApiOkResponse({ description: "Team member removed" })
+  @ApiNotFoundResponse({ description: "Project or team member not found" })
+  @ApiForbiddenResponse({ description: "You can only edit your own projects" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
+  async removeTeamMember(
+    @Param("id") id: string,
+    @Param("memberId") memberId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.projectsService.removeTeamMember(
+      id,
+      memberId,
+      user.sub,
+      user.role,
+    );
+  }
+
+  @Post(":id/investors")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Add an investor by email",
+    description:
+      "Adds an existing platform user as an investor, looked up by email. " +
+      "The requesting user must be the project owner or an Admin.",
+  })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiCreatedResponse({ description: "Investor added" })
+  @ApiBadRequestResponse({
+    description: "User is already listed as an investor",
+  })
+  @ApiNotFoundResponse({ description: "Project or user not found" })
+  @ApiForbiddenResponse({ description: "You can only edit your own projects" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
+  async addInvestor(
+    @Param("id") id: string,
+    @CurrentUser() user: JwtPayload,
+    @Body() dto: AddInvestorDto,
+  ) {
+    return this.projectsService.addInvestor(id, user.sub, user.role, dto);
+  }
+
+  @Get(":id/investors")
+  @Public()
+  @ApiOperation({ summary: "List a project's investors" })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiOkResponse({ description: "Investors returned" })
+  async getInvestors(@Param("id") id: string) {
+    return this.projectsService.getInvestors(id);
+  }
+
+  @Delete(":id/investors/:investorId")
+  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Remove an investor" })
+  @ApiParam({ name: "id", description: "UUID of the project" })
+  @ApiParam({ name: "investorId", description: "UUID of the investor entry" })
+  @ApiOkResponse({ description: "Investor removed" })
+  @ApiNotFoundResponse({ description: "Project or investor not found" })
+  @ApiForbiddenResponse({ description: "You can only edit your own projects" })
+  @ApiUnauthorizedResponse({
+    description: "Unauthorized — access token required",
+  })
+  async removeInvestor(
+    @Param("id") id: string,
+    @Param("investorId") investorId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.projectsService.removeInvestor(
+      id,
+      investorId,
+      user.sub,
+      user.role,
+    );
   }
 }

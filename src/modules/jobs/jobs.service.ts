@@ -209,6 +209,23 @@ export class JobsService {
     if (existing)
       throw new BadRequestException("You have already applied for this job");
 
+    const applicantProfile = await this.prisma.userProfile.findUnique({
+      where: { userId: applicantId },
+      select: {
+        bio: true,
+        location: true,
+        country: true,
+        publisherTitle: true,
+        tagline: true,
+        expertiseFocus: true,
+      },
+    });
+    const breakdown = this.computeMatchBreakdown(
+      job,
+      applicantProfile,
+      data.coverLetter,
+    );
+
     const conversation = await this.prisma.conversation.create({
       data: {
         participants: {
@@ -226,8 +243,19 @@ export class JobsService {
         coverLetter: data.coverLetter,
         resumeKey: data.resumeKey,
         conversationId: conversation.id,
+        matchScore: breakdown.overall,
+        matchBreakdown: breakdown,
       },
       include: { applicant: { include: { profile: true } } },
+    });
+
+    await this.prisma.applicationActivity.create({
+      data: {
+        applicationId: application.id,
+        actorId: null,
+        action: "APPLICATION_RECEIVED",
+        toStage: "APPLIED",
+      },
     });
 
     this.prisma.notification
@@ -392,6 +420,112 @@ export class JobsService {
         status: "PENDING",
       },
     });
+  }
+
+  private extractKeywords(text: string | null | undefined): string[] {
+    if (!text?.trim()) return [];
+    return text
+      .split(/[,/\n]/)
+      .map((k) => k.trim().toLowerCase())
+      .filter((k) => k.length >= 2);
+  }
+
+  private keywordOverlapScore(
+    keywords: string[],
+    haystack: string,
+  ): number | null {
+    if (keywords.length === 0) return null;
+    const lowerHaystack = haystack.toLowerCase();
+    const matched = keywords.filter((k) => lowerHaystack.includes(k));
+    return Math.round((matched.length / keywords.length) * 100);
+  }
+
+  /**
+   * Scores an applicant against a job on 4 axes using only data that
+   * actually exists (required skills, job level/dept, location mode/text,
+   * cover letter) — no AI/resume-parsing involved, purely keyword overlap
+   * and location-mode compatibility.
+   */
+  private computeMatchBreakdown(
+    job: {
+      requiredSkills: string | null;
+      jobLevels: string | null;
+      department: string | null;
+      jobType: string;
+      locationType: string;
+      location: string | null;
+      candidateLocation: string | null;
+    },
+    applicantProfile: {
+      bio?: string | null;
+      location?: string | null;
+      country?: string | null;
+      publisherTitle?: string | null;
+      tagline?: string | null;
+      expertiseFocus?: string[];
+    } | null,
+    coverLetter: string | null | undefined,
+  ) {
+    const bio = applicantProfile?.bio ?? "";
+    const expertise = (applicantProfile?.expertiseFocus ?? []).join(" ");
+    const letter = coverLetter ?? "";
+
+    // Technical: job's required skills vs applicant's stated experience
+    const technicalKeywords = this.extractKeywords(job.requiredSkills);
+    const technical =
+      this.keywordOverlapScore(
+        technicalKeywords,
+        `${letter} ${bio} ${expertise}`,
+      ) ?? 50;
+
+    // Experience: job's seniority/department/type vs applicant's stated experience
+    const experienceKeywords = this.extractKeywords(
+      [job.jobLevels, job.department, job.jobType.replace(/_/g, " ")]
+        .filter(Boolean)
+        .join(", "),
+    );
+    const experience =
+      this.keywordOverlapScore(
+        experienceKeywords,
+        `${letter} ${bio} ${applicantProfile?.publisherTitle ?? ""} ${applicantProfile?.tagline ?? ""}`,
+      ) ?? technical;
+
+    // Culture/logistics fit: can this applicant actually work the job's location mode?
+    let culture = 50;
+    if (job.locationType === "REMOTE") {
+      culture = 100;
+    } else {
+      const locationText = [job.candidateLocation, job.location]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      const applicantLocationText = [
+        applicantProfile?.location,
+        applicantProfile?.country,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (locationText && applicantLocationText) {
+        culture =
+          applicantLocationText.includes(locationText) ||
+          locationText.includes(applicantLocationText)
+            ? 100
+            : 40;
+      }
+    }
+
+    // Communication: how much effort the applicant put into the cover letter
+    const wordCount = letter.trim().split(/\s+/).filter(Boolean).length;
+    const communication = letter.trim()
+      ? Math.min(100, 40 + wordCount * 2)
+      : 20;
+
+    const overall = Math.round(
+      (technical + experience + culture + communication) / 4,
+    );
+
+    return { technical, experience, culture, communication, overall };
   }
 
   private _formatApplicationSummary(app: any) {

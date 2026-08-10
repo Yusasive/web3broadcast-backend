@@ -42,6 +42,10 @@ model User {
   oauthAccounts          OAuthAccount[]
   passwordResets         PasswordReset[]
   projects               Project[]
+  projectTeamMemberships ProjectTeamMember[]      @relation("ProjectTeamMembers")
+  projectInvestments     ProjectInvestor[]        @relation("ProjectInvestors")
+  applicationNotes       ApplicationNote[]
+  applicationActivities  ApplicationActivity[]
   researchPapers         ResearchPaper[]
   researcherProfile      ResearcherProfile?
   sessions               Session[]
@@ -342,8 +346,11 @@ model JobApplication {
   resumeKey           String?               @map("resume_key")
   status              String                @default("pending")
   currentStage        ApplicationStage      @default(APPLIED) @map("current_stage")
+  matchScore          Int?                  @map("match_score")
+  matchBreakdown      Json?                 @map("match_breakdown")
   interviewDate       DateTime?             @map("interview_date") @db.Timestamptz(6)
   interviewLocation   String?               @map("interview_location")
+  interviewCheckedIn  Boolean               @default(false) @map("interview_checked_in")
   withdrawnAt         DateTime?             @map("withdrawn_at") @db.Timestamptz(6)
   withdrawalReason    String?               @map("withdrawal_reason")
   createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -353,11 +360,42 @@ model JobApplication {
   conversation        Conversation?         @relation(fields: [conversationId], references: [id])
   job                 JobPost               @relation(fields: [jobId], references: [id], onDelete: Cascade)
   rescheduleRequests  InterviewReschedule[]
+  notes               ApplicationNote[]
+  activities          ApplicationActivity[]
 
   @@unique([jobId, applicantId])
   @@index([jobId])
   @@index([applicantId])
   @@map("job_applications")
+}
+
+model ApplicationNote {
+  id            String          @id @default(uuid()) @db.Uuid
+  applicationId String          @map("application_id") @db.Uuid
+  authorId      String          @map("author_id") @db.Uuid
+  body          String
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author        User            @relation(fields: [authorId], references: [id])
+
+  @@index([applicationId])
+  @@map("application_notes")
+}
+
+model ApplicationActivity {
+  id            String          @id @default(uuid()) @db.Uuid
+  applicationId String          @map("application_id") @db.Uuid
+  actorId       String?         @map("actor_id") @db.Uuid
+  action        String
+  fromStage     String?         @map("from_stage")
+  toStage       String?         @map("to_stage")
+  note          String?
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor         User?           @relation(fields: [actorId], references: [id])
+
+  @@index([applicationId, createdAt(sort: Desc)])
+  @@map("application_activities")
 }
 
 model Airdrop {
@@ -510,6 +548,13 @@ model Project {
   fundingDate   DateTime?         @map("funding_date") @db.Timestamptz(6)
   fundsAllocated String?          @map("funds_allocated")
   announcementLink String?           @map("announcement_link")
+  auditFirm         String?           @map("audit_firm")
+  auditCompletedAt  DateTime?         @map("audit_completed_at") @db.Timestamptz(6)
+  auditStatus       String?           @map("audit_status")
+  auditCriticalCount Int?             @map("audit_critical_count")
+  auditHighCount     Int?             @map("audit_high_count")
+  auditMediumCount   Int?             @map("audit_medium_count")
+  auditLowCount      Int?             @map("audit_low_count")
   status        PostStatus          @default(DRAFT)
   viewCount     Int                 @default(0) @map("view_count")
   publishedAt   DateTime?           @map("published_at") @db.Timestamptz(6)
@@ -522,6 +567,7 @@ model Project {
   exchanges     ProjectExchange[]
   funding       ProjectFunding[]
   teamMembers   ProjectTeamMember[]
+  investorEntries ProjectInvestor[]
   updates       ProjectUpdate[]
   owner         User                @relation(fields: [ownerId], references: [id])
 
@@ -545,16 +591,31 @@ model ProjectContract {
 }
 
 model ProjectTeamMember {
-  id           String  @id @default(uuid()) @db.Uuid
-  projectId    String  @map("project_id") @db.Uuid
-  name         String
-  role         String?
-  avatarKey    String? @map("avatar_key")
-  profileLinks Json    @default("[]") @map("profile_links")
-  project      Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation("ProjectTeamMembers", fields: [userId], references: [id])
 
+  @@unique([projectId, userId])
   @@index([projectId])
+  @@index([userId])
   @@map("project_team_members")
+}
+
+model ProjectInvestor {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation("ProjectInvestors", fields: [userId], references: [id])
+
+  @@unique([projectId, userId])
+  @@index([projectId])
+  @@index([userId])
+  @@map("project_investors")
 }
 
 model ProjectUpdate {
@@ -941,6 +1002,7 @@ enum ApplicationStage {
   INTERVIEW
   OFFER
   DECISION
+  REJECTED
 }
 
 enum SavedItemType {

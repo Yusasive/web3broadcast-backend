@@ -233,10 +233,25 @@ export class ProjectOwnerApplicationsService {
     });
     if (!app) throw new NotFoundException("Job application not found");
 
-    return this.prisma.jobApplication.update({
+    const updated = await this.prisma.jobApplication.update({
       where: { id: appId },
-      data: { currentStage: dto.stage as any },
+      data: {
+        currentStage: dto.stage as any,
+        status: dto.stage === "REJECTED" ? "rejected" : "pending",
+      },
     });
+
+    await this.prisma.applicationActivity.create({
+      data: {
+        applicationId: appId,
+        actorId: userId,
+        action: "STAGE_CHANGE",
+        fromStage: app.currentStage,
+        toStage: dto.stage,
+      },
+    });
+
+    return updated;
   }
 
   async setInterview(appId: string, userId: string, dto: SetInterviewDto) {
@@ -245,7 +260,7 @@ export class ProjectOwnerApplicationsService {
     });
     if (!app) throw new NotFoundException("Job application not found");
 
-    return this.prisma.jobApplication.update({
+    const updated = await this.prisma.jobApplication.update({
       where: { id: appId },
       data: {
         currentStage: "INTERVIEW",
@@ -253,6 +268,19 @@ export class ProjectOwnerApplicationsService {
         interviewLocation: dto.interviewLocation ?? null,
       },
     });
+
+    await this.prisma.applicationActivity.create({
+      data: {
+        applicationId: appId,
+        actorId: userId,
+        action: "INTERVIEW_SCHEDULED",
+        fromStage: app.currentStage,
+        toStage: "INTERVIEW",
+        note: dto.interviewLocation ?? null,
+      },
+    });
+
+    return updated;
   }
 
   async updateAmbassadorApplicationStatus(
