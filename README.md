@@ -392,12 +392,12 @@ node dist/main.js
 
 ### Environment Checklist
 
-- [ ] Set `NODE_ENV=production`
-- [ ] Use strong `JWT_ACCESS_SECRET` (256-bit)
-- [ ] Configure `CORS_ORIGINS` for your frontend domain
-- [ ] Set `DATABASE_URL` for your production PostgreSQL
-- [ ] Configure S3/R2 credentials for file storage
-- [ ] Set up SendGrid/SES for transactional emails
+- [-] Set `NODE_ENV=production`
+- [-] Use strong `JWT_ACCESS_SECRET` (256-bit)
+- [-] Configure `CORS_ORIGINS` for your frontend domain
+- [-] Set `DATABASE_URL` for your production PostgreSQL
+- [-] Configure S3/R2 credentials for file storage
+- [-] Set up SendGrid/SES for transactional emails
 
 ---
 
