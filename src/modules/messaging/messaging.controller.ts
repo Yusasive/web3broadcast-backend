@@ -22,7 +22,7 @@ import {
   ApiBody,
   ApiQuery,
 } from "@nestjs/swagger";
-import { MessagingService } from "./messaging.service";
+import { MessagingService, MessageAttachment } from "./messaging.service";
 import { CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 
@@ -103,6 +103,20 @@ export class MessagingController {
           description: "Message text content",
           example: "Hey, are you still interested?",
         },
+        attachments: {
+          type: "array",
+          description:
+            "Files attached to the message. Upload each file first via POST /storage/presigned-upload (folder: message-attachments) to get a key.",
+          items: {
+            type: "object",
+            properties: {
+              key: { type: "string" },
+              fileName: { type: "string" },
+              contentType: { type: "string" },
+              size: { type: "number" },
+            },
+          },
+        },
       },
     },
   })
@@ -116,8 +130,14 @@ export class MessagingController {
     @Param("conversationId") conversationId: string,
     @CurrentUser("sub") userId: string,
     @Body("body") body: string,
+    @Body("attachments") attachments?: MessageAttachment[],
   ) {
-    return this.messagingService.sendMessage(conversationId, userId, body);
+    return this.messagingService.sendMessage(
+      conversationId,
+      userId,
+      body,
+      attachments,
+    );
   }
 
   // ─── Compose ────────────────────────────────────────────────────────────────
@@ -155,6 +175,20 @@ export class MessagingController {
         subject: { type: "string" },
         category: { type: "string", description: "Inquiry category" },
         body: { type: "string" },
+        attachments: {
+          type: "array",
+          description:
+            "Files attached to the message. Upload each file first via POST /storage/presigned-upload (folder: message-attachments) to get a key.",
+          items: {
+            type: "object",
+            properties: {
+              key: { type: "string" },
+              fileName: { type: "string" },
+              contentType: { type: "string" },
+              size: { type: "number" },
+            },
+          },
+        },
       },
     },
   })
@@ -167,6 +201,7 @@ export class MessagingController {
     @Body("subject") subject: string,
     @Body("category") category: string,
     @Body("body") body: string,
+    @Body("attachments") attachments?: MessageAttachment[],
   ) {
     return this.messagingService.composeAndSend(
       userId,
@@ -175,6 +210,7 @@ export class MessagingController {
       subject,
       category,
       body,
+      attachments,
     );
   }
 

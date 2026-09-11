@@ -24,6 +24,8 @@ export class ProjectOwnerDashboardService {
       activeAirdrops,
       activeAmbassadorPrograms,
       programProgress,
+      recentConversations,
+      recentPosts,
     ] = await Promise.all([
       this.prisma.article.count({
         where: {
@@ -192,7 +194,99 @@ export class ProjectOwnerDashboardService {
         orderBy: { createdAt: "desc" },
         take: 6,
       }),
+      // Recent conversations (for messages widget)
+      this.prisma.conversationParticipant.findMany({
+        where: { userId },
+        include: {
+          conversation: {
+            include: {
+              participants: {
+                where: { userId: { not: userId } },
+                include: { user: { select: { id: true, profile: true } } },
+              },
+              messages: { orderBy: { createdAt: "desc" }, take: 1 },
+            },
+          },
+        },
+        orderBy: { conversation: { updatedAt: "desc" } },
+        take: 5,
+      }),
+      // Recent posts (created or published) for posts & publish widget
+      this.prisma.article.findMany({
+        where: { authorId: userId, deletedAt: null },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          type: true,
+          status: true,
+          coverImageKey: true,
+          publishedAt: true,
+          scheduledAt: true,
+          createdAt: true,
+          updatedAt: true,
+          viewCount: true,
+          likesCount: true,
+          _count: { select: { comments: true } },
+        },
+        orderBy: { updatedAt: "desc" },
+        take: 5,
+      }),
     ]);
+
+    // ─── Recent Messages ──────────────────────────────────────────────────────
+    const conversationIds = recentConversations.map((c) => c.conversationId);
+    const unreadCounts = conversationIds.length
+      ? await this.prisma.message.groupBy({
+          by: ["conversationId"],
+          where: {
+            conversationId: { in: conversationIds },
+            senderId: { not: userId },
+            isRead: false,
+          },
+          _count: { _all: true },
+        })
+      : [];
+    const unreadByConversation = new Map(
+      unreadCounts.map((u) => [u.conversationId, u._count._all]),
+    );
+
+    const recentMessages = recentConversations.map((c) => {
+      const other = c.conversation.participants[0]?.user;
+      const lastMessage = c.conversation.messages[0] ?? null;
+      return {
+        conversationId: c.conversationId,
+        participant: other ? this._formatApplicant(other) : null,
+        lastMessage: lastMessage
+          ? {
+              id: lastMessage.id,
+              body: lastMessage.body,
+              senderId: lastMessage.senderId,
+              isRead: lastMessage.isRead,
+              createdAt: lastMessage.createdAt,
+            }
+          : null,
+        unreadCount: unreadByConversation.get(c.conversationId) ?? 0,
+        updatedAt: c.conversation.updatedAt,
+      };
+    });
+
+    // ─── Recent Posts & Publish ───────────────────────────────────────────────
+    const recentPostsFormatted = recentPosts.map((a) => ({
+      id: a.id,
+      title: a.title,
+      slug: a.slug,
+      type: a.type,
+      status: a.status,
+      coverImageKey: a.coverImageKey,
+      publishedAt: a.publishedAt,
+      scheduledAt: a.scheduledAt,
+      createdAt: a.createdAt,
+      updatedAt: a.updatedAt,
+      viewCount: a.viewCount,
+      likesCount: a.likesCount,
+      commentsCount: a._count.comments,
+    }));
 
     // ─── Recent Activity ──────────────────────────────────────────────────────
     const recentActivity = [
@@ -351,6 +445,8 @@ export class ProjectOwnerDashboardService {
       activeListings,
       lastApplicants,
       programProgress: programProgressFormatted,
+      recentMessages,
+      recentPosts: recentPostsFormatted,
     };
   }
 

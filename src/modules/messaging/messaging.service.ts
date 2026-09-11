@@ -17,6 +17,13 @@ function sanitize(input: string): string {
   return purify.sanitize(input, { ALLOWED_TAGS: [], ALLOWED_ATTR: [] });
 }
 
+export interface MessageAttachment {
+  key: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+}
+
 @Injectable()
 export class MessagingService {
   constructor(private prisma: PrismaService) {}
@@ -98,14 +105,24 @@ export class MessagingService {
     };
   }
 
-  async sendMessage(conversationId: string, senderId: string, body: string) {
+  async sendMessage(
+    conversationId: string,
+    senderId: string,
+    body: string,
+    attachments?: MessageAttachment[],
+  ) {
     const participant = await this.prisma.conversationParticipant.findFirst({
       where: { conversationId, userId: senderId },
     });
     if (!participant) throw new ForbiddenException("Not a participant");
 
     const message = await this.prisma.message.create({
-      data: { conversationId, senderId, body: sanitize(body) },
+      data: {
+        conversationId,
+        senderId,
+        body: sanitize(body),
+        attachments: (attachments ?? []) as any,
+      },
       include: { sender: { include: { profile: true } } },
     });
 
@@ -227,6 +244,7 @@ export class MessagingService {
     subject: string,
     category: string,
     body: string,
+    attachments?: MessageAttachment[],
   ) {
     // Find or create a conversation based on context
     let conversationId: string | null = null;
@@ -305,7 +323,12 @@ export class MessagingService {
     const messageBody: string = sanitize(Array.from(parts).join(""));
 
     const message = await this.prisma.message.create({
-      data: { conversationId, senderId, body: messageBody },
+      data: {
+        conversationId,
+        senderId,
+        body: messageBody,
+        attachments: (attachments ?? []) as any,
+      },
       include: { sender: { include: { profile: true } } },
     });
 

@@ -8,6 +8,7 @@ coverage/
 logs/
 *.log
 .DS_Store
+*.tsbuildinfo
 
 
 Web3Broadcast_Backend_TRD.md

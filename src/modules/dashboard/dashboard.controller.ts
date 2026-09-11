@@ -1,4 +1,5 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, Get, Query, Res } from "@nestjs/common";
+import { Response } from "express";
 import {
   ApiTags,
   ApiOperation,
@@ -7,6 +8,7 @@ import {
   ApiQuery,
 } from "@nestjs/swagger";
 import { DashboardService } from "./dashboard.service";
+import { ExportsService, ExportFormat } from "../exports/exports.service";
 import { CurrentUser, Auth } from "../../common/decorators";
 
 @ApiTags("Individual Dashboard")
@@ -16,7 +18,10 @@ import { CurrentUser, Auth } from "../../common/decorators";
   description: "Unauthorized — access token required",
 })
 export class DashboardController {
-  constructor(private readonly dashboardService: DashboardService) {}
+  constructor(
+    private readonly dashboardService: DashboardService,
+    private readonly exportsService: ExportsService,
+  ) {}
 
   @Get("overview")
   @ApiOperation({
@@ -171,5 +176,48 @@ export class DashboardController {
       page ? parseInt(page, 10) : 1,
       limit ? parseInt(limit, 10) : 20,
     );
+  }
+
+  @Get("activities/export")
+  @ApiOperation({
+    summary: "Export my activities",
+    description:
+      "Exports the authenticated user's full activity list (applications, participations, comments, saved items) as an XLSX spreadsheet or PDF.",
+  })
+  @ApiQuery({
+    name: "format",
+    enum: ["pdf", "xlsx"],
+    required: false,
+    description: "Export format. Defaults to xlsx.",
+  })
+  @ApiOkResponse({ description: "Export file returned as binary attachment" })
+  async exportActivities(
+    @CurrentUser("sub") userId: string,
+    @Query("format") format: ExportFormat = "xlsx",
+    @Res() res: Response,
+  ) {
+    const { data } = await this.dashboardService.getActivities(
+      userId,
+      "all",
+      1,
+      1000,
+    );
+
+    if (format === "xlsx") {
+      const buffer = await this.exportsService.buildMyActivitiesXlsx(data);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="my-activities.xlsx"`,
+      );
+      return res.send(buffer);
+    }
+
+    const html = this.exportsService.buildMyActivitiesPdfHtml(data);
+    res.setHeader("Content-Type", "text/html");
+    return res.send(html);
   }
 }

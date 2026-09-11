@@ -8,6 +8,7 @@ export class PrismaService
 {
   constructor() {
     super({
+      omit: { user: { passwordHash: true, totpSecret: true } },
       log:
         process.env.NODE_ENV === "development"
           ? ["query", "info", "warn", "error"]
