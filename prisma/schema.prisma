@@ -33,6 +33,7 @@ model User {
   auditLogs              AuditLog[]                @relation("actor")
   conversations          ConversationParticipant[]
   emailVerifications     EmailVerification[]
+  eventRegistrations     EventRegistration[]
   featureFlags           FeatureFlag[]             @relation("toggledBy")
   jobApplications        JobApplication[]
   jobPosts               JobPost[]
@@ -186,6 +187,11 @@ model Article {
   commentsEnabled       Boolean          @default(true) @map("comments_enabled")
   moderateBeforePublish Boolean          @default(false) @map("moderate_before_publish")
   status                PostStatus       @default(DRAFT)
+  eventDate             DateTime?        @map("event_date") @db.Timestamptz(6)
+  venueType             VenueType?       @map("venue_type")
+  venue                 String?
+  registrationDeadline  DateTime?        @map("registration_deadline") @db.Timestamptz(6)
+  capacity              Int?
   publishedAt           DateTime?        @map("published_at") @db.Timestamptz(6)
   scheduledAt           DateTime?        @map("scheduled_at") @db.Timestamptz(6)
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -194,6 +200,7 @@ model Article {
   comments        ArticleComment[]
   likes           ArticleLike[]
   saves           ArticleSave[]
+  registrations   EventRegistration[]
   readSessions    ArticleReadSession[]
   shares          ArticleShare[]
   views           ArticleView[]
@@ -250,6 +257,20 @@ model ArticleSave {
   @@map("article_saves")
 }
 
+model EventRegistration {
+  id        String   @id @default(uuid()) @db.Uuid
+  articleId String   @map("article_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, userId])
+  @@index([articleId])
+  @@index([userId])
+  @@map("event_registrations")
+}
+
 model ArticleComment {
   id             String           @id @default(uuid()) @db.Uuid
   articleId      String           @map("article_id") @db.Uuid
@@ -301,6 +322,7 @@ model JobPost {
   company        String
   description    String
   requirements   String?
+  responsibilities String?        @map("responsibilities")
   benefits       String?
   categoryId     String?          @map("category_id") @db.Uuid
   jobType        JobType          @default(FULL_TIME) @map("job_type")
@@ -757,6 +779,7 @@ model Message {
   conversationId String       @map("conversation_id") @db.Uuid
   senderId       String       @map("sender_id") @db.Uuid
   body           String
+  attachments    Json         @default("[]")
   isRead         Boolean      @default(false) @map("is_read")
   readAt         DateTime?    @map("read_at") @db.Timestamptz(6)
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)

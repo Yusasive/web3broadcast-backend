@@ -80,6 +80,10 @@ export class StorageService {
       "application/pdf",
       "video/mp4",
       "video/webm",
+      "audio/webm",
+      "audio/mpeg",
+      "audio/mp4",
+      "audio/ogg",
     ];
     if (!allowedTypes.includes(contentType)) {
       throw new BadRequestException(`File type ${contentType} is not allowed`);

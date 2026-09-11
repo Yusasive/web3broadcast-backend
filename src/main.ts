@@ -100,7 +100,7 @@ async function bootstrap() {
       .addTag("Admin", "Admin panel")
       .addTag(
         "Individual Dashboard",
-        "Personal overview, KPIs, activity feed, recommendations",
+        "Personal overview, KPIs, activity feed, recommendations, and activity export (XLSX/PDF)",
       )
       .addTag(
         "Saved Items",

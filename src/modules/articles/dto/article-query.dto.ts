@@ -4,11 +4,14 @@ import {
   IsBoolean,
   IsDate,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
+  Min,
 } from "class-validator";
 import { Type, Transform } from "class-transformer";
+import { VenueType } from "@prisma/client";
 import { PaginationQueryDto, PaginationMetaDto } from "../../../common/dto";
 
 export enum ArticleType {
@@ -132,6 +135,38 @@ export class CreateArticleDto {
   @Type(() => Date)
   @IsOptional()
   scheduledAt?: Date;
+
+  @ApiPropertyOptional({
+    description: "Event date/time (only relevant when type is EVENT)",
+  })
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  eventDate?: Date;
+
+  @ApiPropertyOptional({ enum: VenueType, description: "Online or offline" })
+  @IsEnum(VenueType)
+  @IsOptional()
+  venueType?: VenueType;
+
+  @ApiPropertyOptional({
+    description: "Venue name/address or meeting link",
+  })
+  @IsString()
+  @IsOptional()
+  venue?: string;
+
+  @ApiPropertyOptional({ description: "Registration deadline" })
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  registrationDeadline?: Date;
+
+  @ApiPropertyOptional({ description: "Maximum number of attendees" })
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  capacity?: number;
 }
 
 export class UpdateArticleDto {
@@ -199,6 +234,38 @@ export class UpdateArticleDto {
   @Type(() => Date)
   @IsOptional()
   scheduledAt?: Date;
+
+  @ApiPropertyOptional({
+    description: "Event date/time (only relevant when type is EVENT)",
+  })
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  eventDate?: Date;
+
+  @ApiPropertyOptional({ enum: VenueType, description: "Online or offline" })
+  @IsEnum(VenueType)
+  @IsOptional()
+  venueType?: VenueType;
+
+  @ApiPropertyOptional({
+    description: "Venue name/address or meeting link",
+  })
+  @IsString()
+  @IsOptional()
+  venue?: string;
+
+  @ApiPropertyOptional({ description: "Registration deadline" })
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  registrationDeadline?: Date;
+
+  @ApiPropertyOptional({ description: "Maximum number of attendees" })
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  capacity?: number;
 }
 
 export class ArticleAuthorProfileDto {
@@ -299,6 +366,21 @@ export class ArticleResponseDto {
 
   @ApiProperty({ enum: PostStatus })
   status: PostStatus;
+
+  @ApiPropertyOptional()
+  eventDate?: Date;
+
+  @ApiPropertyOptional({ enum: VenueType })
+  venueType?: VenueType;
+
+  @ApiPropertyOptional()
+  venue?: string;
+
+  @ApiPropertyOptional()
+  registrationDeadline?: Date;
+
+  @ApiPropertyOptional()
+  capacity?: number;
 
   @ApiPropertyOptional()
   publishedAt?: Date;

@@ -359,6 +359,71 @@ export class ExportsService {
     );
   }
 
+  // ── My Activities Export (individual dashboard) ──────────────────
+  async buildMyActivitiesXlsx(activities: any[]): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "Web3Broadcast";
+    const ws = wb.addWorksheet("Activities");
+
+    ws.columns = [
+      { header: "#", key: "num", width: 6 },
+      { header: "Program / Project", key: "title", width: 40 },
+      { header: "Category", key: "category", width: 20 },
+      { header: "Status", key: "status", width: 16 },
+      { header: "Date", key: "date", width: 20 },
+    ];
+
+    ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    ws.getRow(1).fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF6366F1" },
+    };
+
+    activities.forEach((a, i) => {
+      ws.addRow({
+        num: i + 1,
+        title: a.title || "—",
+        category: a.type || "—",
+        status: a.status || "—",
+        date: a.createdAt
+          ? new Date(a.createdAt).toISOString().slice(0, 10)
+          : "—",
+      });
+    });
+
+    ws.spliceRows(1, 0, ["My Activities"]);
+    ws.getRow(1).font = { bold: true, size: 14 };
+    ws.mergeCells(1, 1, 1, 5);
+
+    return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
+  }
+
+  buildMyActivitiesPdfHtml(activities: any[]): string {
+    const rows = activities
+      .map(
+        (a, i) => `
+          <tr>
+            <td>${i + 1}</td>
+            <td>${this.escapeHtml(a.title || "—")}</td>
+            <td>${this.escapeHtml(a.type || "—")}</td>
+            <td><span class="badge ${this.escapeHtml((a.status || "").toLowerCase())}">${this.escapeHtml(a.status || "—")}</span></td>
+            <td>${a.createdAt ? new Date(a.createdAt).toISOString().slice(0, 10) : "—"}</td>
+          </tr>`,
+      )
+      .join("");
+
+    return this.wrapPdfHtml(
+      "My Activities",
+      `
+          <table>
+            <thead><tr><th>#</th><th>Program / Project</th><th>Category</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        `,
+    );
+  }
+
   private escapeHtml(str: string): string {
     return String(str)
       .replace(/&/g, "&amp;")

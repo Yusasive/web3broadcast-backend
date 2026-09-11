@@ -8,7 +8,7 @@ import {
 import { Server, Socket } from "socket.io";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
-import { MessagingService } from "./messaging.service";
+import { MessagingService, MessageAttachment } from "./messaging.service";
 
 @WebSocketGateway({
   cors: {
@@ -63,7 +63,11 @@ export class MessagingGateway
   @SubscribeMessage("sendMessage")
   async handleSendMessage(
     client: Socket,
-    payload: { conversationId: string; body: string },
+    payload: {
+      conversationId: string;
+      body: string;
+      attachments?: MessageAttachment[];
+    },
   ) {
     const userId = client.data.userId;
     if (!userId) return;
@@ -72,6 +76,7 @@ export class MessagingGateway
       payload.conversationId,
       userId,
       payload.body,
+      payload.attachments,
     );
 
     this.server.to(payload.conversationId).emit("newMessage", message);

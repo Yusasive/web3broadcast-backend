@@ -37,6 +37,11 @@ export class CreateJobDto {
   @IsOptional()
   requirements?: string;
 
+  @ApiPropertyOptional({ description: "Job Responsibilities" })
+  @IsString()
+  @IsOptional()
+  responsibilities?: string;
+
   @ApiPropertyOptional({ description: "Job Benefits" })
   @IsString()
   @IsOptional()
@@ -146,6 +151,10 @@ export class UpdateJobDto {
   @IsString()
   @IsOptional()
   requirements?: string;
+
+  @IsString()
+  @IsOptional()
+  responsibilities?: string;
 
   @IsString()
   @IsOptional()

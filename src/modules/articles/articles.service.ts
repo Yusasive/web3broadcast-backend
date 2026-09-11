@@ -63,6 +63,11 @@ export class ArticlesService {
       commentsEnabled: data.commentsEnabled ?? true,
       moderateBeforePublish: data.moderateBeforePublish ?? false,
       status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+      eventDate: data.eventDate,
+      venueType: data.venueType,
+      venue: data.venue,
+      registrationDeadline: data.registrationDeadline,
+      capacity: data.capacity,
       publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
       scheduledAt: data.scheduledAt,
     };
@@ -185,6 +190,11 @@ export class ArticlesService {
         commentsEnabled: data.commentsEnabled,
         moderateBeforePublish: data.moderateBeforePublish,
         status: data.status as PostStatus,
+        eventDate: data.eventDate,
+        venueType: data.venueType,
+        venue: data.venue,
+        registrationDeadline: data.registrationDeadline,
+        capacity: data.capacity,
         publishedAt:
           data.status === PostStatus.PUBLISHED ? new Date() : undefined,
         scheduledAt: data.scheduledAt,
@@ -229,6 +239,31 @@ export class ArticlesService {
     }
     await this.prisma.articleSave.create({ data: { articleId, userId } });
     return { saved: true };
+  }
+
+  async toggleEventRegistration(articleId: string, userId: string) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId, deletedAt: null },
+    });
+    if (!article) throw new NotFoundException("Article not found");
+    if (article.type !== "EVENT") {
+      throw new BadRequestException("This article is not an event");
+    }
+
+    const existing = await this.prisma.eventRegistration.findUnique({
+      where: { articleId_userId: { articleId, userId } },
+    });
+
+    if (existing) {
+      await this.prisma.eventRegistration.delete({
+        where: { id: existing.id },
+      });
+      return { registered: false };
+    }
+    await this.prisma.eventRegistration.create({
+      data: { articleId, userId },
+    });
+    return { registered: true };
   }
 
   async toggleLike(articleId: string, userId: string) {

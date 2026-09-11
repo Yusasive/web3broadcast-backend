@@ -15,8 +15,7 @@ export class DashboardService {
       ambassadorApplicationCount,
       savedItemCount,
       unreadMessages,
-      upcomingAirdrops,
-      upcomingAmbassador,
+      upcomingEvents,
       recentActivity,
       recentMessages,
       recentSavedItems,
@@ -36,17 +35,10 @@ export class DashboardService {
           conversation: { participants: { some: { userId } } },
         },
       }),
-      this.prisma.airdropParticipant.count({
+      this.prisma.eventRegistration.count({
         where: {
           userId,
-          airdrop: { endDate: { gt: now }, deletedAt: null },
-        },
-      }),
-      this.prisma.ambassadorApplication.count({
-        where: {
-          applicantId: userId,
-          withdrawnAt: null,
-          program: { endDate: { gt: now }, deletedAt: null },
+          article: { eventDate: { gt: now }, deletedAt: null },
         },
       }),
       this._buildActivityFeed(userId, { limit: 10 }),
@@ -78,7 +70,7 @@ export class DashboardService {
         applications: jobApplicationCount + ambassadorApplicationCount,
         savedItems: savedItemCount,
         unreadMessages,
-        upcomingEvents: upcomingAirdrops + upcomingAmbassador,
+        upcomingEvents,
       },
       recentActivity,
       recommendations,
@@ -205,6 +197,32 @@ export class DashboardService {
           createdAt: p.createdAt,
         }),
       );
+
+      const eventRegistrations = await this.prisma.eventRegistration.findMany(
+        {
+          where: { userId },
+          include: {
+            article: {
+              select: { id: true, title: true, slug: true, eventDate: true },
+            },
+          },
+          orderBy: { createdAt: "desc" },
+        },
+      );
+
+      eventRegistrations.forEach((r) =>
+        activities.push({
+          id: r.id,
+          type: "EVENT_REGISTRATION",
+          title: `Registered for ${r.article.title}`,
+          subtitle: "Event",
+          status: "REGISTERED",
+          refId: r.articleId,
+          refSlug: r.article.slug,
+          endDate: r.article.eventDate,
+          createdAt: r.createdAt,
+        }),
+      );
     }
 
     if (includeAll || filter === "comments") {
@@ -293,7 +311,14 @@ export class DashboardService {
       ),
     ];
 
-    const [recommendedJobs, recommendedAirdrops] = await Promise.all([
+    const now = new Date();
+
+    const [
+      recommendedJobs,
+      recommendedAirdrops,
+      recommendedAmbassadorPrograms,
+      recommendedEvents,
+    ] = await Promise.all([
       this.prisma.jobPost.findMany({
         where: {
           status: "PUBLISHED",
@@ -305,7 +330,7 @@ export class DashboardService {
           category: true,
         },
         orderBy: { createdAt: "desc" },
-        take: 4,
+        take: 3,
       }),
       this.prisma.airdrop.findMany({
         where: {
@@ -314,7 +339,22 @@ export class DashboardService {
           ...(blockchains.length ? { blockchain: { in: blockchains } } : {}),
         },
         orderBy: { createdAt: "desc" },
-        take: 4,
+        take: 3,
+      }),
+      this.prisma.ambassadorProgram.findMany({
+        where: { status: "PUBLISHED", deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        take: 3,
+      }),
+      this.prisma.article.findMany({
+        where: {
+          status: "PUBLISHED",
+          deletedAt: null,
+          type: "EVENT",
+          eventDate: { gt: now },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 3,
       }),
     ]);
 
@@ -335,12 +375,28 @@ export class DashboardService {
         slug: a.slug,
         createdAt: a.createdAt,
       })),
+      ...recommendedAmbassadorPrograms.map((p) => ({
+        type: "AMBASSADOR",
+        id: p.id,
+        title: p.title,
+        subtitle: "Ambassador Program",
+        slug: p.slug,
+        createdAt: p.createdAt,
+      })),
+      ...recommendedEvents.map((e) => ({
+        type: "EVENT",
+        id: e.id,
+        title: e.title,
+        subtitle: e.venue ?? "Event",
+        slug: e.slug,
+        createdAt: e.createdAt,
+      })),
     ]
       .sort(
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       )
-      .slice(0, 6);
+      .slice(0, 8);
   }
 
   private async _hydrateSavedItems(items: any[]) {

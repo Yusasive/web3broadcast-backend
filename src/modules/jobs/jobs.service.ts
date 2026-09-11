@@ -58,6 +58,7 @@ export class JobsService {
         company: data.company,
         description: data.description,
         requirements: data.requirements,
+        responsibilities: data.responsibilities,
         benefits: data.benefits,
         categoryId: data.categoryId,
         jobType: data.jobType,
