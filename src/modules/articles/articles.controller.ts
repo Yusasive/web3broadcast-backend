@@ -147,6 +147,25 @@ export class ArticlesController {
     return this.articlesService.toggleSave(id, userId);
   }
 
+  @Post(":id/register")
+  @Auth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Toggle event registration",
+    description:
+      "Registers or unregisters the authenticated user for an EVENT-type article. Returns { registered: true/false }.",
+  })
+  @ApiOkResponse({ schema: { example: { registered: true } } })
+  @ApiNotFoundResponse({ description: "Article not found" })
+  @ApiBadRequestResponse({ description: "Article is not an event" })
+  @ApiUnauthorizedResponse({ description: "Unauthorized" })
+  async toggleEventRegistration(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.articlesService.toggleEventRegistration(id, userId);
+  }
+
   @Post(":id/view")
   @Public()
   @HttpCode(HttpStatus.OK)

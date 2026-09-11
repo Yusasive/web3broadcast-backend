@@ -8,6 +8,7 @@ export class RedisService implements OnModuleDestroy {
   public readonly client: Redis;
   private readonly logger = new Logger(RedisService.name);
   private _isReady = false;
+  private _isShuttingDown = false;
 
   constructor(private configService: ConfigService) {
     const config = getRedisConfig(this.configService);
@@ -62,12 +63,18 @@ export class RedisService implements OnModuleDestroy {
 
     this.client.on("close", () => {
       this._isReady = false;
-      this.logger.warn("Connection closed");
+      if (!this._isShuttingDown) {
+        this.logger.warn("Connection closed");
+      }
     });
 
     this.client.on("end", () => {
       this._isReady = false;
-      this.logger.error("Connection ended permanently");
+      if (!this._isShuttingDown) {
+        this.logger.error("Connection ended permanently");
+      } else {
+        this.logger.log("Connection closed (shutdown)");
+      }
     });
   }
 
@@ -76,6 +83,7 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    this._isShuttingDown = true;
     await this.client.quit();
   }
 

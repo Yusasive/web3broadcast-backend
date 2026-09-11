@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -14,6 +15,8 @@ import {
   requireActive,
 } from "../../common/utils";
 import {
+  AddInvestorDto,
+  AddTeamMemberDto,
   CreateProjectDto,
   CreateProjectUpdateDto,
   ProjectQueryDto,
@@ -29,10 +32,40 @@ export class ProjectsService {
     private subscribersService: SubscribersService,
   ) {}
 
+  private readonly memberSelect = {
+    id: true,
+    createdAt: true,
+    user: {
+      select: {
+        id: true,
+        role: true,
+        isVerified: true,
+        badgeType: true,
+        createdAt: true,
+        profile: {
+          select: {
+            firstName: true,
+            lastName: true,
+            displayName: true,
+            username: true,
+            avatarKey: true,
+            bio: true,
+            location: true,
+            twitter: true,
+            linkedin: true,
+            telegram: true,
+            website: true,
+          },
+        },
+      },
+    },
+  } as const;
+
   private readonly projectInclude = {
     owner: { include: { profile: true } },
     contracts: true,
-    teamMembers: true,
+    teamMembers: { select: this.memberSelect },
+    investorEntries: { select: this.memberSelect },
   } as const;
 
   private notifyOnPublish(entity: {
@@ -80,15 +113,16 @@ export class ProjectsService {
         fundingDate: data.fundingDate,
         fundsAllocated: data.fundsAllocated,
         announcementLink: data.announcementLink,
+        auditFirm: data.auditFirm,
+        auditCompletedAt: data.auditCompletedAt,
+        auditStatus: data.auditStatus,
+        auditCriticalCount: data.auditCriticalCount,
+        auditHighCount: data.auditHighCount,
+        auditMediumCount: data.auditMediumCount,
+        auditLowCount: data.auditLowCount,
         status: (data.status as PostStatus) ?? PostStatus.DRAFT,
         publishedAt: data.status === PostStatus.PUBLISHED ? new Date() : null,
         scheduledAt: data.scheduledAt,
-        contracts: (data as any).contracts
-          ? { createMany: { data: (data as any).contracts } }
-          : undefined,
-        teamMembers: (data as any).teamMembers
-          ? { createMany: { data: (data as any).teamMembers } }
-          : undefined,
       },
       include: {
         ...this.projectInclude,
@@ -232,5 +266,127 @@ export class ProjectsService {
       this.prisma.projectUpdate.count({ where: { projectId } }),
     ]);
     return paginate(items, total, query);
+  }
+
+  // ─── Team Members ───────────────────────────────────────────────────────────
+
+  async addTeamMember(
+    projectId: string,
+    userId: string,
+    userRole: string,
+    dto: AddTeamMemberDto,
+  ) {
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id: projectId } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
+    const member = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
+    if (!member) throw new NotFoundException("No user found with that email");
+
+    try {
+      return await this.prisma.projectTeamMember.create({
+        data: { projectId, userId: member.id },
+        select: this.memberSelect,
+      });
+    } catch (err: any) {
+      if (err?.code === "P2002") {
+        throw new BadRequestException("User is already a team member");
+      }
+      throw err;
+    }
+  }
+
+  async getTeamMembers(projectId: string) {
+    return this.prisma.projectTeamMember.findMany({
+      where: { projectId },
+      select: this.memberSelect,
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async removeTeamMember(
+    projectId: string,
+    memberId: string,
+    userId: string,
+    userRole: string,
+  ) {
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id: projectId } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
+    const member = await this.prisma.projectTeamMember.findFirst({
+      where: { id: memberId, projectId },
+    });
+    if (!member) throw new NotFoundException("Team member not found");
+
+    await this.prisma.projectTeamMember.delete({ where: { id: memberId } });
+    return { message: "Team member removed" };
+  }
+
+  // ─── Investors ───────────────────────────────────────────────────────────────
+
+  async addInvestor(
+    projectId: string,
+    userId: string,
+    userRole: string,
+    dto: AddInvestorDto,
+  ) {
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id: projectId } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
+    const investor = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
+    if (!investor) throw new NotFoundException("No user found with that email");
+
+    try {
+      return await this.prisma.projectInvestor.create({
+        data: { projectId, userId: investor.id },
+        select: this.memberSelect,
+      });
+    } catch (err: any) {
+      if (err?.code === "P2002") {
+        throw new BadRequestException("User is already listed as an investor");
+      }
+      throw err;
+    }
+  }
+
+  async getInvestors(projectId: string) {
+    return this.prisma.projectInvestor.findMany({
+      where: { projectId },
+      select: this.memberSelect,
+      orderBy: { createdAt: "asc" },
+    });
+  }
+
+  async removeInvestor(
+    projectId: string,
+    investorId: string,
+    userId: string,
+    userRole: string,
+  ) {
+    const project = requireActive(
+      await this.prisma.project.findUnique({ where: { id: projectId } }),
+      "Project",
+    );
+    assertOwner(project.ownerId, userId, userRole);
+
+    const investor = await this.prisma.projectInvestor.findFirst({
+      where: { id: investorId, projectId },
+    });
+    if (!investor) throw new NotFoundException("Investor not found");
+
+    await this.prisma.projectInvestor.delete({ where: { id: investorId } });
+    return { message: "Investor removed" };
   }
 }

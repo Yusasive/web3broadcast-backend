@@ -1,14 +1,26 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import {
+  ArrayNotEmpty,
+  IsArray,
   IsDateString,
   IsIn,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   Min,
 } from "class-validator";
+
+export const JOB_APPLICATION_STAGES = [
+  "APPLIED",
+  "SCREENING",
+  "INTERVIEW",
+  "OFFER",
+  "DECISION",
+  "REJECTED",
+] as const;
 
 // ─── Query DTOs ───────────────────────────────────────────────────────────────
 
@@ -21,6 +33,28 @@ export class ArticlesQueryDto {
   @ApiPropertyOptional({ enum: ["DRAFT", "PUBLISHED", "SCHEDULED"] })
   @IsOptional()
   @IsIn(["DRAFT", "PUBLISHED", "SCHEDULED"])
+  status?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
+
+  @ApiPropertyOptional({ default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number = 20;
+}
+
+export class CommentsQueryDto {
+  @ApiPropertyOptional({ enum: ["PENDING", "APPROVED", "FLAGGED", "SPAM"] })
+  @IsOptional()
+  @IsIn(["PENDING", "APPROVED", "FLAGGED", "SPAM"])
   status?: string;
 
   @ApiPropertyOptional({ default: 1 })
@@ -86,10 +120,10 @@ export class ApplicationsQueryDto {
 
 export class UpdateJobApplicationStageDto {
   @ApiProperty({
-    enum: ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "DECISION"],
+    enum: JOB_APPLICATION_STAGES,
     description: "Pipeline stage to assign to the application",
   })
-  @IsIn(["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "DECISION"])
+  @IsIn(JOB_APPLICATION_STAGES)
   stage: string;
 }
 
@@ -111,4 +145,89 @@ export class UpdateAmbassadorApplicationStatusDto {
   })
   @IsIn(["review", "accepted", "rejected"])
   status: string;
+}
+
+export class FlagCommentDto {
+  @ApiPropertyOptional({ description: "Reason for flagging the comment" })
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
+export class AddApplicationNoteDto {
+  @ApiProperty({ description: "Private internal note text" })
+  @IsString()
+  body: string;
+}
+
+export class JobApplicantsQueryDto {
+  @ApiPropertyOptional({
+    description: "Search by applicant name, username, or job title",
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional({ description: "Filter to a specific job posting" })
+  @IsOptional()
+  @IsUUID()
+  jobId?: string;
+
+  @ApiPropertyOptional({ enum: JOB_APPLICATION_STAGES })
+  @IsOptional()
+  @IsIn(JOB_APPLICATION_STAGES)
+  stage?: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number = 1;
+
+  @ApiPropertyOptional({ default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number = 20;
+}
+
+export class EmailApplicantsDto {
+  @ApiPropertyOptional({
+    description:
+      "Specific application IDs to email. If omitted, targets every application matching search/jobId/stage.",
+    type: [String],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsUUID(undefined, { each: true })
+  applicationIds?: string[];
+
+  @ApiPropertyOptional({ description: "Filter to a specific job posting" })
+  @IsOptional()
+  @IsUUID()
+  jobId?: string;
+
+  @ApiPropertyOptional({ enum: JOB_APPLICATION_STAGES })
+  @IsOptional()
+  @IsIn(JOB_APPLICATION_STAGES)
+  stage?: string;
+
+  @ApiPropertyOptional({
+    description: "Search by applicant name, username, or job title",
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiProperty({ description: "Email subject" })
+  @IsString()
+  subject: string;
+
+  @ApiProperty({ description: "Email message body" })
+  @IsString()
+  message: string;
 }

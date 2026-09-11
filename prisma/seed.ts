@@ -79,6 +79,30 @@ async function main() {
   });
   console.log(`✅ Project Owner: ${projectOwner.email}`);
 
+  // ── Sample Individual ──
+  const individualHash = await bcrypt.hash("Individual@1234", 12);
+  const individual = await prisma.user.upsert({
+    where: { email: "individual@web3broadcast.com" },
+    update: {},
+    create: {
+      email: "individual@web3broadcast.com",
+      passwordHash: individualHash,
+      role: Role.INDIVIDUAL,
+      status: AccountStatus.ACTIVE,
+      isVerified: true,
+      badgeType: "individual",
+      profile: {
+        create: {
+          firstName: "Alex",
+          lastName: "Reader",
+          displayName: "Alex Reader",
+          bio: "Web3 enthusiast following the latest projects and news",
+        },
+      },
+    },
+  });
+  console.log(`✅ Individual: ${individual.email}`);
+
   // ── Article Categories ──
   const categories = [
     { name: "DeFi", slug: "defi" },
@@ -261,7 +285,10 @@ async function main() {
   console.log(
     "   Publisher:      publisher@web3broadcast.com / Publisher@1234",
   );
-  console.log("   Project Owner:  owner@myproject.com / ProjectOwner@1234\n");
+  console.log("   Project Owner:  owner@myproject.com / ProjectOwner@1234");
+  console.log(
+    "   Individual:     individual@web3broadcast.com / Individual@1234\n",
+  );
 }
 
 main()

@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
+  IsEmail,
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsNumber,
   IsDate,
   IsUrl,
+  Min,
 } from "class-validator";
 import { Type } from "class-transformer";
 import { PaginationQueryDto } from "@common/dto";
@@ -111,6 +114,48 @@ export class CreateProjectDto {
   @IsOptional()
   announcementLink?: string;
 
+  @ApiPropertyOptional({ description: "Security audit firm (e.g. CertiK)" })
+  @IsString()
+  @IsOptional()
+  auditFirm?: string;
+
+  @ApiPropertyOptional({ description: "Date the security audit was completed" })
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  auditCompletedAt?: Date;
+
+  @ApiPropertyOptional({
+    description: "Audit status summary (e.g. 'All issues resolved')",
+  })
+  @IsString()
+  @IsOptional()
+  auditStatus?: string;
+
+  @ApiPropertyOptional({ description: "Number of critical-severity findings" })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditCriticalCount?: number;
+
+  @ApiPropertyOptional({ description: "Number of high-severity findings" })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditHighCount?: number;
+
+  @ApiPropertyOptional({ description: "Number of medium-severity findings" })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditMediumCount?: number;
+
+  @ApiPropertyOptional({ description: "Number of low-severity findings" })
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditLowCount?: number;
+
   @ApiPropertyOptional({ enum: PostStatus, default: PostStatus.DRAFT })
   @IsEnum(PostStatus)
   @IsOptional()
@@ -209,6 +254,39 @@ export class UpdateProjectDto {
   @IsOptional()
   announcementLink?: string;
 
+  @IsString()
+  @IsOptional()
+  auditFirm?: string;
+
+  @IsDate()
+  @Type(() => Date)
+  @IsOptional()
+  auditCompletedAt?: Date;
+
+  @IsString()
+  @IsOptional()
+  auditStatus?: string;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditCriticalCount?: number;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditHighCount?: number;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditMediumCount?: number;
+
+  @IsInt()
+  @Min(0)
+  @IsOptional()
+  auditLowCount?: number;
+
   @IsEnum(PostStatus)
   @IsOptional()
   status?: PostStatus;
@@ -227,6 +305,22 @@ export class CreateProjectUpdateDto {
   @ApiProperty({ description: "Update content" })
   @IsString()
   content: string;
+}
+
+export class AddTeamMemberDto {
+  @ApiProperty({
+    description: "Email of the platform user to add as a team member",
+  })
+  @IsEmail()
+  email: string;
+}
+
+export class AddInvestorDto {
+  @ApiProperty({
+    description: "Email of the platform user to add as an investor",
+  })
+  @IsEmail()
+  email: string;
 }
 
 export class ProjectQueryDto extends PaginationQueryDto {
