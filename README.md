@@ -58,15 +58,16 @@
 
 | Layer | Technology |
 |-------|-----------|
-| Runtime | **Node.js 18+** |
-| Framework | **NestJS 10** |
+| Runtime | **Node.js 20+** |
+| Framework | **NestJS 11** |
 | Language | **TypeScript 5** |
 | Database | **PostgreSQL 15** |
-| ORM | **Prisma 5** |
-| Cache / Queue | **Redis 7** (via ioredis) |
+| ORM | **Prisma 6** |
+| Cache / Queue | **Redis** (via ioredis + BullMQ) |
 | Auth | **JWT** (jsonwebtoken), **TOTP** (otpauth) |
 | Real-time | **Socket.IO** (@nestjs/websockets) |
 | Storage | **AWS SDK v3** (S3 / Cloudflare R2) |
+| Email | **Mailjet** (node-mailjet) |
 | Docs | **Swagger** (@nestjs/swagger) |
 | Validation | **class-validator** + **class-transformer** |
 | Security | **Helmet**, **@nestjs/throttler** |
@@ -115,38 +116,59 @@ The application follows a **layered monolith** pattern:
 ```
 web3-broadcast/
 ├── prisma/
-│   ├── schema.prisma          # 700-line schema (40+ tables)
-│   └── seed.ts                # Database seed script
+│   ├── schema.prisma          # 1200+ line schema (50+ tables)
+│   ├── seed.ts                # Database seed script
+│   ├── deploy.sh              # Production migration script with retries
+│   └── migrations/            # Prisma migration history
+├── scripts/
+│   ├── start.sh               # Production startup script
+│   └── test-mailjet.ts        # Email integration test utility
 ├── src/
 │   ├── main.ts                # Application entry point
-│   ├── app.module.ts          # Root module (imports all 17 modules)
+│   ├── app.module.ts          # Root module
 │   ├── prisma/                # PrismaService & PrismaModule (global)
 │   ├── redis/                 # RedisService & RedisModule (global)
 │   ├── common/
-│   │   ├── decorators/        # @Public, @Roles, @CurrentUser
+│   │   ├── circuit-breaker/   # Circuit breaker for external services
+│   │   ├── decorators/        # @Auth, @Public, @Roles, @CurrentUser
+│   │   ├── dlq/               # Dead-letter queue for failed jobs
 │   │   ├── dto/               # Response envelope, pagination
 │   │   ├── filters/           # GlobalExceptionFilter
 │   │   ├── guards/            # JwtAuthGuard, RolesGuard
-│   │   └── interceptors/      # TransformInterceptor
+│   │   ├── idempotency/       # Idempotency key middleware
+│   │   ├── interceptors/      # TransformInterceptor
+│   │   ├── queue/             # BullMQ queue config
+│   │   └── rate-limit/        # Redis-backed throttler storage
 │   └── modules/
-│       ├── admin/             # Dashboard, user mgmt, moderation, audit
+│       ├── admin/             # Dashboard, user mgmt, moderation, audit, invites
 │       ├── airdrops/          # Airdrop/bounty/testnet listings
 │       ├── ambassador/        # Dynamic form builder programs
-│       ├── articles/          # User articles + likes/views/comments
+│       ├── articles/          # Articles, news & events (likes/views/comments)
 │       ├── auth/              # Register, login, JWT, MFA, password reset
 │       ├── banners/           # Ad banners with impression tracking
 │       ├── contact/           # Contact form submissions
-│       ├── events/            # Online + offline events with media
-│       ├── jobs/              # Job posts + applications
-│       ├── messaging/         # REST + WebSocket messaging
-│       ├── news/              # Admin-only news posts
-│       ├── notifications/     # In-app notifications + preferences
-│       ├── pages/             # Static CMS pages with versioning
-│       ├── projects/          # Project directory + updates
-│       ├── research/          # Papers + researcher profiles
+│       ├── dashboard/         # Individual user dashboard & KPIs
+│       ├── email/             # Mailjet email queue processor + templates
+│       ├── exports/           # CSV/Excel data exports via BullMQ
+│       ├── geo/               # IP-based geo-detection
+│       ├── i18n/              # Internationalisation (languages)
+│       ├── individual-settings/ # Profile, security, wallet, privacy settings
+│       ├── jobs/              # Job posts + applications with pipeline stages
+│       ├── messaging/         # REST + WebSocket messaging with drafts
+│       ├── notifications/     # In-app notifications + per-type email preferences
+│       ├── pages/             # Static CMS pages with version history
+│       ├── project-owner/     # Project owner dashboard & KPIs
+│       ├── projects/          # Project directory + updates, team, contracts
+│       ├── publisher/         # Publisher dashboard, analytics, followers, badges
+│       ├── research/          # Papers with versioning + researcher profiles
+│       ├── saved-items/       # Bookmarks for jobs, airdrops, research
 │       ├── search/            # Global cross-type search
-│       └── storage/           # S3/R2 pre-signed URLs
-├── docker-compose.yml         # PostgreSQL 15 + Redis 7
+│       ├── storage/           # S3/R2 pre-signed upload/download URLs
+│       ├── subscribers/       # Newsletter subscriber management
+│       └── users/             # User profile management
+├── Dockerfile                 # Multi-stage production Docker build
+├── render.yaml                # Render Blueprint deployment config
+├── docker-compose.yml         # Local dev: PostgreSQL + Redis
 ├── .env.example               # Environment variable template
 ├── package.json
 ├── tsconfig.json
@@ -230,19 +252,31 @@ The API will be available at `http://localhost:3000/api/v1`.
 |----------|-------------|---------|
 | `NODE_ENV` | Environment | `development` |
 | `PORT` | Server port | `3000` |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:postgres@localhost:5432/web3broadcast` |
-| `REDIS_HOST` | Redis host | `localhost` |
+| `APP_URL` | Public API URL | _(required in production)_ |
+| `FRONTEND_URL` | Frontend URL (used in email links) | `http://localhost:5173` |
+| `DATABASE_URL` | PostgreSQL connection string | _(required)_ |
+| `REDIS_URL` | Redis connection string (preferred) | _(optional — falls back to host/port)_ |
+| `REDIS_HOST` | Redis host (if not using `REDIS_URL`) | `localhost` |
 | `REDIS_PORT` | Redis port | `6379` |
 | `REDIS_PASSWORD` | Redis password | _(empty)_ |
-| `JWT_ACCESS_SECRET` | JWT signing secret | _(required)_ |
+| `JWT_ACCESS_SECRET` | JWT access token signing secret | _(required)_ |
+| `JWT_REFRESH_SECRET` | JWT refresh token signing secret | _(required)_ |
 | `JWT_ACCESS_EXPIRY` | Access token TTL | `15m` |
 | `JWT_REFRESH_EXPIRY` | Refresh token TTL | `30d` |
-| `AWS_REGION` | AWS/R2 region | `us-east-1` |
-| `AWS_S3_BUCKET` | S3/R2 bucket name | `web3broadcast` |
-| `AWS_S3_ENDPOINT` | S3-compatible endpoint | _(optional)_ |
-| `AWS_ACCESS_KEY_ID` | AWS access key | _(required for storage)_ |
-| `AWS_SECRET_ACCESS_KEY` | AWS secret key | _(required for storage)_ |
-| `CORS_ORIGINS` | Allowed CORS origins | `http://localhost:3000` |
+| `MAILJET_API_KEY` | Mailjet API key | _(required for email)_ |
+| `MAILJET_API_SECRET` | Mailjet API secret | _(required for email)_ |
+| `MAILJET_FROM_EMAIL` | Verified sender email address | _(required for email)_ |
+| `MAILJET_FROM_NAME` | Sender display name | `Web3Broadcast` |
+| `MAILJET_DEV_REDIRECT_TO` | Redirect all emails here in dev | _(dev only — remove in production)_ |
+| `S3_ENDPOINT` | S3-compatible endpoint (Cloudflare R2 etc.) | _(required for storage)_ |
+| `S3_REGION` | Storage region | `auto` |
+| `S3_BUCKET` | Bucket name | `web3broadcast-media` |
+| `S3_ACCESS_KEY_ID` | Storage access key | _(required for storage)_ |
+| `S3_SECRET_ACCESS_KEY` | Storage secret key | _(required for storage)_ |
+| `CDN_BASE_URL` | CDN base URL for serving assets | _(optional)_ |
+| `CORS_ORIGINS` | Comma-separated allowed CORS origins | `http://localhost:5173` |
+| `THROTTLE_TTL` | Rate limit window (ms) | `60000` |
+| `THROTTLE_LIMIT` | Max requests per window | `300` |
 
 > See [.env.example](.env.example) for the full list of variables.
 
@@ -329,33 +363,44 @@ All endpoints follow a consistent pattern:
 
 ## Modules
 
-### Core Content Modules
+### Content Modules
 
 | Module | Endpoints | Key Features |
 |--------|-----------|-------------|
-| **News** | `GET/POST/PATCH/DELETE /news` | Admin-only publishing, featured news, categories |
-| **Articles** | `GET/POST/PATCH/DELETE /articles` | User-generated, likes, debounced views, threaded comments |
-| **Jobs** | `GET/POST/PATCH/DELETE /jobs` | Job board, applications with conversation threads |
-| **Airdrops** | `GET/POST/PATCH/DELETE /airdrops` | Dynamic status (upcoming/ongoing/ended), participation |
-| **Ambassador** | `GET/POST/PATCH/DELETE /ambassador-programs` | Dynamic form builder, application workflow |
-| **Events** | `GET/POST/PATCH/DELETE /events` | Online/offline venues, post-event media |
-| **Projects** | `GET/POST/PATCH/DELETE /projects` | Project directory, updates, team, contracts |
-| **Research** | `GET/POST/PATCH/DELETE /research/papers` | Papers, researcher profiles with visibility toggles |
+| **Articles** | `/articles/*` | Articles, news, events & insights — likes, debounced views, threaded comments, scheduling |
+| **Jobs** | `/jobs/*` | Job board, applications with pipeline stages and conversation threads |
+| **Airdrops** | `/airdrops/*` | Airdrop/bounty/testnet listings, dynamic status, participation tracking |
+| **Ambassador** | `/ambassador-programs/*` | Dynamic form builder, application workflow |
+| **Projects** | `/projects/*` | Project directory, updates, team members, smart contracts |
+| **Research** | `/research/*` | Papers with version history, researcher profiles with visibility controls |
 
-### Cross-Cutting Modules
+### User Dashboard Modules
 
 | Module | Endpoints | Key Features |
 |--------|-----------|-------------|
-| **Auth** | `/auth/*` | Registration, login, MFA, token management |
-| **Users** | `GET/PATCH /users/me` | Profile management |
-| **Messaging** | `GET/POST /messages` | REST + Socket.IO WebSocket gateway |
-| **Notifications** | `GET/PATCH /notifications` | In-app, read/unread, per-type preferences |
-| **Storage** | `POST /storage/presigned-upload` | S3/R2 presigned URLs, file type validation |
-| **Search** | `GET /search?q=` | Global search across 6 content types |
-| **Pages** | `GET/PATCH /pages/:slug` | Static CMS with version history |
-| **Contact** | `POST /contact` | Rate-limited contact form |
-| **Banners** | `GET/POST /banners` | Banner placements, impression/click tracking |
-| **Admin** | `/admin/*` | Dashboard, user mgmt, moderation, audit log, feature flags |
+| **Dashboard** | `/dashboard/*` | Individual user KPIs, activity feed, recommendations |
+| **Saved Items** | `/saved-items/*` | Bookmark jobs, airdrops, and research papers |
+| **Individual Settings** | `/settings/*` | Profile, security, wallet, preferences, privacy, appearance |
+| **Publisher** | `/publisher/*` | Publisher KPIs, analytics, followers, badges, activity feed |
+| **Project Owner** | `/project-owner/*` | Project owner KPIs, application management, content management |
+
+### Platform Modules
+
+| Module | Endpoints | Key Features |
+|--------|-----------|-------------|
+| **Auth** | `/auth/*` | Register, login, MFA (TOTP), token rotation, password reset, researcher invites |
+| **Users** | `/users/me` | Profile read/update |
+| **Messaging** | `/messaging/*` | REST + Socket.IO WebSocket gateway, message drafts |
+| **Notifications** | `/notifications/*` | In-app notifications, per-type email preferences |
+| **Subscribers** | `/subscribers/*` | Newsletter subscription management with category preferences |
+| **Storage** | `/storage/*` | S3/R2 presigned upload/download URLs |
+| **Search** | `/search?q=` | Global cross-type search across 6 content types |
+| **Exports** | `/exports/*` | CSV/Excel data exports via background queue |
+| **Pages** | `/pages/:slug` | Static CMS pages with full version history and rollback |
+| **Banners** | `/banners/*` | Ad banner placements with de-duplicated impression/click tracking |
+| **Contact** | `/contact` | Rate-limited contact form |
+| **Geo** | `/geo/*` | IP-based geo-detection |
+| **Admin** | `/admin/*` | Dashboard analytics, user management, researcher invites, archived users, content moderation, audit log, feature flags |
 
 ---
 
@@ -390,14 +435,29 @@ npm run build
 node dist/main.js
 ```
 
+### Render Deployment
+
+A `render.yaml` Blueprint is included. It provisions a Web Service, managed PostgreSQL, and managed Redis in one step:
+
+```bash
+# In the Render dashboard: New → Blueprint → connect your repo
+```
+
+After provisioning, set these secrets in the Render dashboard (Environment tab):
+- `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
+- `MAILJET_API_KEY`, `MAILJET_API_SECRET`, `MAILJET_FROM_EMAIL`
+- `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
+- `APP_URL`, `FRONTEND_URL`, `CORS_ORIGINS`
+
 ### Environment Checklist
 
-- [-] Set `NODE_ENV=production`
-- [-] Use strong `JWT_ACCESS_SECRET` (256-bit)
-- [-] Configure `CORS_ORIGINS` for your frontend domain
-- [-] Set `DATABASE_URL` for your production PostgreSQL
-- [-] Configure S3/R2 credentials for file storage
-- [-] Set up SendGrid/SES for transactional emails
+- [ ] Set `NODE_ENV=production`
+- [ ] Use strong `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` (256-bit each)
+- [ ] Configure `CORS_ORIGINS` for your frontend domain
+- [ ] Set `DATABASE_URL` for your production PostgreSQL
+- [ ] Configure S3/R2 credentials for file storage
+- [ ] Set up Mailjet credentials for transactional emails
+- [ ] Remove `MAILJET_DEV_REDIRECT_TO` (dev-only setting)
 
 ---
 
