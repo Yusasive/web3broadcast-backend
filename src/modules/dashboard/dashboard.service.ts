@@ -198,17 +198,15 @@ export class DashboardService {
         }),
       );
 
-      const eventRegistrations = await this.prisma.eventRegistration.findMany(
-        {
-          where: { userId },
-          include: {
-            article: {
-              select: { id: true, title: true, slug: true, eventDate: true },
-            },
+      const eventRegistrations = await this.prisma.eventRegistration.findMany({
+        where: { userId },
+        include: {
+          article: {
+            select: { id: true, title: true, slug: true, eventDate: true },
           },
-          orderBy: { createdAt: "desc" },
         },
-      );
+        orderBy: { createdAt: "desc" },
+      });
 
       eventRegistrations.forEach((r) =>
         activities.push({
