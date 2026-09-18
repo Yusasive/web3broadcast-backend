@@ -39,6 +39,7 @@ import { SubscribersModule } from "./modules/subscribers/subscribers.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { SavedItemsModule } from "./modules/saved-items/saved-items.module";
 import { IndividualSettingsModule } from "./modules/individual-settings/individual-settings.module";
+import { StartupHubModule } from "./modules/startup-hub/startup-hub.module";
 import { PublisherModule } from "./modules/publisher/publisher.module";
 import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module";
 
@@ -127,6 +128,7 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
     IndividualSettingsModule,
     PublisherModule,
     ProjectOwnerModule,
+    StartupHubModule,
   ],
   providers: [
     {
