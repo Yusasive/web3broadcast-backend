@@ -1,10 +1,16 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { PrismaService } from "../../prisma/prisma.service";
+import { EmailService } from "../email/email.service";
 import { PaginationQueryDto } from "../../common/dto";
 
 @Injectable()
 export class NotificationsService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(NotificationsService.name);
+  constructor(
+    private prisma: PrismaService,
+    private emailService: EmailService,
+  ) {}
 
   async create(
     userId: string,
@@ -16,6 +22,162 @@ export class NotificationsService {
     return this.prisma.notification.create({
       data: { userId, type, title, body, data: data || {} },
     });
+  }
+
+  // ─── Dispatcher ───────────────────────────────────────────────────────────────
+  // The one place that should decide whether a notification actually reaches a
+  // user: respects the master switch, the per-type in-app/email preference, and
+  // quiet hours for email delivery. Event sources call this instead of
+  // create() directly or emailService methods directly.
+
+  async notify(
+    userId: string,
+    type: string,
+    title: string,
+    body?: string,
+    data?: { link?: string; [key: string]: any },
+  ) {
+    const settings = await this.prisma.userSettings.findUnique({
+      where: { userId },
+    });
+    if (settings && !settings.notificationsEnabled) return null;
+
+    const pref = await this.prisma.notificationPreference.findUnique({
+      where: { userId_type: { userId, type } },
+    });
+    const inAppAllowed = pref?.inApp ?? true;
+    const emailAllowed = pref?.email ?? true;
+
+    // Digest mode defers this notification's email to the next daily digest
+    // run instead of sending it immediately. This only works when an in-app
+    // row is created (inAppAllowed) — that row is what the digest job reads
+    // from. If inApp is off for this type, digest deferral falls back to an
+    // immediate send so the email isn't silently dropped.
+    const useDigest = !!settings?.digestEmailsEnabled && inAppAllowed;
+
+    const notification = inAppAllowed
+      ? await this.prisma.notification.create({
+          data: {
+            userId,
+            type,
+            title,
+            body,
+            data: data || {},
+            emailPending: useDigest && emailAllowed,
+          },
+        })
+      : null;
+
+    const inQuietHours =
+      settings?.quietHoursEnabled && this._isQuietHours(settings.timezone);
+
+    if (emailAllowed && !useDigest && !inQuietHours) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        include: { profile: true },
+      });
+      if (user?.email) {
+        const name =
+          user.profile?.displayName || user.profile?.firstName || "there";
+        await this.emailService.sendNotificationEmail(
+          user.email,
+          name,
+          title,
+          body ?? "",
+          data?.link,
+        );
+      }
+    }
+
+    return notification;
+  }
+
+  // ─── Daily digest ─────────────────────────────────────────────────────────────
+  // Collects notifications flagged emailPending (set by notify() for users
+  // with digestEmailsEnabled) into one summary email per user, then clears
+  // the flag so the same items aren't included twice.
+
+  @Cron(CronExpression.EVERY_DAY_AT_8AM, { name: "notification-digest" })
+  async handleDailyDigestCron() {
+    try {
+      const result = await this.runDailyDigest();
+      this.logger.log(
+        `Daily digest: emailed ${result.usersEmailed} user(s), ${result.itemsSent} item(s)`,
+      );
+    } catch (err: any) {
+      this.logger.error(`Daily digest run failed: ${err?.message ?? err}`);
+    }
+  }
+
+  async runDailyDigest(): Promise<{ usersEmailed: number; itemsSent: number }> {
+    const pending = await this.prisma.notification.findMany({
+      where: { emailPending: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (!pending.length) return { usersEmailed: 0, itemsSent: 0 };
+
+    const byUser = new Map<string, typeof pending>();
+    pending.forEach((n) => {
+      const list = byUser.get(n.userId) ?? [];
+      list.push(n);
+      byUser.set(n.userId, list);
+    });
+
+    let usersEmailed = 0;
+    for (const [userId, items] of byUser) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        include: { profile: true },
+      });
+      const ids = items.map((i) => i.id);
+
+      if (!user?.email) {
+        await this.prisma.notification.updateMany({
+          where: { id: { in: ids } },
+          data: { emailPending: false },
+        });
+        continue;
+      }
+
+      const name =
+        user.profile?.displayName || user.profile?.firstName || "there";
+      const summary = items
+        .map((i) => `• ${i.title}${i.body ? ` — ${i.body}` : ""}`)
+        .join("\n");
+
+      await this.emailService.sendNotificationEmail(
+        user.email,
+        name,
+        `Your daily digest (${items.length} update${items.length === 1 ? "" : "s"})`,
+        summary,
+      );
+
+      await this.prisma.notification.updateMany({
+        where: { id: { in: ids } },
+        data: { emailPending: false },
+      });
+      usersEmailed++;
+    }
+
+    return { usersEmailed, itemsSent: pending.length };
+  }
+
+  // Quiet hours: 10PM-8AM in the user's stored timezone. Only suppresses
+  // email; in-app notifications are still created so nothing is lost.
+  private _isQuietHours(timezone: string): boolean {
+    if (!timezone) return false;
+    try {
+      const hour = Number(
+        new Intl.DateTimeFormat("en-US", {
+          timeZone: timezone,
+          hour: "numeric",
+          hour12: false,
+        }).format(new Date()),
+      );
+      return hour >= 22 || hour < 8;
+    } catch {
+      return false;
+    }
   }
 
   async findAll(userId: string, query: PaginationQueryDto) {

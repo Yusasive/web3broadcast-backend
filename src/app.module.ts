@@ -6,6 +6,7 @@ import { RequestIdMiddleware } from "./common/middleware/request-id.middleware";
 import { IdempotencyMiddleware } from "./common/idempotency/idempotency.middleware";
 import { HealthController } from "./health.controller";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
+import { ScheduleModule } from "@nestjs/schedule";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
@@ -81,6 +82,9 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
     CircuitBreakerModule,
     IdempotencyModule,
     ChaosModule,
+
+    // ── Scheduled jobs (e.g. notification digest) ──
+    ScheduleModule.forRoot(),
 
     // ── Infrastructure ──
     PrismaModule,
