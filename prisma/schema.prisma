@@ -18,6 +18,7 @@ model User {
   creations              CreationType[]            @default([]) @map("creations")
   totpSecret             String?                   @map("totp_secret")
   totpEnabled            Boolean                   @default(false) @map("totp_enabled")
+  emailOtpEnabled        Boolean                   @default(false) @map("email_otp_enabled")
   createdAt              DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt              DateTime?                 @map("deleted_at") @db.Timestamptz(6)
@@ -43,8 +44,8 @@ model User {
   oauthAccounts          OAuthAccount[]
   passwordResets         PasswordReset[]
   projects               Project[]
-  projectTeamMemberships ProjectTeamMember[]      @relation("ProjectTeamMembers")
-  projectInvestments     ProjectInvestor[]        @relation("ProjectInvestors")
+  projectTeamMemberships ProjectTeamMember[]       @relation("ProjectTeamMembers")
+  projectInvestments     ProjectInvestor[]         @relation("ProjectInvestors")
   applicationNotes       ApplicationNote[]
   applicationActivities  ApplicationActivity[]
   researchPapers         ResearchPaper[]
@@ -56,10 +57,15 @@ model User {
   settings               UserSettings?
   messageDrafts          MessageDraft[]
   paperVersionUploads    ResearchPaperVersion[]
-  publisherFollowers     PublisherFollower[]    @relation("PublisherFollowers")
-  followingPublishers    PublisherFollower[]    @relation("FollowingPublishers")
+  publisherFollowers     PublisherFollower[]       @relation("PublisherFollowers")
+  followingPublishers    PublisherFollower[]       @relation("FollowingPublishers")
   publisherBadges        PublisherBadge[]
   publisherActivities    PublisherActivity[]
+  startupListings        StartupListing[]
+  startupTeamMemberships StartupTeamMember[]
+  startupInterests       StartupInterest[]
+  contributorProfile     ContributorProfile?
+  verificationRequests   VerificationRequest[]
 
   @@index([email])
   @@index([role])
@@ -69,29 +75,33 @@ model User {
 }
 
 model UserProfile {
-  id              String   @id @default(uuid()) @db.Uuid
-  userId          String   @unique @map("user_id") @db.Uuid
-  firstName       String?  @map("first_name")
-  lastName        String?  @map("last_name")
-  username        String?  @unique
-  displayName     String?  @map("display_name")
-  avatarKey       String?  @map("avatar_key")
-  bio             String?
-  location        String?
-  country         String?
-  phone           String?
-  telegram        String?
-  twitter         String?
-  linkedin        String?
-  website         String?
-  projectWebsite  String?  @map("project_website")
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @unique @map("user_id") @db.Uuid
+  firstName      String?  @map("first_name")
+  lastName       String?  @map("last_name")
+  username       String?  @unique
+  displayName    String?  @map("display_name")
+  avatarKey      String?  @map("avatar_key")
+  avatarColor    String?  @map("avatar_color")
+  bio            String?
+  location       String?
+  country        String?
+  phone          String?
+  telegram       String?
+  twitter        String?
+  linkedin       String?
+  website        String?
+  discord        String?
+  github         String?
+  medium         String?
+  projectWebsite String?  @map("project_website")
   // Publisher-specific profile fields
-  publisherTitle  String?  @map("publisher_title")
-  tagline         String?
-  expertiseFocus  String[] @default([]) @map("expertise_focus")
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  publisherTitle String?  @map("publisher_title")
+  tagline        String?
+  expertiseFocus String[] @default([]) @map("expertise_focus")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([username])
   @@map("user_profiles")
@@ -141,14 +151,14 @@ model PasswordReset {
 }
 
 model OAuthAccount {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String   @map("user_id") @db.Uuid
-  provider    String
-  providerId  String   @map("provider_id")
-  username    String?
-  scope       String?
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  provider   String
+  providerId String   @map("provider_id")
+  username   String?
+  scope      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerId])
   @@unique([userId, provider])
@@ -169,43 +179,48 @@ model ArticleCategory {
 }
 
 model Article {
-  id              String           @id @default(uuid()) @db.Uuid
-  authorId        String           @map("author_id") @db.Uuid
-  type            ArticleType      @default(ARTICLE)
-  title           String
-  slug            String           @unique
-  summary         String?
-  content         String
-  excerpt         String?
-  coverImageKey   String?          @map("cover_image_key")
-  categoryId      String?          @map("category_id") @db.Uuid
-  tags            String[]         @default([])
-  isFeatured      Boolean          @default(false) @map("is_featured")
-  featuredAt      DateTime?        @map("featured_at") @db.Timestamptz(6)
-  viewCount             Int              @default(0) @map("view_count")
-  likesCount            Int              @default(0) @map("likes_count")
-  commentsEnabled       Boolean          @default(true) @map("comments_enabled")
-  moderateBeforePublish Boolean          @default(false) @map("moderate_before_publish")
-  status                PostStatus       @default(DRAFT)
-  eventDate             DateTime?        @map("event_date") @db.Timestamptz(6)
-  venueType             VenueType?       @map("venue_type")
+  id                    String               @id @default(uuid()) @db.Uuid
+  authorId              String               @map("author_id") @db.Uuid
+  type                  ArticleType          @default(ARTICLE)
+  title                 String
+  slug                  String               @unique
+  summary               String?
+  content               String
+  excerpt               String?
+  coverImageKey         String?              @map("cover_image_key")
+  categoryId            String?              @map("category_id") @db.Uuid
+  tags                  String[]             @default([])
+  source                String?
+  visibility            ArticleVisibility    @default(PUBLIC)
+  isFeatured            Boolean              @default(false) @map("is_featured")
+  featuredAt            DateTime?            @map("featured_at") @db.Timestamptz(6)
+  viewCount             Int                  @default(0) @map("view_count")
+  likesCount            Int                  @default(0) @map("likes_count")
+  commentsEnabled       Boolean              @default(true) @map("comments_enabled")
+  allowCommentLinks     Boolean              @default(false) @map("allow_comment_links")
+  moderateBeforePublish Boolean              @default(false) @map("moderate_before_publish")
+  status                PostStatus           @default(DRAFT)
+  eventDate             DateTime?            @map("event_date") @db.Timestamptz(6)
+  venueType             VenueType?           @map("venue_type")
   venue                 String?
-  registrationDeadline  DateTime?        @map("registration_deadline") @db.Timestamptz(6)
+  registrationDeadline  DateTime?            @map("registration_deadline") @db.Timestamptz(6)
   capacity              Int?
-  publishedAt           DateTime?        @map("published_at") @db.Timestamptz(6)
-  scheduledAt           DateTime?        @map("scheduled_at") @db.Timestamptz(6)
-  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt             DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  comments        ArticleComment[]
-  likes           ArticleLike[]
-  saves           ArticleSave[]
-  registrations   EventRegistration[]
-  readSessions    ArticleReadSession[]
-  shares          ArticleShare[]
-  views           ArticleView[]
-  author          User             @relation(fields: [authorId], references: [id])
-  category        ArticleCategory? @relation(fields: [categoryId], references: [id])
+  publishedAt           DateTime?            @map("published_at") @db.Timestamptz(6)
+  scheduledAt           DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  conversationId        String?              @unique @map("conversation_id") @db.Uuid
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt             DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  comments              ArticleComment[]
+  likes                 ArticleLike[]
+  saves                 ArticleSave[]
+  registrations         EventRegistration[]
+  readSessions          ArticleReadSession[]
+  shares                ArticleShare[]
+  views                 ArticleView[]
+  author                User                 @relation(fields: [authorId], references: [id])
+  category              ArticleCategory?     @relation(fields: [categoryId], references: [id])
+  conversation          Conversation?        @relation(fields: [conversationId], references: [id])
 
   @@index([authorId])
   @@index([slug])
@@ -272,22 +287,22 @@ model EventRegistration {
 }
 
 model ArticleComment {
-  id             String           @id @default(uuid()) @db.Uuid
-  articleId      String           @map("article_id") @db.Uuid
-  userId         String           @map("user_id") @db.Uuid
-  parentId       String?          @map("parent_id") @db.Uuid
-  body           String
-  status         CommentStatus    @default(APPROVED)
-  flagReason     String?          @map("flag_reason")
-  moderatedAt    DateTime?        @map("moderated_at") @db.Timestamptz(6)
-  moderatedById  String?          @map("moderated_by_id") @db.Uuid
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  article        Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  parent         ArticleComment?  @relation("CommentReplies", fields: [parentId], references: [id])
-  replies        ArticleComment[] @relation("CommentReplies")
-  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String           @id @default(uuid()) @db.Uuid
+  articleId     String           @map("article_id") @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  parentId      String?          @map("parent_id") @db.Uuid
+  body          String
+  status        CommentStatus    @default(APPROVED)
+  flagReason    String?          @map("flag_reason")
+  moderatedAt   DateTime?        @map("moderated_at") @db.Timestamptz(6)
+  moderatedById String?          @map("moderated_by_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  article       Article          @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  parent        ArticleComment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies       ArticleComment[] @relation("CommentReplies")
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([articleId, createdAt(sort: Desc)])
   @@index([articleId, status])
@@ -315,40 +330,40 @@ model JobCategory {
 }
 
 model JobPost {
-  id             String           @id @default(uuid()) @db.Uuid
-  ownerId        String           @map("owner_id") @db.Uuid
-  title          String
-  slug           String           @unique
-  company        String
-  description    String
-  requirements   String?
-  responsibilities String?        @map("responsibilities")
-  benefits       String?
-  categoryId     String?          @map("category_id") @db.Uuid
-  jobType        JobType          @default(FULL_TIME) @map("job_type")
-  locationType   LocationType     @default(REMOTE) @map("location_type")
-  location       String?
-  salaryMin      Decimal?         @map("salary_min") @db.Decimal(20, 8)
-  salaryMax      Decimal?         @map("salary_max") @db.Decimal(20, 8)
-  salaryCurrency String?          @map("salary_currency")
-  applicationUrl String?          @map("application_url")
-  status         PostStatus       @default(DRAFT)
-  deadline       DateTime?        @db.Timestamptz(6)
-  department     String?
-  jobLevels      String?          @map("job_levels")
-  candidateLocation String?      @map("candidate_location")
-  requiredSkills String?          @map("required_skills")
-  salaryRange    String?          @map("salary_range")
-  acceptInternalMessages Boolean  @default(true) @map("accept_internal_messages")
-  viewCount      Int              @default(0) @map("view_count")
-  publishedAt    DateTime?        @map("published_at") @db.Timestamptz(6)
-  scheduledAt    DateTime?        @map("scheduled_at") @db.Timestamptz(6)
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  applications   JobApplication[]
-  category       JobCategory?     @relation(fields: [categoryId], references: [id])
-  owner          User             @relation(fields: [ownerId], references: [id])
+  id                     String           @id @default(uuid()) @db.Uuid
+  ownerId                String           @map("owner_id") @db.Uuid
+  title                  String
+  slug                   String           @unique
+  company                String
+  description            String
+  requirements           String?
+  responsibilities       String?          @map("responsibilities")
+  benefits               String?
+  categoryId             String?          @map("category_id") @db.Uuid
+  jobType                JobType          @default(FULL_TIME) @map("job_type")
+  locationType           LocationType     @default(REMOTE) @map("location_type")
+  location               String?
+  salaryMin              Decimal?         @map("salary_min") @db.Decimal(20, 8)
+  salaryMax              Decimal?         @map("salary_max") @db.Decimal(20, 8)
+  salaryCurrency         String?          @map("salary_currency")
+  applicationUrl         String?          @map("application_url")
+  status                 PostStatus       @default(DRAFT)
+  deadline               DateTime?        @db.Timestamptz(6)
+  department             String?
+  jobLevels              String?          @map("job_levels")
+  candidateLocation      String?          @map("candidate_location")
+  requiredSkills         String?          @map("required_skills")
+  salaryRange            String?          @map("salary_range")
+  acceptInternalMessages Boolean          @default(true) @map("accept_internal_messages")
+  viewCount              Int              @default(0) @map("view_count")
+  publishedAt            DateTime?        @map("published_at") @db.Timestamptz(6)
+  scheduledAt            DateTime?        @map("scheduled_at") @db.Timestamptz(6)
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  applications           JobApplication[]
+  category               JobCategory?     @relation(fields: [categoryId], references: [id])
+  owner                  User             @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -361,29 +376,29 @@ model JobPost {
 }
 
 model JobApplication {
-  id                  String                @id @default(uuid()) @db.Uuid
-  jobId               String                @map("job_id") @db.Uuid
-  applicantId         String                @map("applicant_id") @db.Uuid
-  coverLetter         String?               @map("cover_letter")
-  resumeKey           String?               @map("resume_key")
-  status              String                @default("pending")
-  currentStage        ApplicationStage      @default(APPLIED) @map("current_stage")
-  matchScore          Int?                  @map("match_score")
-  matchBreakdown      Json?                 @map("match_breakdown")
-  interviewDate       DateTime?             @map("interview_date") @db.Timestamptz(6)
-  interviewLocation   String?               @map("interview_location")
-  interviewCheckedIn  Boolean               @default(false) @map("interview_checked_in")
-  withdrawnAt         DateTime?             @map("withdrawn_at") @db.Timestamptz(6)
-  withdrawalReason    String?               @map("withdrawal_reason")
-  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
-  conversationId      String?               @unique @map("conversation_id") @db.Uuid
-  applicant           User                  @relation(fields: [applicantId], references: [id])
-  conversation        Conversation?         @relation(fields: [conversationId], references: [id])
-  job                 JobPost               @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  rescheduleRequests  InterviewReschedule[]
-  notes               ApplicationNote[]
-  activities          ApplicationActivity[]
+  id                 String                @id @default(uuid()) @db.Uuid
+  jobId              String                @map("job_id") @db.Uuid
+  applicantId        String                @map("applicant_id") @db.Uuid
+  coverLetter        String?               @map("cover_letter")
+  resumeKey          String?               @map("resume_key")
+  status             String                @default("pending")
+  currentStage       ApplicationStage      @default(APPLIED) @map("current_stage")
+  matchScore         Int?                  @map("match_score")
+  matchBreakdown     Json?                 @map("match_breakdown")
+  interviewDate      DateTime?             @map("interview_date") @db.Timestamptz(6)
+  interviewLocation  String?               @map("interview_location")
+  interviewCheckedIn Boolean               @default(false) @map("interview_checked_in")
+  withdrawnAt        DateTime?             @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawalReason   String?               @map("withdrawal_reason")
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  conversationId     String?               @unique @map("conversation_id") @db.Uuid
+  applicant          User                  @relation(fields: [applicantId], references: [id])
+  conversation       Conversation?         @relation(fields: [conversationId], references: [id])
+  job                JobPost               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  rescheduleRequests InterviewReschedule[]
+  notes              ApplicationNote[]
+  activities         ApplicationActivity[]
 
   @@unique([jobId, applicantId])
   @@index([jobId])
@@ -392,64 +407,64 @@ model JobApplication {
 }
 
 model ApplicationNote {
-  id            String          @id @default(uuid()) @db.Uuid
-  applicationId String          @map("application_id") @db.Uuid
-  authorId      String          @map("author_id") @db.Uuid
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @map("application_id") @db.Uuid
+  authorId      String         @map("author_id") @db.Uuid
   body          String
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  author        User            @relation(fields: [authorId], references: [id])
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author        User           @relation(fields: [authorId], references: [id])
 
   @@index([applicationId])
   @@map("application_notes")
 }
 
 model ApplicationActivity {
-  id            String          @id @default(uuid()) @db.Uuid
-  applicationId String          @map("application_id") @db.Uuid
-  actorId       String?         @map("actor_id") @db.Uuid
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @map("application_id") @db.Uuid
+  actorId       String?        @map("actor_id") @db.Uuid
   action        String
-  fromStage     String?         @map("from_stage")
-  toStage       String?         @map("to_stage")
+  fromStage     String?        @map("from_stage")
+  toStage       String?        @map("to_stage")
   note          String?
-  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  application   JobApplication  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  actor         User?           @relation(fields: [actorId], references: [id])
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor         User?          @relation(fields: [actorId], references: [id])
 
   @@index([applicationId, createdAt(sort: Desc)])
   @@map("application_activities")
 }
 
 model Airdrop {
-  id            String               @id @default(uuid()) @db.Uuid
-  ownerId       String               @map("owner_id") @db.Uuid
-  title         String
-  slug          String               @unique
-  description   String
-  type          AirdropType          @default(AIRDROP)
-  blockchain    String?
-  tokenName     String?              @map("token_name")
-  rewardAmount  String?              @map("reward_amount")
-  rewardType    String?              @map("reward_type")
-  websiteUrl    String?              @map("website_url")
-  coverImageKey String?              @map("cover_image_key")
-  startDate     DateTime             @map("start_date") @db.Timestamptz(6)
-  endDate       DateTime?            @map("end_date") @db.Timestamptz(6)
-  totalSupply         Decimal?             @map("total_supply") @db.Decimal(20, 8)
-  perParticipantCap   Decimal?             @map("per_participant_cap") @db.Decimal(20, 8)
-  maxParticipants     Int?                 @map("max_participants")
-  requireWalletAddress Boolean             @default(false) @map("require_wallet_address")
-  requireSocialFollow  Boolean             @default(false) @map("require_social_follow")
-  status              PostStatus           @default(DRAFT)
-  viewCount           Int                  @default(0) @map("view_count")
-  publishedAt         DateTime?            @map("published_at") @db.Timestamptz(6)
-  scheduledAt         DateTime?            @map("scheduled_at") @db.Timestamptz(6)
-  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
-  participants  AirdropParticipant[]
-  tasks         AirdropTask[]
-  owner         User                 @relation(fields: [ownerId], references: [id])
+  id                   String               @id @default(uuid()) @db.Uuid
+  ownerId              String               @map("owner_id") @db.Uuid
+  title                String
+  slug                 String               @unique
+  description          String
+  type                 AirdropType          @default(AIRDROP)
+  blockchain           String?
+  tokenName            String?              @map("token_name")
+  rewardAmount         String?              @map("reward_amount")
+  rewardType           String?              @map("reward_type")
+  websiteUrl           String?              @map("website_url")
+  coverImageKey        String?              @map("cover_image_key")
+  startDate            DateTime             @map("start_date") @db.Timestamptz(6)
+  endDate              DateTime?            @map("end_date") @db.Timestamptz(6)
+  totalSupply          Decimal?             @map("total_supply") @db.Decimal(20, 8)
+  perParticipantCap    Decimal?             @map("per_participant_cap") @db.Decimal(20, 8)
+  maxParticipants      Int?                 @map("max_participants")
+  requireWalletAddress Boolean              @default(false) @map("require_wallet_address")
+  requireSocialFollow  Boolean              @default(false) @map("require_social_follow")
+  status               PostStatus           @default(DRAFT)
+  viewCount            Int                  @default(0) @map("view_count")
+  publishedAt          DateTime?            @map("published_at") @db.Timestamptz(6)
+  scheduledAt          DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  participants         AirdropParticipant[]
+  tasks                AirdropTask[]
+  owner                User                 @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -487,33 +502,36 @@ model AirdropParticipant {
 }
 
 model AmbassadorProgram {
-  id              String                  @id @default(uuid()) @db.Uuid
-  ownerId         String                  @map("owner_id") @db.Uuid
-  title           String
-  slug            String                  @unique
-  description     String
-  requirements    String?
-  rewards         String?
-  coverImageKey   String?                 @map("cover_image_key")
-  formFields      Json                    @default("[]") @map("form_fields")
-  startDate       DateTime?               @map("start_date") @db.Timestamptz(6)
-  endDate         DateTime?               @map("end_date") @db.Timestamptz(6)
-  maxParticipants Int?                    @map("max_participants")
-  openSpots               Int?                    @map("open_spots")
-  applicationDeadline     DateTime?               @map("application_deadline") @db.Timestamptz(6)
-  perksAndBenefits       String?                 @map("perks_and_benefits")
-  requiredSkills         String?                 @map("required_skills")
-  regionTags              String[]                @default([]) @map("region_tags")
-  requireApplicationLetter Boolean                @default(false) @map("require_application_letter")
-  status                  PostStatus              @default(DRAFT)
-  viewCount               Int                     @default(0) @map("view_count")
-  publishedAt             DateTime?               @map("published_at") @db.Timestamptz(6)
-  scheduledAt             DateTime?               @map("scheduled_at") @db.Timestamptz(6)
-  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt               DateTime?               @map("deleted_at") @db.Timestamptz(6)
-  applications    AmbassadorApplication[]
-  owner           User                    @relation(fields: [ownerId], references: [id])
+  id                       String                  @id @default(uuid()) @db.Uuid
+  ownerId                  String                  @map("owner_id") @db.Uuid
+  title                    String
+  slug                     String                  @unique
+  description              String
+  requirements             String?
+  category                 String?
+  rewards                  String?
+  rewardAmount             Decimal?                @map("reward_amount") @db.Decimal(20, 8)
+  rewardToken              String?                 @map("reward_token")
+  coverImageKey            String?                 @map("cover_image_key")
+  formFields               Json                    @default("[]") @map("form_fields")
+  startDate                DateTime?               @map("start_date") @db.Timestamptz(6)
+  endDate                  DateTime?               @map("end_date") @db.Timestamptz(6)
+  maxParticipants          Int?                    @map("max_participants")
+  openSpots                Int?                    @map("open_spots")
+  applicationDeadline      DateTime?               @map("application_deadline") @db.Timestamptz(6)
+  perksAndBenefits         String?                 @map("perks_and_benefits")
+  requiredSkills           String?                 @map("required_skills")
+  regionTags               String[]                @default([]) @map("region_tags")
+  requireApplicationLetter Boolean                 @default(false) @map("require_application_letter")
+  status                   PostStatus              @default(DRAFT)
+  viewCount                Int                     @default(0) @map("view_count")
+  publishedAt              DateTime?               @map("published_at") @db.Timestamptz(6)
+  scheduledAt              DateTime?               @map("scheduled_at") @db.Timestamptz(6)
+  createdAt                DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  applications             AmbassadorApplication[]
+  owner                    User                    @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -544,54 +562,53 @@ model AmbassadorApplication {
 
 // Event models removed and merged into Article
 
-
 model Project {
-  id            String              @id @default(uuid()) @db.Uuid
-  ownerId       String              @map("owner_id") @db.Uuid
-  name          String
-  slug          String              @unique
-  description   String
-  logoKey       String?             @map("logo_key")
-  bannerKey     String?             @map("banner_key")
-  category      String?
-  blockchain    String?
-  tokenTicker   String?             @map("token_ticker")
-  websiteUrl    String?             @map("website_url")
-  whitepaperUrl String?             @map("whitepaper_url")
-  whitepaperKey String?             @map("whitepaper_key")
-  introVideoUrl String?             @map("intro_video_url")
-  socialLinks   Json                @default("{}") @map("social_links")
-  tagline       String?
-  launchDate    DateTime?           @map("launch_date") @db.Timestamptz(6)
-  totalRaised   Decimal?            @map("total_raised") @db.Decimal(20, 8)
-  contactAddress String?            @map("contact_address")
-  investors     String?
-  fundingRound  String?           @map("funding_round")
-  fundingDate   DateTime?         @map("funding_date") @db.Timestamptz(6)
-  fundsAllocated String?          @map("funds_allocated")
-  announcementLink String?           @map("announcement_link")
-  auditFirm         String?           @map("audit_firm")
-  auditCompletedAt  DateTime?         @map("audit_completed_at") @db.Timestamptz(6)
-  auditStatus       String?           @map("audit_status")
-  auditCriticalCount Int?             @map("audit_critical_count")
-  auditHighCount     Int?             @map("audit_high_count")
-  auditMediumCount   Int?             @map("audit_medium_count")
-  auditLowCount      Int?             @map("audit_low_count")
-  status        PostStatus          @default(DRAFT)
-  viewCount     Int                 @default(0) @map("view_count")
-  publishedAt   DateTime?           @map("published_at") @db.Timestamptz(6)
-  scheduledAt   DateTime?           @map("scheduled_at") @db.Timestamptz(6)
-  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt     DateTime?           @map("deleted_at") @db.Timestamptz(6)
-  contacts      ProjectContact[]
-  contracts     ProjectContract[]
-  exchanges     ProjectExchange[]
-  funding       ProjectFunding[]
-  teamMembers   ProjectTeamMember[]
-  investorEntries ProjectInvestor[]
-  updates       ProjectUpdate[]
-  owner         User                @relation(fields: [ownerId], references: [id])
+  id                 String              @id @default(uuid()) @db.Uuid
+  ownerId            String              @map("owner_id") @db.Uuid
+  name               String
+  slug               String              @unique
+  description        String
+  logoKey            String?             @map("logo_key")
+  bannerKey          String?             @map("banner_key")
+  category           String?
+  blockchain         String?
+  tokenTicker        String?             @map("token_ticker")
+  websiteUrl         String?             @map("website_url")
+  whitepaperUrl      String?             @map("whitepaper_url")
+  whitepaperKey      String?             @map("whitepaper_key")
+  introVideoUrl      String?             @map("intro_video_url")
+  socialLinks        Json                @default("{}") @map("social_links")
+  tagline            String?
+  launchDate         DateTime?           @map("launch_date") @db.Timestamptz(6)
+  totalRaised        Decimal?            @map("total_raised") @db.Decimal(20, 8)
+  contactAddress     String?             @map("contact_address")
+  investors          String?
+  fundingRound       String?             @map("funding_round")
+  fundingDate        DateTime?           @map("funding_date") @db.Timestamptz(6)
+  fundsAllocated     String?             @map("funds_allocated")
+  announcementLink   String?             @map("announcement_link")
+  auditFirm          String?             @map("audit_firm")
+  auditCompletedAt   DateTime?           @map("audit_completed_at") @db.Timestamptz(6)
+  auditStatus        String?             @map("audit_status")
+  auditCriticalCount Int?                @map("audit_critical_count")
+  auditHighCount     Int?                @map("audit_high_count")
+  auditMediumCount   Int?                @map("audit_medium_count")
+  auditLowCount      Int?                @map("audit_low_count")
+  status             PostStatus          @default(DRAFT)
+  viewCount          Int                 @default(0) @map("view_count")
+  publishedAt        DateTime?           @map("published_at") @db.Timestamptz(6)
+  scheduledAt        DateTime?           @map("scheduled_at") @db.Timestamptz(6)
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  contacts           ProjectContact[]
+  contracts          ProjectContract[]
+  exchanges          ProjectExchange[]
+  funding            ProjectFunding[]
+  teamMembers        ProjectTeamMember[]
+  investorEntries    ProjectInvestor[]
+  updates            ProjectUpdate[]
+  owner              User                @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -688,58 +705,243 @@ model ProjectFunding {
   @@map("project_funding")
 }
 
+// ─── Startup Hub Models (individual-dashboard startup listings) ────────────
+
+enum StartupStage {
+  IDEA
+  WHITEPAPER
+  MVP
+  BETA
+  LIVE
+}
+
+enum StartupTeamStatus {
+  SOLO_FOUNDER
+  EXISTING_TEAM
+}
+
+model StartupListing {
+  id                String              @id @default(uuid()) @db.Uuid
+  ownerId           String              @map("owner_id") @db.Uuid
+  name              String
+  slug              String              @unique
+  category          String?
+  shortDescription  String?             @map("short_description")
+  problemStatement  String?             @map("problem_statement")
+  proposedSolution  String?             @map("proposed_solution")
+  stage             StartupStage?
+  websiteUrl        String?             @map("website_url")
+  githubUrl         String?             @map("github_url")
+  gitbookUrl        String?             @map("gitbook_url")
+  figmaUrl          String?             @map("figma_url")
+  testnetUrl        String?             @map("testnet_url")
+  pitchVideoKey     String?             @map("pitch_video_key")
+  pitchVideoUrl     String?             @map("pitch_video_url")
+  teamStatus        StartupTeamStatus?  @map("team_status")
+  teamSize          Int?                @map("team_size")
+  teamComplete      Boolean             @default(false) @map("team_complete")
+  fundingStatus     String?             @map("funding_status")
+  tokenStatus       String?             @map("token_status")
+  compensationModel String[]            @default([]) @map("compensation_model")
+  timeCommitment    String?             @map("time_commitment")
+  socialLinks       Json                @default("{}") @map("social_links")
+  status            PostStatus          @default(DRAFT)
+  publishedAt       DateTime?           @map("published_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  owner             User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  roles             StartupRole[]
+  teamMembers       StartupTeamMember[]
+  interests         StartupInterest[]
+
+  @@index([ownerId])
+  @@index([status])
+  @@index([category])
+  @@index([stage])
+  @@index([deletedAt])
+  @@map("startup_listings")
+}
+
+model StartupRole {
+  id              String            @id @default(uuid()) @db.Uuid
+  listingId       String            @map("listing_id") @db.Uuid
+  title           String
+  experienceLevel String?           @map("experience_level")
+  employmentType  String?           @map("employment_type")
+  compensation    String?
+  openings        Int               @default(1)
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  listing         StartupListing    @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  interests       StartupInterest[]
+
+  @@index([listingId])
+  @@map("startup_roles")
+}
+
+model StartupTeamMember {
+  id        String         @id @default(uuid()) @db.Uuid
+  listingId String         @map("listing_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  role      String?
+  joinedAt  DateTime       @default(now()) @map("joined_at") @db.Timestamptz(6)
+  listing   StartupListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+  @@index([userId])
+  @@map("startup_team_members")
+}
+
+enum StartupInterestInitiator {
+  CONTRIBUTOR
+  OWNER
+}
+
+enum StartupInterestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+model StartupInterest {
+  id             String                   @id @default(uuid()) @db.Uuid
+  listingId      String                   @map("listing_id") @db.Uuid
+  roleId         String?                  @map("role_id") @db.Uuid
+  contributorId  String                   @map("contributor_id") @db.Uuid
+  initiatedBy    StartupInterestInitiator @map("initiated_by")
+  status         StartupInterestStatus    @default(PENDING)
+  message        String?
+  conversationId String?                  @unique @map("conversation_id") @db.Uuid
+  respondedAt    DateTime?                @map("responded_at") @db.Timestamptz(6)
+  createdAt      DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(6)
+  listing        StartupListing           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  role           StartupRole?             @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  contributor    User                     @relation(fields: [contributorId], references: [id], onDelete: Cascade)
+  conversation   Conversation?            @relation(fields: [conversationId], references: [id])
+
+  @@index([listingId])
+  @@index([contributorId])
+  @@index([status])
+  @@map("startup_interests")
+}
+
+// ─── Contributor Profile Models ─────────────────────────────────────────────
+
+model ContributorProfile {
+  id              String                     @id @default(uuid()) @db.Uuid
+  userId          String                     @unique @map("user_id") @db.Uuid
+  displayName     String?                    @map("display_name")
+  jobTitle        String?                    @map("job_title")
+  coreCategory    String?                    @map("core_category")
+  skills          String[]                   @default([])
+  languages       String[]                   @default([])
+  experienceLevel String?                    @map("experience_level")
+  school          String?
+  portfolioUrl    String?                    @map("portfolio_url")
+  githubUrl       String?                    @map("github_url")
+  availability    String?
+  availableHours  Int?                       @map("available_hours")
+  socialLinks     Json                       @default("{}") @map("social_links")
+  status          PostStatus                 @default(DRAFT)
+  publishedAt     DateTime?                  @map("published_at") @db.Timestamptz(6)
+  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user            User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects        ContributorProject[]
+  achievements    ContributorAchievement[]
+  certifications  ContributorCertification[]
+
+  @@map("contributor_profiles")
+}
+
+model ContributorProject {
+  id          String             @id @default(uuid()) @db.Uuid
+  profileId   String             @map("profile_id") @db.Uuid
+  projectName String             @map("project_name")
+  role        String?
+  link        String?
+  profile     ContributorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("contributor_projects")
+}
+
+model ContributorAchievement {
+  id        String             @id @default(uuid()) @db.Uuid
+  profileId String             @map("profile_id") @db.Uuid
+  text      String
+  profile   ContributorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("contributor_achievements")
+}
+
+model ContributorCertification {
+  id        String             @id @default(uuid()) @db.Uuid
+  profileId String             @map("profile_id") @db.Uuid
+  title     String
+  institute String?
+  profile   ContributorProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+  @@map("contributor_certifications")
+}
+
 model ResearcherProfile {
-  id                String          @id @default(uuid()) @db.Uuid
-  userId            String          @unique @map("user_id") @db.Uuid
-  fullName          String          @map("full_name")
-  affiliation       String?
-  orcid             String?
-  profilePictureKey String?         @map("profile_picture_key")
-  biography         String?
-  phone             String?
-  telegram          String?
-  socialLinks       Json            @default("{}") @map("social_links")
-  education         Json            @default("[]")
-  awards            Json            @default("[]")
-  workExperience    Json            @default("[]") @map("work_experience")
-  visibility        Json            @default("{}")
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                 String                @id @default(uuid()) @db.Uuid
+  userId             String                @unique @map("user_id") @db.Uuid
+  fullName           String                @map("full_name")
+  affiliation        String?
+  orcid              String?
+  profilePictureKey  String?               @map("profile_picture_key")
+  biography          String?
+  phone              String?
+  telegram           String?
+  socialLinks        Json                  @default("{}") @map("social_links")
+  education          Json                  @default("[]")
+  awards             Json                  @default("[]")
+  workExperience     Json                  @default("[]") @map("work_experience")
+  visibility         Json                  @default("{}")
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
   papers             ResearchPaper[]
   educationHistory   ResearcherEducation[]
   awardsHistory      ResearcherAward[]
   linkedInstitutions LinkedInstitution[]
   grants             ResearchGrant[]
   careerRoadmap      CareerRoadmap[]
-  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("researcher_profiles")
 }
 
 model ResearchPaper {
-  id              String            @id @default(uuid()) @db.Uuid
-  researcherId    String            @map("researcher_id") @db.Uuid
-  authorId        String            @map("author_id") @db.Uuid
-  title           String
-  abstract        String?
-  keywords        String[]          @default([])
-  coAuthors       String[]          @default([]) @map("co_authors")
-  paperKey        String            @map("paper_key")
-  publicationDate DateTime?         @map("publication_date") @db.Timestamptz(6)
-  viewCount       Int               @default(0) @map("view_count")
-  downloadCount            Int                  @default(0) @map("download_count")
-  status                   ResearchPaperStatus  @default(DRAFT)
-  documentType             ResearchDocumentType? @map("document_type")
-  privacyLevel             ResearchPrivacyLevel @default(PUBLIC) @map("privacy_level")
+  id                       String                 @id @default(uuid()) @db.Uuid
+  researcherId             String                 @map("researcher_id") @db.Uuid
+  authorId                 String                 @map("author_id") @db.Uuid
+  title                    String
+  abstract                 String?
+  keywords                 String[]               @default([])
+  coAuthors                String[]               @default([]) @map("co_authors")
+  paperKey                 String                 @map("paper_key")
+  publicationDate          DateTime?              @map("publication_date") @db.Timestamptz(6)
+  viewCount                Int                    @default(0) @map("view_count")
+  downloadCount            Int                    @default(0) @map("download_count")
+  status                   ResearchPaperStatus    @default(DRAFT)
+  documentType             ResearchDocumentType?  @map("document_type")
+  privacyLevel             ResearchPrivacyLevel   @default(PUBLIC) @map("privacy_level")
   category                 String?
-  primaryAuthor            String?              @map("primary_author")
-  institutionalAffiliation String?              @map("institutional_affiliation")
-  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt       DateTime?         @map("deleted_at") @db.Timestamptz(6)
-  author          User              @relation(fields: [authorId], references: [id])
-  researcher      ResearcherProfile @relation(fields: [researcherId], references: [id])
-  versions        ResearchPaperVersion[]
+  primaryAuthor            String?                @map("primary_author")
+  institutionalAffiliation String?                @map("institutional_affiliation")
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                DateTime?              @map("deleted_at") @db.Timestamptz(6)
+  author                   User                   @relation(fields: [authorId], references: [id])
+  researcher               ResearcherProfile      @relation(fields: [researcherId], references: [id])
+  versions                 ResearchPaperVersion[]
 
   @@index([researcherId])
   @@index([authorId])
@@ -751,12 +953,17 @@ model ResearchPaper {
 
 model Conversation {
   id                    String                    @id @default(uuid()) @db.Uuid
+  subject               String?
+  category              String?
   createdAt             DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
   ambassadorApplication AmbassadorApplication?
   participants          ConversationParticipant[]
   jobApplication        JobApplication?
+  startupInterest       StartupInterest?
   messages              Message[]
+  article               Article?
+  verificationRequest   VerificationRequest?
 
   @@map("conversations")
 }
@@ -792,18 +999,20 @@ model Message {
 }
 
 model Notification {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  type      String
-  title     String
-  body      String?
-  data      Json      @default("{}")
-  isRead    Boolean   @default(false) @map("is_read")
-  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  type         String
+  title        String
+  body         String?
+  data         Json      @default("{}")
+  isRead       Boolean   @default(false) @map("is_read")
+  readAt       DateTime? @map("read_at") @db.Timestamptz(6)
+  emailPending Boolean   @default(false) @map("email_pending")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRead, createdAt(sort: Desc)])
+  @@index([emailPending])
   @@map("notifications")
 }
 
@@ -969,8 +1178,15 @@ enum AccountStatus {
 
 enum PostStatus {
   DRAFT
+  PENDING_REVIEW
   PUBLISHED
   SCHEDULED
+}
+
+enum ArticleVisibility {
+  PUBLIC
+  UNLISTED
+  PRIVATE
 }
 
 enum CreationType {
@@ -1098,29 +1314,33 @@ model SavedItem {
 }
 
 model UserSettings {
-  id                      String   @id @default(uuid()) @db.Uuid
-  userId                  String   @unique @map("user_id") @db.Uuid
-  timezone                String   @default("UTC")
-  language                String   @default("en")
-  theme                   Theme    @default(DARK)
-  loginAlerts             Boolean  @default(false) @map("login_alerts")
-  publicProfile           Boolean  @default(true) @map("public_profile")
-  showActivityHistory     Boolean  @default(true) @map("show_activity_history")
+  id                       String   @id @default(uuid()) @db.Uuid
+  userId                   String   @unique @map("user_id") @db.Uuid
+  timezone                 String   @default("UTC")
+  language                 String   @default("en")
+  theme                    Theme    @default(DARK)
+  loginAlerts              Boolean  @default(false) @map("login_alerts")
+  publicProfile            Boolean  @default(true) @map("public_profile")
+  showActivityHistory      Boolean  @default(true) @map("show_activity_history")
   // Publisher privacy extensions
-  displayWallet           Boolean  @default(false) @map("display_wallet")
-  showMetrics             Boolean  @default(true) @map("show_metrics")
+  displayWallet            Boolean  @default(false) @map("display_wallet")
+  showMetrics              Boolean  @default(true) @map("show_metrics")
   // Publisher notification preferences
-  contentEngagementAlerts Boolean  @default(true) @map("content_engagement_alerts")
-  platformAnnouncements   Boolean  @default(true) @map("platform_announcements")
-  collaborationInvitations Boolean @default(true) @map("collaboration_invitations")
-  approvedArticlesAlerts  Boolean  @default(true) @map("approved_articles_alerts")
+  contentEngagementAlerts  Boolean  @default(true) @map("content_engagement_alerts")
+  platformAnnouncements    Boolean  @default(true) @map("platform_announcements")
+  collaborationInvitations Boolean  @default(true) @map("collaboration_invitations")
+  approvedArticlesAlerts   Boolean  @default(true) @map("approved_articles_alerts")
+  // Notification global settings
+  notificationsEnabled     Boolean  @default(true) @map("notifications_enabled")
+  quietHoursEnabled        Boolean  @default(false) @map("quiet_hours_enabled")
+  digestEmailsEnabled      Boolean  @default(false) @map("digest_emails_enabled")
   // Publishing references
-  displayAsVerified       Boolean  @default(false) @map("display_as_verified")
-  allowCollaborators      Boolean  @default(true) @map("allow_collaborators")
-  autoPublishArticles     Boolean  @default(false) @map("auto_publish_articles")
-  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayAsVerified        Boolean  @default(false) @map("display_as_verified")
+  allowCollaborators       Boolean  @default(true) @map("allow_collaborators")
+  autoPublishArticles      Boolean  @default(false) @map("auto_publish_articles")
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("user_settings")
 }
@@ -1141,14 +1361,14 @@ model WalletConnection {
 }
 
 model InterviewReschedule {
-  id             String         @id @default(uuid()) @db.Uuid
-  applicationId  String         @map("application_id") @db.Uuid
-  requestedDate  DateTime       @map("requested_date") @db.Timestamptz(6)
-  reason         String?
-  status         String         @default("PENDING")
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
-  application    JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @map("application_id") @db.Uuid
+  requestedDate DateTime       @map("requested_date") @db.Timestamptz(6)
+  reason        String?
+  status        String         @default("PENDING")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  application   JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@index([applicationId])
   @@map("interview_reschedules")
@@ -1200,15 +1420,40 @@ model PublisherBadge {
   @@map("publisher_badges")
 }
 
+model VerificationRequest {
+  id             String                    @id @default(uuid()) @db.Uuid
+  userId         String                    @map("user_id") @db.Uuid
+  status         VerificationRequestStatus @default(PENDING)
+  note           String?
+  rejectReason   String?                   @map("reject_reason")
+  reviewedById   String?                   @map("reviewed_by_id") @db.Uuid
+  reviewedAt     DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  conversationId String?                   @unique @map("conversation_id") @db.Uuid
+  createdAt      DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user           User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation   Conversation?             @relation(fields: [conversationId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+  @@map("verification_requests")
+}
+
+enum VerificationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model PublisherActivity {
-  id          String               @id @default(uuid()) @db.Uuid
-  userId      String               @map("user_id") @db.Uuid
+  id          String                @id @default(uuid()) @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
   type        PublisherActivityType @map("type")
   title       String
   description String?
-  metadata    Json                 @default("{}")
-  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  metadata    Json                  @default("{}")
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("publisher_activities")
