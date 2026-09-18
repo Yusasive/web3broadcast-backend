@@ -4,9 +4,11 @@ import { ConfigService } from "@nestjs/config";
 import { MessagingController } from "./messaging.controller";
 import { MessagingService } from "./messaging.service";
 import { MessagingGateway } from "./messaging.gateway";
+import { NotificationsModule } from "../notifications/notifications.module";
 
 @Module({
   imports: [
+    NotificationsModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

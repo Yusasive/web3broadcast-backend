@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
 import { JSDOM } from "jsdom";
 
@@ -24,9 +25,207 @@ export interface MessageAttachment {
   size: number;
 }
 
+// Fixed UUID for the platform's automated "System" sender — never a real
+// registrant, so conversations with it can be reliably identified and reused.
+const SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000001";
+const SYSTEM_USER_EMAIL = "system@web3broadcast.internal";
+
 @Injectable()
 export class MessagingService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
+
+  private async _ensureSystemUser(): Promise<string> {
+    await this.prisma.user.upsert({
+      where: { id: SYSTEM_USER_ID },
+      update: {},
+      create: {
+        id: SYSTEM_USER_ID,
+        email: SYSTEM_USER_EMAIL,
+        passwordHash: "",
+        role: "ADMIN",
+        status: "ACTIVE",
+        isVerified: true,
+        profile: {
+          create: { displayName: "System", username: "system" },
+        },
+      },
+    });
+    return SYSTEM_USER_ID;
+  }
+
+  // Sends an automated one-way notification from the platform's "System"
+  // sender, reusing a single persistent thread per recipient.
+  async sendSystemMessage(recipientId: string, subject: string, body: string) {
+    const systemUserId = await this._ensureSystemUser();
+
+    let conversation = await this.prisma.conversation.findFirst({
+      where: {
+        category: "SYSTEM_NOTIFICATION",
+        participants: {
+          every: { userId: { in: [systemUserId, recipientId] } },
+        },
+      },
+      include: { participants: true },
+    });
+
+    if (!conversation || conversation.participants.length !== 2) {
+      conversation = await this.prisma.conversation.create({
+        data: {
+          category: "SYSTEM_NOTIFICATION",
+          subject,
+          participants: {
+            createMany: {
+              data: [{ userId: systemUserId }, { userId: recipientId }],
+            },
+          },
+        },
+        include: { participants: true },
+      });
+    } else {
+      // Keep the thread's subject fresh to the latest event, like the UI preview shows.
+      await this.prisma.conversation.update({
+        where: { id: conversation.id },
+        data: { subject },
+      });
+    }
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId: conversation.id,
+        senderId: systemUserId,
+        body: sanitize(body),
+      },
+      include: { sender: { include: { profile: true } } },
+    });
+
+    await this.prisma.conversation.update({
+      where: { id: conversation.id },
+      data: { updatedAt: new Date() },
+    });
+
+    return message;
+  }
+
+  // ─── Editorial review (article-linked conversation) ─────────────────────────
+
+  async postArticleReviewMessage(
+    articleId: string,
+    editorId: string,
+    body: string,
+  ) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId },
+      select: { id: true, title: true, authorId: true, conversationId: true },
+    });
+    if (!article) throw new NotFoundException("Article not found");
+
+    let conversationId = article.conversationId;
+    if (!conversationId) {
+      const conversation = await this.prisma.conversation.create({
+        data: {
+          subject: `Article Review: ${article.title}`,
+          category: "EDITORIAL_REVIEW",
+          participants: {
+            createMany: {
+              data: [
+                { userId: editorId },
+                ...(article.authorId !== editorId
+                  ? [{ userId: article.authorId }]
+                  : []),
+              ],
+            },
+          },
+        },
+      });
+      conversationId = conversation.id;
+      await this.prisma.article.update({
+        where: { id: articleId },
+        data: { conversationId },
+      });
+    }
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId: editorId,
+        body: sanitize(body),
+      },
+      include: { sender: { include: { profile: true } } },
+    });
+
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    });
+
+    this._notifyOtherParticipants(conversationId, editorId, message).catch(
+      () => {},
+    );
+
+    return { conversationId, message };
+  }
+
+  // ─── Account support (verification-request-linked conversation) ─────────────
+
+  async postVerificationMessage(
+    verificationRequestId: string,
+    adminId: string,
+    body: string,
+  ) {
+    const request = await this.prisma.verificationRequest.findUnique({
+      where: { id: verificationRequestId },
+      select: { id: true, userId: true, conversationId: true },
+    });
+    if (!request) throw new NotFoundException("Verification request not found");
+
+    let conversationId = request.conversationId;
+    if (!conversationId) {
+      const conversation = await this.prisma.conversation.create({
+        data: {
+          subject: "Account Verification",
+          category: "ACCOUNT_SUPPORT",
+          participants: {
+            createMany: {
+              data: [
+                { userId: adminId },
+                ...(request.userId !== adminId
+                  ? [{ userId: request.userId }]
+                  : []),
+              ],
+            },
+          },
+        },
+      });
+      conversationId = conversation.id;
+      await this.prisma.verificationRequest.update({
+        where: { id: verificationRequestId },
+        data: { conversationId },
+      });
+    }
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId: adminId,
+        body: sanitize(body),
+      },
+      include: { sender: { include: { profile: true } } },
+    });
+
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { updatedAt: new Date() },
+    });
+
+    this._notifyOtherParticipants(conversationId, adminId, message).catch(
+      () => {},
+    );
+
+    return { conversationId, message };
+  }
 
   async assertParticipant(
     conversationId: string,
@@ -46,6 +245,8 @@ export class MessagingService {
           include: {
             participants: { include: { user: { include: { profile: true } } } },
             messages: { orderBy: { createdAt: "desc" }, take: 1 },
+            article: { select: { id: true, title: true, slug: true } },
+            verificationRequest: { select: { id: true, status: true } },
           },
         },
       },
@@ -54,6 +255,16 @@ export class MessagingService {
 
     return participations.map((p: any) => ({
       conversationId: p.conversationId,
+      subject: p.conversation.subject,
+      category: p.conversation.category,
+      linkedArticle: p.conversation.article
+        ? {
+            id: p.conversation.article.id,
+            title: p.conversation.article.title,
+            slug: p.conversation.article.slug,
+          }
+        : null,
+      verificationStatus: p.conversation.verificationRequest?.status ?? null,
       participants: p.conversation.participants
         .filter((part: any) => part.userId !== userId)
         .map((part: any) => ({
@@ -77,6 +288,16 @@ export class MessagingService {
     });
     if (!participant) throw new ForbiddenException("Not a participant");
 
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: {
+        subject: true,
+        category: true,
+        article: { select: { id: true, title: true, slug: true } },
+        verificationRequest: { select: { id: true, status: true } },
+      },
+    });
+
     const [items, total] = await Promise.all([
       this.prisma.message.findMany({
         where: { conversationId },
@@ -95,6 +316,12 @@ export class MessagingService {
     });
 
     return {
+      conversation: {
+        subject: conversation?.subject ?? null,
+        category: conversation?.category ?? null,
+        linkedArticle: conversation?.article ?? null,
+        verificationStatus: conversation?.verificationRequest?.status ?? null,
+      },
       data: items.reverse(),
       meta: {
         page: query.page,
@@ -132,7 +359,56 @@ export class MessagingService {
       data: { updatedAt: new Date() },
     });
 
+    this._notifyOtherParticipants(conversationId, senderId, message).catch(
+      () => {},
+    );
+
     return message;
+  }
+
+  // Notifies every other participant of a new message, choosing
+  // NEW_INTERNAL_MESSAGES for the conversation's first message and
+  // MESSAGE_REPLIES for every message after that.
+  private async _notifyOtherParticipants(
+    conversationId: string,
+    senderId: string,
+    message: {
+      id: string;
+      body: string;
+      sender: { profile?: { displayName?: string | null } | null };
+    },
+  ) {
+    const [otherParticipants, priorMessageCount] = await Promise.all([
+      this.prisma.conversationParticipant.findMany({
+        where: { conversationId, userId: { not: senderId } },
+        select: { userId: true },
+      }),
+      this.prisma.message.count({
+        where: { conversationId, id: { not: message.id } },
+      }),
+    ]);
+
+    const type =
+      priorMessageCount === 0 ? "NEW_INTERNAL_MESSAGES" : "MESSAGE_REPLIES";
+    const senderName = message.sender.profile?.displayName ?? "Someone";
+    const preview =
+      message.body.length > 140
+        ? `${message.body.slice(0, 140)}…`
+        : message.body;
+
+    await Promise.all(
+      otherParticipants.map((p) =>
+        this.notificationsService
+          .notify(
+            p.userId,
+            type,
+            type === "NEW_INTERNAL_MESSAGES" ? "New message" : "New reply",
+            `${senderName}: ${preview}`,
+            { conversationId },
+          )
+          .catch(() => {}),
+      ),
+    );
   }
 
   async getUnreadCount(userId: string) {
@@ -282,10 +558,20 @@ export class MessagingService {
           "No airdrop participation found for this context",
         );
       recipientId = participation.airdrop.ownerId;
+    } else if (contextType === "PROJECT") {
+      // Direct outreach — no prior participation required, just a published project to message.
+      const project = await this.prisma.project.findFirst({
+        where: { id: contextId, deletedAt: null, status: "PUBLISHED" },
+      });
+      if (!project) throw new NotFoundException("Project not found");
+      recipientId = project.ownerId;
     }
 
     if (!recipientId)
       throw new BadRequestException("Could not determine recipient");
+    if (recipientId === senderId) {
+      throw new BadRequestException("You cannot message yourself");
+    }
 
     // Create conversation if it doesn't exist yet
     if (!conversationId) {
