@@ -4,6 +4,7 @@ import { ConfigService } from "@nestjs/config";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
 import { EmailModule } from "../email/email.module";
+import { NotificationsModule } from "../notifications/notifications.module";
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { EmailModule } from "../email/email.module";
       }),
     }),
     EmailModule,
+    NotificationsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService],

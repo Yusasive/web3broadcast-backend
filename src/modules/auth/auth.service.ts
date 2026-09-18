@@ -15,6 +15,7 @@ import * as OTPAuth from "otpauth";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import {
   RegisterDto,
   RegisterResearcherDto,
@@ -34,6 +35,7 @@ export class AuthService {
     private configService: ConfigService,
     private redisService: RedisService,
     private emailService: EmailService,
+    private notificationsService: NotificationsService,
   ) {}
 
   // ═══════════════════════════════════════════════════════════════
@@ -673,6 +675,18 @@ export class AuthService {
       "Unknown device",
       `${frontendUrl}/settings/security`,
     );
+
+    // In-app record only — the email above is already sent via the
+    // dedicated, specially-templated login-alert flow, so this bypasses
+    // notify()'s own email path to avoid sending a duplicate email.
+    await this.notificationsService
+      .create(
+        user.id,
+        "NEW_LOGIN_ALERTS",
+        "New login detected",
+        "A new sign-in to your account was detected.",
+      )
+      .catch(() => {});
   }
 
   private hashToken(token: string): string {
