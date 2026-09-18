@@ -27,6 +27,15 @@ export class UpdateProfileInfoDto {
   lastName?: string;
 
   @ApiPropertyOptional({
+    description:
+      "Public display name. If omitted, falls back to firstName + lastName.",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  displayName?: string;
+
+  @ApiPropertyOptional({
     description: "Unique username (alphanumeric + underscores)",
   })
   @IsOptional()
@@ -69,7 +78,7 @@ export class UpdateProfileInfoDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @MaxLength(300)
+  @MaxLength(280)
   bio?: string;
 
   @ApiPropertyOptional()
@@ -77,6 +86,12 @@ export class UpdateProfileInfoDto {
   @IsString()
   @MaxLength(100)
   location?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  phone?: string;
 
   @ApiPropertyOptional({ description: "Twitter/X handle (with or without @)" })
   @IsOptional()
@@ -101,6 +116,42 @@ export class UpdateProfileInfoDto {
   @IsString()
   @MaxLength(100)
   telegram?: string;
+
+  @ApiPropertyOptional({ description: "Discord username/ID" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  discord?: string;
+
+  @ApiPropertyOptional({ description: "GitHub username" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  github?: string;
+
+  @ApiPropertyOptional({ description: "Medium username or profile URL" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  medium?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Storage key of an uploaded avatar image (from /storage/presigned-upload)",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  avatarKey?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "Selected preset avatar color (hex or theme token) when no photo is uploaded",
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  avatarColor?: string;
 }
 
 // ─── 2FA ─────────────────────────────────────────────────────────────────────
@@ -113,12 +164,43 @@ export class VerifyTotpDto {
   totpCode: string;
 }
 
+export class SetupEmailOtpDto {
+  @ApiProperty({
+    description: "Current account password, for re-authentication",
+  })
+  @IsString()
+  password: string;
+}
+
+export class VerifyEmailOtpDto {
+  @ApiProperty({ description: "6-digit code sent to the account email" })
+  @IsString()
+  @MinLength(6)
+  @MaxLength(6)
+  code: string;
+}
+
+export class DisableEmailOtpDto {
+  @ApiProperty({
+    description: "Current account password, for re-authentication",
+  })
+  @IsString()
+  password: string;
+}
+
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
 export class ConnectWalletDto {
   @ApiProperty({ description: "Wallet address (EVM-compatible)" })
   @IsString()
   walletAddress: string;
+
+  @ApiProperty({
+    description:
+      "Signature of the nonce message obtained from GET /settings/wallet/nonce, proving ownership of walletAddress",
+  })
+  @IsString()
+  signature: string;
 
   @ApiPropertyOptional({ example: "METAMASK" })
   @IsOptional()
@@ -225,8 +307,8 @@ export class UpdatePublishingReferencesDto {
 // ─── Integrations ─────────────────────────────────────────────────────────────
 
 export class ConnectIntegrationDto {
-  @ApiProperty({ enum: ["twitter", "discord", "github"] })
-  @IsIn(["twitter", "discord", "github"])
+  @ApiProperty({ enum: ["twitter", "discord", "github", "linkedin"] })
+  @IsIn(["twitter", "discord", "github", "linkedin"])
   provider: string;
 
   @ApiProperty({ description: "Username or handle on the provider platform" })

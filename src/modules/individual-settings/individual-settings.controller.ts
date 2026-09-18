@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   HttpCode,
   HttpStatus,
 } from "@nestjs/common";
@@ -19,6 +20,7 @@ import {
   ApiBadRequestResponse,
   ApiUnauthorizedResponse,
   ApiParam,
+  ApiQuery,
   ApiBody,
 } from "@nestjs/swagger";
 import { IndividualSettingsService } from "./individual-settings.service";
@@ -27,6 +29,9 @@ import { CurrentUser, Auth } from "../../common/decorators";
 import {
   UpdateProfileInfoDto,
   VerifyTotpDto,
+  SetupEmailOtpDto,
+  VerifyEmailOtpDto,
+  DisableEmailOtpDto,
   ConnectWalletDto,
   UpdateNotificationPreferenceDto,
   UpdatePreferencesDto,
@@ -58,7 +63,10 @@ export class IndividualSettingsController {
   @ApiOperation({
     summary: "Update profile information",
     description:
-      "Update name, username, bio, and location. Username must be unique and alphanumeric (underscores allowed). All fields are optional — send only the fields you want to change.",
+      "Update name, username, professional title, skills, bio, phone, social links, and avatar. " +
+      "Username must be unique and alphanumeric (underscores allowed). " +
+      "To upload a photo, first call POST /storage/presigned-upload (folder: 'avatars'), upload the file to the " +
+      "returned URL, then send the returned key as avatarKey here. All fields are optional — send only the fields you want to change.",
   })
   @ApiBody({
     schema: {
@@ -77,9 +85,37 @@ export class IndividualSettingsController {
           type: "string",
           example:
             "Web3 developer passionate about DeFi and decentralized governance.",
-          maxLength: 300,
+          maxLength: 280,
         },
         location: { type: "string", example: "Lagos, Nigeria", maxLength: 100 },
+        phone: { type: "string", example: "+2348012345678" },
+        publisherTitle: {
+          type: "string",
+          example: "Community Ambassador",
+          description: "Professional title shown on your profile",
+        },
+        expertiseFocus: {
+          type: "array",
+          items: { type: "string" },
+          example: ["Community Building", "APAC Markets"],
+        },
+        twitter: { type: "string", example: "yusuf_web3" },
+        linkedin: { type: "string", example: "linkedin.com/in/yusuf" },
+        website: { type: "string", example: "https://yusuf.dev" },
+        telegram: { type: "string", example: "yusuf_web3" },
+        discord: { type: "string", example: "yusuf#1234" },
+        github: { type: "string", example: "yusuf-web3" },
+        medium: { type: "string", example: "@yusuf_web3" },
+        avatarKey: {
+          type: "string",
+          example: "avatars/user-123/profile.jpg",
+          description: "Storage key from /storage/presigned-upload",
+        },
+        avatarColor: {
+          type: "string",
+          example: "#EC4899",
+          description: "Selected preset avatar color when no photo is uploaded",
+        },
       },
     },
   })
@@ -179,6 +215,73 @@ export class IndividualSettingsController {
     return this.settingsService.disable2FA(userId, dto.totpCode);
   }
 
+  // ─── 2FA via Email OTP (alternative to authenticator-app TOTP above) ─────────
+
+  @Post("security/2fa/email/setup")
+  @ApiOperation({
+    summary: "Start email-based 2FA setup",
+    description:
+      "Verifies the current password, then sends a 6-digit verification code to the account email. " +
+      "Call /security/2fa/email/enable with that code to activate it.",
+  })
+  @ApiOkResponse({ description: "Verification code sent" })
+  @ApiBadRequestResponse({ description: "Email 2FA already enabled" })
+  @ApiUnauthorizedResponse({ description: "Incorrect password" })
+  async setupEmailOtp(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: SetupEmailOtpDto,
+  ) {
+    return this.settingsService.setupEmailOtp(userId, dto);
+  }
+
+  @Post("security/2fa/email/resend")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Resend the email 2FA verification code",
+    description: "Requires an in-progress setup started via .../email/setup.",
+  })
+  @ApiOkResponse({ description: "Verification code resent" })
+  @ApiBadRequestResponse({
+    description: "No pending setup to resend a code for",
+  })
+  async resendEmailOtp(@CurrentUser("sub") userId: string) {
+    return this.settingsService.resendEmailOtp(userId);
+  }
+
+  @Post("security/2fa/email/enable")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Confirm email 2FA setup",
+    description: "Verifies the emailed code and activates email-based 2FA.",
+  })
+  @ApiOkResponse({ description: "Email 2FA enabled" })
+  @ApiBadRequestResponse({
+    description: "Invalid code or setup not initiated",
+  })
+  async enableEmailOtp(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: VerifyEmailOtpDto,
+  ) {
+    return this.settingsService.enableEmailOtp(userId, dto.code);
+  }
+
+  @Post("security/2fa/email/disable")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Disable email 2FA",
+    description:
+      "Disables email-based 2FA after verifying the current password.",
+  })
+  @ApiOkResponse({ description: "Email 2FA disabled" })
+  @ApiBadRequestResponse({ description: "Email 2FA is not currently enabled" })
+  @ApiUnauthorizedResponse({ description: "Incorrect password" })
+  async disableEmailOtp(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: DisableEmailOtpDto,
+  ) {
+    return this.settingsService.disableEmailOtp(userId, dto.password);
+  }
+
   @Patch("security/login-alerts")
   @ApiOperation({
     summary: "Toggle login alerts",
@@ -215,21 +318,48 @@ export class IndividualSettingsController {
     return this.settingsService.getWallets(userId);
   }
 
+  @Get("wallet/nonce")
+  @ApiOperation({
+    summary: "Get a nonce to sign for wallet verification",
+    description:
+      "Returns a one-time message the client must sign with the target wallet " +
+      "(e.g. via personal_sign / MetaMask). Pass the resulting signature to " +
+      "POST /settings/wallet. The nonce expires after 5 minutes.",
+  })
+  @ApiQuery({
+    name: "walletAddress",
+    description: "EVM-compatible wallet address to verify",
+  })
+  @ApiOkResponse({ description: "Nonce and message to sign returned" })
+  async getWalletNonce(
+    @CurrentUser("sub") userId: string,
+    @Query("walletAddress") walletAddress: string,
+  ) {
+    return this.settingsService.getWalletNonce(userId, walletAddress);
+  }
+
   @Post("wallet")
   @ApiOperation({
     summary: "Connect a wallet",
     description:
-      "Connects an EVM-compatible wallet address to the user account. The first wallet added automatically becomes the primary wallet.",
+      "Connects an EVM-compatible wallet address to the user account, verified " +
+      "via a signed nonce (call GET /settings/wallet/nonce first). The first " +
+      "wallet added automatically becomes the primary wallet.",
   })
   @ApiBody({
     schema: {
       type: "object",
-      required: ["walletAddress"],
+      required: ["walletAddress", "signature"],
       properties: {
         walletAddress: {
           type: "string",
           example: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
           description: "EVM-compatible wallet address",
+        },
+        signature: {
+          type: "string",
+          description:
+            "Signature of the message returned by GET /settings/wallet/nonce",
         },
         walletType: {
           type: "string",
@@ -247,6 +377,9 @@ export class IndividualSettingsController {
   })
   @ApiCreatedResponse({ description: "Wallet connected" })
   @ApiConflictResponse({ description: "Wallet already connected" })
+  @ApiBadRequestResponse({
+    description: "Missing/expired nonce or invalid signature",
+  })
   async connectWallet(
     @CurrentUser("sub") userId: string,
     @Body() dto: ConnectWalletDto,
@@ -279,11 +412,51 @@ export class IndividualSettingsController {
 
   // ─── Notifications ────────────────────────────────────────────────────────────
 
+  @Get("notifications/global")
+  @ApiOperation({
+    summary: "Get global notification settings",
+    description:
+      "Master toggles that apply across all notification types: " +
+      "notificationsEnabled (master switch), quietHoursEnabled (silence 10PM-8AM), " +
+      "digestEmailsEnabled (daily summary instead of individual emails).",
+  })
+  @ApiOkResponse({ description: "Global notification settings returned" })
+  async getNotificationGlobalSettings(@CurrentUser("sub") userId: string) {
+    return this.settingsService.getNotificationGlobalSettings(userId);
+  }
+
+  @Patch("notifications/global")
+  @ApiOperation({ summary: "Update global notification settings" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      properties: {
+        notificationsEnabled: { type: "boolean" },
+        quietHoursEnabled: { type: "boolean" },
+        digestEmailsEnabled: { type: "boolean" },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Global notification settings updated" })
+  async updateNotificationGlobalSettings(
+    @CurrentUser("sub") userId: string,
+    @Body()
+    dto: {
+      notificationsEnabled?: boolean;
+      quietHoursEnabled?: boolean;
+      digestEmailsEnabled?: boolean;
+    },
+  ) {
+    return this.settingsService.updateNotificationGlobalSettings(userId, dto);
+  }
+
   @Get("notifications")
   @ApiOperation({
     summary: "Get notification preferences",
     description:
-      "Returns per-type notification settings: APPLICATION_UPDATES, INTERVIEW_UPDATES, NEW_OPPORTUNITIES, MESSAGES.",
+      "Returns per-type notification settings, each tagged with a `category` " +
+      "(ARTICLE, COMMENT, PROGRAM_ACTIVITY, INTERNAL_MESSAGES, PROFILE_ACCOUNT, " +
+      "SYSTEM) for grouping into UI sections.",
   })
   @ApiOkResponse({ description: "Notification preferences returned" })
   async getNotificationPreferences(@CurrentUser("sub") userId: string) {
@@ -295,28 +468,14 @@ export class IndividualSettingsController {
     summary: "Update a notification preference",
     description:
       "Toggles inApp and/or email delivery for a specific notification type. " +
-      "Individual types: APPLICATION_UPDATES, INTERVIEW_UPDATES, NEW_OPPORTUNITIES, MESSAGES. " +
-      "Researcher/Publisher types: CONTENT_ENGAGEMENT_ALERT, PLATFORM_ANNOUNCEMENTS, COLLABORATION_INVITATIONS, APPROVED_ARTICLES_ALERT.",
+      "See GET /settings/notifications for the full list of supported types.",
   })
   @ApiBody({
     schema: {
       type: "object",
       required: ["type", "inApp", "email"],
       properties: {
-        type: {
-          type: "string",
-          example: "CONTENT_ENGAGEMENT_ALERT",
-          enum: [
-            "APPLICATION_UPDATES",
-            "INTERVIEW_UPDATES",
-            "NEW_OPPORTUNITIES",
-            "MESSAGES",
-            "CONTENT_ENGAGEMENT_ALERT",
-            "PLATFORM_ANNOUNCEMENTS",
-            "COLLABORATION_INVITATIONS",
-            "APPROVED_ARTICLES_ALERT",
-          ],
-        },
+        type: { type: "string", example: "ARTICLE_PUBLISHED" },
         inApp: {
           type: "boolean",
           example: true,
@@ -430,7 +589,7 @@ export class IndividualSettingsController {
       properties: {
         provider: {
           type: "string",
-          enum: ["twitter", "discord", "github"],
+          enum: ["twitter", "discord", "github", "linkedin"],
           example: "twitter",
         },
         username: {
@@ -453,7 +612,7 @@ export class IndividualSettingsController {
   @ApiOperation({ summary: "Disconnect a social integration" })
   @ApiParam({
     name: "provider",
-    description: "Provider name: twitter | discord | github",
+    description: "Provider name: twitter | discord | github | linkedin",
   })
   @ApiOkResponse({ description: "Integration disconnected" })
   @ApiNotFoundResponse({ description: "Integration not connected" })
