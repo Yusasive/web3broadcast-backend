@@ -48,7 +48,7 @@ export class ArticlesController {
   constructor(private readonly articlesService: ArticlesService) {}
 
   @Post()
-  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Create an article" })
   @ApiCreatedResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -89,7 +89,7 @@ export class ArticlesController {
   }
 
   @Patch(":id")
-  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Update own article (author or admin)" })
   @ApiOkResponse({ type: ArticleResponseDto })
   @ApiBadRequestResponse({ description: "Validation error" })
@@ -105,7 +105,7 @@ export class ArticlesController {
   }
 
   @Delete(":id")
-  @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
   @ApiOperation({ summary: "Soft delete article" })
   @ApiOkResponse({ type: DeleteArticleResponseDto })
   @ApiNotFoundResponse({ description: "Article not found" })

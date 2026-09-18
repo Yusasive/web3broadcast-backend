@@ -5,8 +5,10 @@ import {
   BadRequestException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
-import { ArticleType, PostStatus } from "@prisma/client";
+import { ArticleType, PostStatus, ArticleVisibility } from "@prisma/client";
 import { RedisService } from "../../redis/redis.service";
+import { MessagingService } from "../messaging/messaging.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import {
   ArticleQueryDto,
   CreateArticleDto,
@@ -25,6 +27,8 @@ export class ArticlesService {
   constructor(
     private prisma: PrismaService,
     private redisService: RedisService,
+    private messagingService: MessagingService,
+    private notificationsService: NotificationsService,
   ) {}
 
   private readonly articleInclude = {
@@ -60,7 +64,10 @@ export class ArticlesService {
       coverImageKey: data.coverImageKey,
       categoryId: data.categoryId,
       tags: data.tags || [],
+      source: data.source,
+      visibility: data.visibility as ArticleVisibility,
       commentsEnabled: data.commentsEnabled ?? true,
+      allowCommentLinks: data.allowCommentLinks ?? false,
       moderateBeforePublish: data.moderateBeforePublish ?? false,
       status: (data.status as PostStatus) ?? PostStatus.DRAFT,
       eventDate: data.eventDate,
@@ -78,6 +85,7 @@ export class ArticlesService {
         include: this.articleInclude,
       });
       await this.redisService.delPattern("articles:list:*");
+      await this._notifyIfPublished(article);
       return article;
     } catch (err: any) {
       if (err?.code === "P2002") {
@@ -86,10 +94,35 @@ export class ArticlesService {
           include: this.articleInclude,
         });
         await this.redisService.delPattern("articles:list:*");
+        await this._notifyIfPublished(article);
         return article;
       }
       throw err;
     }
+  }
+
+  private async _notifyIfPublished(article: {
+    id: string;
+    title: string;
+    authorId: string;
+    status: PostStatus;
+  }) {
+    if (article.status !== PostStatus.PUBLISHED) return;
+    const body = `Your article "${article.title}" has been approved and published.`;
+    await Promise.all([
+      this.messagingService.sendSystemMessage(
+        article.authorId,
+        "Article Published",
+        body,
+      ),
+      this.notificationsService.notify(
+        article.authorId,
+        "ARTICLE_PUBLISHED",
+        "Article published",
+        body,
+        { articleId: article.id },
+      ),
+    ]);
   }
 
   async findAll(query: ArticleQueryDto, userRole?: string) {
@@ -187,7 +220,10 @@ export class ArticlesService {
         coverImageKey: data.coverImageKey,
         categoryId: data.categoryId,
         tags: data.tags,
+        source: data.source,
+        visibility: data.visibility as ArticleVisibility,
         commentsEnabled: data.commentsEnabled,
+        allowCommentLinks: data.allowCommentLinks,
         moderateBeforePublish: data.moderateBeforePublish,
         status: data.status as PostStatus,
         eventDate: data.eventDate,
@@ -204,6 +240,14 @@ export class ArticlesService {
 
     await this.redisService.del(`articles:detail:${id}`);
     await this.redisService.delPattern("articles:list:*");
+
+    if (
+      article.status !== PostStatus.PUBLISHED &&
+      updated.status === PostStatus.PUBLISHED
+    ) {
+      await this._notifyIfPublished(updated);
+    }
+
     return updated;
   }
 
@@ -373,12 +417,77 @@ export class ArticlesService {
       throw new ForbiddenException("Comments are disabled for this article");
     }
 
-    const status = article.moderateBeforePublish ? "PENDING" : "APPROVED";
+    const spamReason = this._detectLikelySpam(body, article.allowCommentLinks);
+    const status = spamReason
+      ? "FLAGGED"
+      : article.moderateBeforePublish
+        ? "PENDING"
+        : "APPROVED";
 
-    return this.prisma.articleComment.create({
-      data: { articleId, userId, body, parentId, status },
+    const comment = await this.prisma.articleComment.create({
+      data: {
+        articleId,
+        userId,
+        body,
+        parentId,
+        status,
+        flagReason: spamReason ?? undefined,
+        moderatedAt: spamReason ? new Date() : undefined,
+      },
       include: { user: { include: { profile: true } } },
     });
+
+    if (article.authorId !== userId && status !== "FLAGGED") {
+      this.notificationsService
+        .notify(
+          article.authorId,
+          "NEW_COMMENT_RECEIVED",
+          "New comment on your article",
+          `${comment.user.profile?.displayName ?? "Someone"} commented on "${article.title}"`,
+          { articleId, commentId: comment.id },
+        )
+        .catch(() => {});
+    }
+
+    return comment;
+  }
+
+  // Lightweight heuristic — not a real ML/AI model. Flags a comment as
+  // possible spam when it contains a link (and links aren't allowed on the
+  // article) or common spam phrasing. moderatedById is left unset so this
+  // can be distinguished from a human moderator's manual flag.
+  private static readonly SPAM_KEYWORDS = [
+    "free tokens",
+    "airdrop now",
+    "claim now",
+    "click here",
+    "guaranteed profit",
+    "double your",
+    "dm me",
+  ];
+  private static readonly URL_PATTERN =
+    /(https?:\/\/|www\.|bit\.ly\/|tinyurl\.com\/)\S+/i;
+
+  private _detectLikelySpam(
+    body: string,
+    allowCommentLinks: boolean,
+  ): string | null {
+    const hasUrl = ArticlesService.URL_PATTERN.test(body);
+    if (hasUrl && !allowCommentLinks) {
+      return "Auto-flagged: contains a link, which isn't allowed on this article";
+    }
+
+    const lower = body.toLowerCase();
+    const matchedKeyword = ArticlesService.SPAM_KEYWORDS.find((k) =>
+      lower.includes(k),
+    );
+    if (matchedKeyword) {
+      return `Auto-flagged: possible spam (matched "${matchedKeyword}")`;
+    }
+    if (hasUrl) {
+      return "Auto-flagged: possible spam (contains a link)";
+    }
+    return null;
   }
 
   async toggleComments(articleId: string, userId: string, userRole: string) {

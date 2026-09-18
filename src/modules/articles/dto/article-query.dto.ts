@@ -29,8 +29,15 @@ export enum ArticleType {
 
 export enum PostStatus {
   DRAFT = "DRAFT",
+  PENDING_REVIEW = "PENDING_REVIEW",
   PUBLISHED = "PUBLISHED",
   SCHEDULED = "SCHEDULED",
+}
+
+export enum ArticleVisibility {
+  PUBLIC = "PUBLIC",
+  UNLISTED = "UNLISTED",
+  PRIVATE = "PRIVATE",
 }
 
 export class ArticleQueryDto extends PaginationQueryDto {
@@ -108,12 +115,37 @@ export class CreateArticleDto {
   tags?: string[];
 
   @ApiPropertyOptional({
+    description:
+      "Original source of the content, e.g. 'Original' or 'Coindesk'",
+  })
+  @IsString()
+  @IsOptional()
+  source?: string;
+
+  @ApiPropertyOptional({
+    enum: ArticleVisibility,
+    default: ArticleVisibility.PUBLIC,
+    description: "Who can view the published article",
+  })
+  @IsEnum(ArticleVisibility)
+  @IsOptional()
+  visibility?: ArticleVisibility;
+
+  @ApiPropertyOptional({
     description: "Toggle to allow comments",
     default: true,
   })
   @IsBoolean()
   @IsOptional()
   commentsEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Allow links inside comments on this article",
+    default: false,
+  })
+  @IsBoolean()
+  @IsOptional()
+  allowCommentLinks?: boolean;
 
   @ApiPropertyOptional({
     description: "Require moderation before publishing",
@@ -212,10 +244,33 @@ export class UpdateArticleDto {
   @IsOptional()
   tags?: string[];
 
+  @ApiPropertyOptional({
+    description:
+      "Original source of the content, e.g. 'Original' or 'Coindesk'",
+  })
+  @IsString()
+  @IsOptional()
+  source?: string;
+
+  @ApiPropertyOptional({
+    enum: ArticleVisibility,
+    description: "Who can view the published article",
+  })
+  @IsEnum(ArticleVisibility)
+  @IsOptional()
+  visibility?: ArticleVisibility;
+
   @ApiPropertyOptional({ description: "Toggle to allow comments" })
   @IsBoolean()
   @IsOptional()
   commentsEnabled?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Allow links inside comments on this article",
+  })
+  @IsBoolean()
+  @IsOptional()
+  allowCommentLinks?: boolean;
 
   @ApiPropertyOptional({ description: "Require moderation before publishing" })
   @IsBoolean()
@@ -346,6 +401,12 @@ export class ArticleResponseDto {
   @ApiProperty({ type: [String] })
   tags: string[];
 
+  @ApiPropertyOptional()
+  source?: string;
+
+  @ApiProperty({ enum: ArticleVisibility })
+  visibility: ArticleVisibility;
+
   @ApiProperty()
   isFeatured: boolean;
 
@@ -360,6 +421,9 @@ export class ArticleResponseDto {
 
   @ApiProperty()
   commentsEnabled: boolean;
+
+  @ApiProperty()
+  allowCommentLinks: boolean;
 
   @ApiProperty()
   moderateBeforePublish: boolean;
