@@ -163,14 +163,19 @@ export class MessagingController {
     summary: "Compose and send a contextual message",
     description:
       "Creates a new message to the owner of an activity the user participated in " +
-      "(job, airdrop, or ambassador program). Creates a conversation thread if one doesn't already exist.",
+      "(job, airdrop, or ambassador program), or directly to a project team for unsolicited " +
+      "outreach (contextType: PROJECT, contextId: the project's UUID — no prior participation " +
+      "required; search projects via GET /projects?search=). Creates a conversation thread if one doesn't already exist.",
   })
   @ApiBody({
     schema: {
       type: "object",
       required: ["contextType", "contextId", "body"],
       properties: {
-        contextType: { type: "string", enum: ["JOB", "AIRDROP", "AMBASSADOR"] },
+        contextType: {
+          type: "string",
+          enum: ["JOB", "AIRDROP", "AMBASSADOR", "PROJECT"],
+        },
         contextId: { type: "string", format: "uuid" },
         subject: { type: "string" },
         category: { type: "string", description: "Inquiry category" },
@@ -228,7 +233,7 @@ export class MessagingController {
       properties: {
         contextType: {
           type: "string",
-          enum: ["JOB", "AIRDROP", "AMBASSADOR"],
+          enum: ["JOB", "AIRDROP", "AMBASSADOR", "PROJECT"],
           example: "JOB",
         },
         contextId: {
@@ -305,7 +310,7 @@ export class MessagingController {
       properties: {
         contextType: {
           type: "string",
-          enum: ["JOB", "AIRDROP", "AMBASSADOR"],
+          enum: ["JOB", "AIRDROP", "AMBASSADOR", "PROJECT"],
           example: "JOB",
         },
         contextId: { type: "string", format: "uuid" },

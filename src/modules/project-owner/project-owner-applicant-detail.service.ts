@@ -5,7 +5,10 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
-import { AddApplicationNoteDto } from "./dto/project-owner.dto";
+import {
+  AddApplicationNoteDto,
+  ResolveRescheduleDto,
+} from "./dto/project-owner.dto";
 
 const PIPELINE_ORDER = [
   "APPLIED",
@@ -21,6 +24,8 @@ const ACTION_LABELS: Record<string, string> = {
   INTERVIEW_SCHEDULED: "Interview Scheduled",
   CHECKED_IN: "Checked In",
   NOTE_ADDED: "Note Added",
+  RESCHEDULE_APPROVED: "Reschedule Approved",
+  RESCHEDULE_REJECTED: "Reschedule Rejected",
 };
 
 @Injectable()
@@ -54,6 +59,7 @@ export class ProjectOwnerApplicantDetailService {
             },
           },
         },
+        rescheduleRequests: { orderBy: { createdAt: "desc" } },
       },
     });
     if (!app) throw new NotFoundException("Job application not found");
@@ -101,6 +107,7 @@ export class ProjectOwnerApplicantDetailService {
       interviewCheckedIn: app.interviewCheckedIn,
       conversationId: app.conversationId,
       appliedAt: app.createdAt,
+      rescheduleRequests: app.rescheduleRequests,
     };
   }
 
@@ -161,6 +168,65 @@ export class ProjectOwnerApplicantDetailService {
     });
 
     return updated;
+  }
+
+  async resolveReschedule(
+    appId: string,
+    rescheduleId: string,
+    userId: string,
+    dto: ResolveRescheduleDto,
+  ) {
+    const app = await this._getOwnedApplication(appId, userId);
+    const request = app.rescheduleRequests.find((r) => r.id === rescheduleId);
+    if (!request) throw new NotFoundException("Reschedule request not found");
+    if (request.status !== "PENDING") {
+      throw new BadRequestException(
+        "This reschedule request has already been resolved",
+      );
+    }
+
+    if (dto.action === "approve") {
+      const [, updatedRequest] = await this.prisma.$transaction([
+        this.prisma.jobApplication.update({
+          where: { id: appId },
+          data: {
+            interviewDate: request.requestedDate,
+            interviewCheckedIn: false,
+          },
+        }),
+        this.prisma.interviewReschedule.update({
+          where: { id: rescheduleId },
+          data: { status: "APPROVED" },
+        }),
+      ]);
+
+      await this.prisma.applicationActivity.create({
+        data: {
+          applicationId: appId,
+          actorId: userId,
+          action: "RESCHEDULE_APPROVED",
+          note: dto.responseNote ?? null,
+        },
+      });
+
+      return updatedRequest;
+    }
+
+    const updatedRequest = await this.prisma.interviewReschedule.update({
+      where: { id: rescheduleId },
+      data: { status: "REJECTED" },
+    });
+
+    await this.prisma.applicationActivity.create({
+      data: {
+        applicationId: appId,
+        actorId: userId,
+        action: "RESCHEDULE_REJECTED",
+        note: dto.responseNote ?? null,
+      },
+    });
+
+    return updatedRequest;
   }
 
   async listNotes(appId: string, userId: string) {

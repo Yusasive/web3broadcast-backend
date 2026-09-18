@@ -160,6 +160,20 @@ export class AddApplicationNoteDto {
   body: string;
 }
 
+export class ResolveRescheduleDto {
+  @ApiProperty({ enum: ["approve", "reject"] })
+  @IsIn(["approve", "reject"])
+  action: "approve" | "reject";
+
+  @ApiPropertyOptional({
+    description:
+      "Optional note shown to the applicant, e.g. a rejection reason",
+  })
+  @IsOptional()
+  @IsString()
+  responseNote?: string;
+}
+
 export class JobApplicantsQueryDto {
   @ApiPropertyOptional({
     description: "Search by applicant name, username, or job title",

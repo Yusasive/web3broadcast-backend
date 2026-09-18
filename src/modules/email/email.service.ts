@@ -146,6 +146,14 @@ export class EmailService {
     });
   }
 
+  async sendTwoFactorEmailCode(to: string, name: string, code: string) {
+    return this.enqueue(to, "two_factor_email_code", {
+      name,
+      code,
+      expiresIn: "10 minutes",
+    });
+  }
+
   private async enqueue<T extends EmailTemplate>(
     to: string,
     template: T,

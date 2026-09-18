@@ -8,7 +8,8 @@ export type EmailTemplate =
   | "subscriber_notification"
   | "login_alert"
   | "account_deletion"
-  | "application_status_update";
+  | "application_status_update"
+  | "two_factor_email_code";
 
 export interface EmailTemplateData {
   email_verification: { name: string; verifyUrl: string; expiresIn: string };
@@ -53,6 +54,11 @@ export interface EmailTemplateData {
     stage: string;
     message?: string;
     link: string;
+  };
+  two_factor_email_code: {
+    name: string;
+    code: string;
+    expiresIn: string;
   };
 }
 
@@ -313,6 +319,23 @@ export function renderTemplate<T extends EmailTemplate>(
             <a href="${d.link}" style="${btnStyle}">View Application</a>
           </div>
           `,
+        ),
+      };
+    }
+    case "two_factor_email_code": {
+      const d = data as EmailTemplateData["two_factor_email_code"];
+      return {
+        subject: `${d.code} is your Web3Broadcast verification code`,
+        html: wrap(
+          "Two-Factor Verification Code",
+          `
+                    <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">Hi, ${d.name} 👋</h2>
+                    <p style="color:#94a3b8;line-height:1.6;">Use the code below to verify your identity.</p>
+                    <div style="text-align:center;margin:28px 0;">
+                      <span style="display:inline-block;padding:14px 28px;background:#0B1220;border:1px solid #2c3f5a;color:#f1f5f9;font-size:28px;font-weight:700;letter-spacing:8px;">${d.code}</span>
+                    </div>
+                    <p style="color:#64748b;font-size:13px;">This code expires in <strong>${d.expiresIn}</strong>. If you didn't request this code, you can safely ignore this email.</p>
+                `,
         ),
       };
     }

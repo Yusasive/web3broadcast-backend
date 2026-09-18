@@ -37,6 +37,7 @@ import {
   EmailApplicantsDto,
   FlagCommentDto,
   JobApplicantsQueryDto,
+  ResolveRescheduleDto,
   SetInterviewDto,
   UpdateAmbassadorApplicationStatusDto,
   UpdateJobApplicationStageDto,
@@ -250,6 +251,32 @@ export class ProjectOwnerController {
     @CurrentUser("sub") userId: string,
   ) {
     return this.applicantDetailService.checkIn(appId, userId);
+  }
+
+  @Patch("applications/jobs/:id/reschedule/:rescheduleId")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Approve or reject an applicant's interview reschedule request",
+    description:
+      "Approving updates the application's interview date to the requested date " +
+      "and resets the check-in flag. Rejecting leaves the current interview date unchanged.",
+  })
+  @ApiParam({ name: "id", description: "JobApplication UUID" })
+  @ApiParam({ name: "rescheduleId", description: "InterviewReschedule UUID" })
+  @ApiBody({ type: ResolveRescheduleDto })
+  @ApiOkResponse({ description: "Reschedule request resolved" })
+  async resolveReschedule(
+    @Param("id") appId: string,
+    @Param("rescheduleId") rescheduleId: string,
+    @CurrentUser("sub") userId: string,
+    @Body() dto: ResolveRescheduleDto,
+  ) {
+    return this.applicantDetailService.resolveReschedule(
+      appId,
+      rescheduleId,
+      userId,
+      dto,
+    );
   }
 
   @Get("applications/jobs/:id/notes")
