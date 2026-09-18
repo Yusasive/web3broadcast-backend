@@ -18,9 +18,11 @@ export class ArticlesQueryDto {
   @IsString()
   search?: string;
 
-  @ApiPropertyOptional({ enum: ["DRAFT", "PUBLISHED", "SCHEDULED"] })
+  @ApiPropertyOptional({
+    enum: ["DRAFT", "PENDING_REVIEW", "PUBLISHED", "SCHEDULED"],
+  })
   @IsOptional()
-  @IsIn(["DRAFT", "PUBLISHED", "SCHEDULED"])
+  @IsIn(["DRAFT", "PENDING_REVIEW", "PUBLISHED", "SCHEDULED"])
   status?: string;
 
   @ApiPropertyOptional({ default: 1 })
@@ -76,6 +78,13 @@ export class CommentsQueryDto {
   @IsIn(["PENDING", "APPROVED", "FLAGGED", "SPAM"])
   status?: string;
 
+  @ApiPropertyOptional({
+    description: "Search by comment body or commenter username",
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -104,6 +113,11 @@ export class AnalyticsQueryDto {
 }
 
 export class FollowersQueryDto {
+  @ApiPropertyOptional({ description: "Search by username or display name" })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -144,6 +158,15 @@ export class FlagCommentDto {
   @IsOptional()
   @IsString()
   reason?: string;
+}
+
+export class ApplyVerificationDto {
+  @ApiPropertyOptional({
+    description: "Optional note supporting the verification request",
+  })
+  @IsOptional()
+  @IsString()
+  note?: string;
 }
 
 export class UpdatePublishingRefsDto {

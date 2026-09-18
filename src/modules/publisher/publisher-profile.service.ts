@@ -21,6 +21,11 @@ export class PublisherProfileService {
             role: true,
             isVerified: true,
             createdAt: true,
+            walletConnections: {
+              where: { isPrimary: true },
+              select: { walletAddress: true },
+              take: 1,
+            },
             settings: {
               select: {
                 publicProfile: true,
@@ -39,7 +44,9 @@ export class PublisherProfileService {
                 publisherFollowers: true,
                 followingPublishers: true,
                 articles: { where: { status: "PUBLISHED", deletedAt: null } },
-                researchPapers: { where: { deletedAt: null } },
+                researchPapers: {
+                  where: { status: "PUBLISHED", deletedAt: null },
+                },
               },
             },
           },
@@ -83,6 +90,87 @@ export class PublisherProfileService {
       },
     });
 
+    // Published content — recent articles and research papers, merged and sorted
+    const [recentArticles, recentPapers] = await Promise.all([
+      this.prisma.article.findMany({
+        where: {
+          authorId: profile.user.id,
+          status: "PUBLISHED",
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          viewCount: true,
+          publishedAt: true,
+        },
+        orderBy: { publishedAt: "desc" },
+        take: 10,
+      }),
+      this.prisma.researchPaper.findMany({
+        where: {
+          authorId: profile.user.id,
+          status: "PUBLISHED",
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          title: true,
+          viewCount: true,
+          publicationDate: true,
+        },
+        orderBy: { publicationDate: "desc" },
+        take: 10,
+      }),
+    ]);
+
+    const publishedContent = [
+      ...recentArticles.map((a) => ({
+        id: a.id,
+        type: "Article" as const,
+        title: a.title,
+        slug: a.slug,
+        views: a.viewCount,
+        publishedAt: a.publishedAt,
+      })),
+      ...recentPapers.map((p) => ({
+        id: p.id,
+        type: "Research Paper" as const,
+        title: p.title,
+        slug: null,
+        views: p.viewCount,
+        publishedAt: p.publicationDate,
+      })),
+    ]
+      .sort(
+        (a, b) =>
+          new Date(b.publishedAt ?? 0).getTime() -
+          new Date(a.publishedAt ?? 0).getTime(),
+      )
+      .slice(0, 10);
+
+    // Web3 Authority — badges of trust derived from verification, wallet, and output
+    const primaryWallet = profile.user.walletConnections[0]?.walletAddress;
+    const web3Authority = [
+      {
+        label: "Verified Web3 Publisher",
+        achieved: profile.user.isVerified,
+      },
+      {
+        label: "On-chain identity confirmed",
+        achieved: !!primaryWallet,
+      },
+      {
+        label: "Contributor to ecosystem research",
+        achieved: contributions > 0,
+      },
+      {
+        label: "Published multi-network reports",
+        achieved: profile.user._count.researchPapers > 0,
+      },
+    ];
+
     // Is the viewer following this publisher?
     const isFollowing = viewerId
       ? !!(await this.prisma.publisherFollower.findUnique({
@@ -104,9 +192,13 @@ export class PublisherProfileService {
       bio: profile.bio,
       location: profile.location,
       avatarKey: profile.avatarKey,
+      publisherTitle: profile.publisherTitle,
+      tagline: profile.tagline,
+      expertiseFocus: profile.expertiseFocus,
       twitter: profile.twitter,
       linkedin: profile.linkedin,
       website: profile.website,
+      walletAddress: settings?.displayWallet ? (primaryWallet ?? null) : null,
       role: profile.user.role,
       isVerified: profile.user.isVerified,
       displayAsVerified: settings?.displayAsVerified ?? false,
@@ -120,6 +212,8 @@ export class PublisherProfileService {
       },
       badges: profile.user.publisherBadges,
       wallets,
+      publishedContent,
+      web3Authority,
       activityTimeline: activities,
       isFollowing,
     };

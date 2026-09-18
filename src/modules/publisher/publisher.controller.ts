@@ -33,6 +33,7 @@ import { PublisherProfileService } from "./publisher-profile.service";
 import { PublisherSettingsService } from "./publisher-settings.service";
 import {
   AnalyticsQueryDto,
+  ApplyVerificationDto,
   ArticlesQueryDto,
   CommentsQueryDto,
   FlagCommentDto,
@@ -66,13 +67,49 @@ export class PublisherController {
   @ApiOperation({
     summary: "Publisher dashboard overview",
     description:
-      "Returns monthly article KPIs, reader reach, active applications, " +
-      "recent activity timeline, recent articles, and top-performing articles " +
-      "with monthly view and comment breakdowns.",
+      "Returns monthly article KPIs (including total comments), reader reach, " +
+      "active applications, recent activity timeline, recent articles, " +
+      "top-performing articles with monthly view and comment breakdowns, " +
+      "recent program participation, and verification status.",
   })
   @ApiOkResponse({ description: "Dashboard overview returned" })
   async getOverview(@CurrentUser("sub") userId: string) {
     return this.publisherService.getOverview(userId);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // VERIFICATION
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  @Get("verification")
+  @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Get verification status",
+    description:
+      "Returns whether the publisher is verified, has an application pending " +
+      "review, was rejected, or has not applied yet.",
+  })
+  @ApiOkResponse({ description: "Verification status returned" })
+  async getVerificationStatus(@CurrentUser("sub") userId: string) {
+    return this.publisherService.getVerificationStatus(userId);
+  }
+
+  @Post("verification/apply")
+  @HttpCode(HttpStatus.CREATED)
+  @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Apply for verification",
+    description:
+      "Submits a verification request for admin review. Fails if already " +
+      "verified or if a request is already pending.",
+  })
+  @ApiBody({ type: ApplyVerificationDto })
+  @ApiOkResponse({ description: "Verification request submitted" })
+  async applyForVerification(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: ApplyVerificationDto,
+  ) {
+    return this.publisherService.applyForVerification(userId, dto);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
@@ -232,6 +269,21 @@ export class PublisherController {
     );
   }
 
+  @Get("analytics/insights")
+  @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Computed content insight tips",
+    description:
+      "Returns short text insights derived from real performance data " +
+      "(best-performing category vs. average, best day-of-week to publish). " +
+      "Returns an empty list when there isn't enough published content to " +
+      "produce a meaningful comparison.",
+  })
+  @ApiOkResponse({ description: "Content insights returned" })
+  async getInsightsSummary(@CurrentUser("sub") userId: string) {
+    return this.analyticsService.getInsightsSummary(userId);
+  }
+
   @Get("analytics/top-articles")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -281,8 +333,12 @@ export class PublisherController {
   @ApiOperation({
     summary: "Get followers list with KPIs",
     description:
-      "Returns paginated follower list with full profile details and KPI metrics " +
-      "(total, new this month, new last month, growth %).",
+      "Returns paginated follower list (filterable by username/name search) with " +
+      "full profile details, per-follower activity level (HIGH/MEDIUM/LOW, based on " +
+      "likes/comments/saves on the publisher's articles in the last 30 days), a " +
+      "Top Fan flag (10+ all-time interactions), and KPI metrics (total, new today, " +
+      "new this month, new last month, growth %, engagement rate — the % of " +
+      "followers who interacted with the publisher's content in the last 30 days).",
   })
   @ApiOkResponse({ description: "Followers list returned" })
   async getFollowers(
@@ -297,8 +353,9 @@ export class PublisherController {
   @ApiOperation({
     summary: "Audience interest insights",
     description:
-      "Infers follower interests from engagement-weighted article tags and categories. " +
-      "Useful for understanding what content resonates most.",
+      "Infers follower interests from engagement-weighted article tags and categories, " +
+      "each with a percentage share of total weighted engagement. Also returns " +
+      "on-chain audience stats (% of followers with at least one connected wallet).",
   })
   @ApiOkResponse({ description: "Audience interests returned" })
   async getAudienceInterests(@CurrentUser("sub") userId: string) {
@@ -314,8 +371,12 @@ export class PublisherController {
   @ApiOperation({
     summary: "Publisher's participations (programs, grants, airdrops)",
     description:
-      "Lists ambassador program applications and airdrop/bounty/testnet participations. " +
-      "Filter by: active (pending/accepted), completed (finished), rejected (declined/withdrawn).",
+      "Lists ambassador program applications and airdrop/bounty/testnet participations, " +
+      "with a status pill (IN-REVIEW/ACCEPTED/COMPLETED/REJECTED/WITHDRAWN) derived from " +
+      "application status and program end date. Also returns header KPIs (active count, " +
+      "reward totals grouped by token) computed across all participations regardless of " +
+      "the current filter. Filter by: active (pending/accepted), completed (finished), " +
+      "rejected (declined/withdrawn).",
   })
   @ApiQuery({
     name: "status",
@@ -339,8 +400,11 @@ export class PublisherController {
   @ApiOperation({
     summary: "List comments on publisher's articles",
     description:
-      "Returns paginated comments across all publisher articles with commenter profile. " +
-      "Filter by status: PENDING, APPROVED, FLAGGED, SPAM.",
+      "Returns paginated comments across all publisher articles with commenter profile, " +
+      "each flagged with `flaggedByAi` (true when auto-flagged by the spam heuristic " +
+      "rather than a human moderator), plus status counts (pending/approved/flagged/spam/" +
+      "flaggedByAi) for tab badges. Filter by status: PENDING, APPROVED, FLAGGED, SPAM, " +
+      "or search by comment body / commenter username.",
   })
   @ApiQuery({
     name: "status",

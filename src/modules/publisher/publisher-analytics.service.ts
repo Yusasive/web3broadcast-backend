@@ -300,7 +300,7 @@ export class PublisherAnalyticsService {
         viewCount: true,
         likesCount: true,
         publishedAt: true,
-        _count: { select: { comments: true } },
+        _count: { select: { comments: true, saves: true } },
         views: {
           where: { viewedAt: { gte: current } },
           select: { id: true },
@@ -320,8 +320,102 @@ export class PublisherAnalyticsService {
         periodViews: a.views.length,
         likes: a.likesCount,
         comments: a._count.comments,
+        saves: a._count.saves,
+        engagement: a.likesCount + a._count.comments + a._count.saves,
       })),
     };
+  }
+
+  // ─── Content Insights Summary (computed text tips) ───────────────────────────
+
+  async getInsightsSummary(userId: string) {
+    const articleIds = await this._publisherArticleIds(userId);
+
+    if (articleIds.length < 3) return { insights: [] };
+
+    const articles = await this.prisma.article.findMany({
+      where: { id: { in: articleIds }, publishedAt: { not: null } },
+      select: {
+        viewCount: true,
+        publishedAt: true,
+        category: { select: { name: true } },
+      },
+    });
+
+    if (articles.length < 3) return { insights: [] };
+
+    const insights: Array<{ type: string; message: string }> = [];
+    const overallAvg =
+      articles.reduce((s, a) => s + a.viewCount, 0) / articles.length;
+
+    // ── Best-performing category vs. the rest ──
+    const byCategory = new Map<string, number[]>();
+    articles.forEach((a) => {
+      if (!a.category?.name) return;
+      const list = byCategory.get(a.category.name) ?? [];
+      list.push(a.viewCount);
+      byCategory.set(a.category.name, list);
+    });
+
+    if (byCategory.size >= 2 && overallAvg > 0) {
+      let bestCategory: string | null = null;
+      let bestAvg = 0;
+      byCategory.forEach((views, category) => {
+        const avg = views.reduce((s, v) => s + v, 0) / views.length;
+        if (avg > bestAvg) {
+          bestAvg = avg;
+          bestCategory = category;
+        }
+      });
+      if (bestCategory && bestAvg > overallAvg) {
+        const pct = Math.round(((bestAvg - overallAvg) / overallAvg) * 100);
+        if (pct >= 5) {
+          insights.push({
+            type: "TOP_CATEGORY",
+            message: `Articles in ${bestCategory} get ${pct}% more reads than your average.`,
+          });
+        }
+      }
+    }
+
+    // ── Best-performing publish day-of-week ──
+    const DAY_NAMES = [
+      "Sunday",
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+    ];
+    const byDay = new Map<number, number[]>();
+    articles.forEach((a) => {
+      if (!a.publishedAt) return;
+      const day = a.publishedAt.getDay();
+      const list = byDay.get(day) ?? [];
+      list.push(a.viewCount);
+      byDay.set(day, list);
+    });
+
+    if (byDay.size >= 2 && overallAvg > 0) {
+      let bestDay: number | null = null;
+      let bestAvg = 0;
+      byDay.forEach((views, day) => {
+        const avg = views.reduce((s, v) => s + v, 0) / views.length;
+        if (avg > bestAvg) {
+          bestAvg = avg;
+          bestDay = day;
+        }
+      });
+      if (bestDay !== null && bestAvg > overallAvg) {
+        insights.push({
+          type: "BEST_PUBLISH_DAY",
+          message: `Posts published on ${DAY_NAMES[bestDay]} perform best for your audience.`,
+        });
+      }
+    }
+
+    return { insights };
   }
 
   // ─── Private helpers ─────────────────────────────────────────────────────────
