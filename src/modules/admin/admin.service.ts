@@ -8,6 +8,8 @@ import { AccountStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
+import { MessagingService } from "../messaging/messaging.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
 
 @Injectable()
@@ -17,6 +19,8 @@ export class AdminService {
     private redisService: RedisService,
     private emailService: EmailService,
     private configService: ConfigService,
+    private messagingService: MessagingService,
+    private notificationsService: NotificationsService,
   ) {}
 
   // ── User Management ──
@@ -318,6 +322,117 @@ export class AdminService {
     });
 
     return { message: `Content ${action}d successfully` };
+  }
+
+  // ── Editorial Review ──
+
+  async reviewArticle(
+    articleId: string,
+    editorId: string,
+    decision: "APPROVE" | "REQUEST_CHANGES",
+    note?: string,
+  ) {
+    const article = await this.prisma.article.findUnique({
+      where: { id: articleId },
+      select: { id: true, title: true, authorId: true, status: true },
+    });
+    if (!article) throw new NotFoundException("Article not found");
+
+    const newStatus = decision === "APPROVE" ? "PUBLISHED" : "DRAFT";
+    await this.prisma.article.update({
+      where: { id: articleId },
+      data: {
+        status: newStatus,
+        publishedAt: decision === "APPROVE" ? new Date() : undefined,
+      },
+    });
+
+    const defaultMessage =
+      decision === "APPROVE"
+        ? `Your article "${article.title}" has been approved and published.`
+        : `Your article "${article.title}" needs changes before it can be published.`;
+
+    const { conversationId } =
+      await this.messagingService.postArticleReviewMessage(
+        articleId,
+        editorId,
+        note?.trim() ? note : defaultMessage,
+      );
+
+    if (decision === "APPROVE") {
+      await this.notificationsService.notify(
+        article.authorId,
+        "ARTICLE_PUBLISHED",
+        "Article published",
+        defaultMessage,
+        { articleId },
+      );
+    }
+
+    return { articleId, status: newStatus, conversationId };
+  }
+
+  // ── Verification Requests ──
+
+  async getVerificationRequests(status?: string) {
+    return this.prisma.verificationRequest.findMany({
+      where: status ? { status: status as any } : undefined,
+      include: { user: { include: { profile: true } } },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async reviewVerificationRequest(
+    requestId: string,
+    adminId: string,
+    decision: "APPROVED" | "REJECTED",
+    rejectReason?: string,
+  ) {
+    const request = await this.prisma.verificationRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!request) throw new NotFoundException("Verification request not found");
+
+    await this.prisma.verificationRequest.update({
+      where: { id: requestId },
+      data: {
+        status: decision,
+        rejectReason: decision === "REJECTED" ? (rejectReason ?? null) : null,
+        reviewedById: adminId,
+        reviewedAt: new Date(),
+      },
+    });
+
+    if (decision === "APPROVED") {
+      await this.prisma.user.update({
+        where: { id: request.userId },
+        data: { isVerified: true },
+      });
+    }
+
+    const defaultMessage =
+      decision === "APPROVED"
+        ? "Your account has been verified."
+        : `Your verification request was declined.${rejectReason ? ` Reason: ${rejectReason}` : ""}`;
+
+    const { conversationId } =
+      await this.messagingService.postVerificationMessage(
+        requestId,
+        adminId,
+        defaultMessage,
+      );
+
+    await this.notificationsService.notify(
+      request.userId,
+      "PROFILE_VERIFICATION_UPDATES",
+      decision === "APPROVED"
+        ? "Account verified"
+        : "Verification request declined",
+      defaultMessage,
+      { verificationRequestId: requestId },
+    );
+
+    return { requestId, status: decision, conversationId };
   }
 
   // ── Dashboard Analytics ──

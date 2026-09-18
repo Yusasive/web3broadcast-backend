@@ -248,6 +248,84 @@ export class AdminController {
     );
   }
 
+  @Post("articles/:id/review")
+  @ApiOperation({
+    summary: "Review a submitted article",
+    description:
+      "Approves (publishes) or requests changes (returns to draft) on an " +
+      "article, e.g. one submitted for review. Posts a message to the " +
+      "article's editorial review conversation with the given note, or a " +
+      "default message if no note is given.",
+  })
+  @ApiParam({ name: "id", description: "Article UUID" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["decision"],
+      properties: {
+        decision: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"] },
+        note: { type: "string" },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Article reviewed" })
+  @ApiNotFoundResponse({ description: "Article not found" })
+  async reviewArticle(
+    @Param("id") id: string,
+    @Body() data: { decision: "APPROVE" | "REQUEST_CHANGES"; note?: string },
+    @CurrentUser("sub") actorId: string,
+  ) {
+    return this.adminService.reviewArticle(
+      id,
+      actorId,
+      data.decision,
+      data.note,
+    );
+  }
+
+  @Get("verification-requests")
+  @ApiOperation({
+    summary: "List verification requests",
+    description: "Optionally filter by status: PENDING, APPROVED, REJECTED.",
+  })
+  @ApiOkResponse({ description: "Verification requests returned" })
+  async getVerificationRequests(@Query("status") status?: string) {
+    return this.adminService.getVerificationRequests(status);
+  }
+
+  @Patch("verification-requests/:id")
+  @ApiOperation({
+    summary: "Approve or reject a verification request",
+    description:
+      "Approving sets the requester's isVerified flag. Posts a message to " +
+      "the request's account support conversation.",
+  })
+  @ApiParam({ name: "id", description: "Verification request UUID" })
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["decision"],
+      properties: {
+        decision: { type: "string", enum: ["APPROVED", "REJECTED"] },
+        rejectReason: { type: "string" },
+      },
+    },
+  })
+  @ApiOkResponse({ description: "Verification request reviewed" })
+  @ApiNotFoundResponse({ description: "Verification request not found" })
+  async reviewVerificationRequest(
+    @Param("id") id: string,
+    @Body() data: { decision: "APPROVED" | "REJECTED"; rejectReason?: string },
+    @CurrentUser("sub") actorId: string,
+  ) {
+    return this.adminService.reviewVerificationRequest(
+      id,
+      actorId,
+      data.decision,
+      data.rejectReason,
+    );
+  }
+
   @Get("audit-log")
   @ApiOperation({
     summary: "View audit log",
