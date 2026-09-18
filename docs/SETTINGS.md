@@ -85,6 +85,7 @@ All fields are optional. Only the fields provided will be updated.
 | `username` | string | 3–30 chars, `^[a-zA-Z0-9_]+$` | Unique username |
 | `bio` | string | Max 300 chars | Short biography |
 | `location` | string | Max 100 chars | City, country, or region |
+| `displayName` | string | Max 100 chars | Public display name. Optional — if omitted, it's still derived from `firstName + lastName` as before |
 | `publisherTitle` | string | Max 100 chars | Publisher role label shown on public profile (e.g. "Web3 Research Analyst") |
 | `tagline` | string | Max 160 chars | One-line tagline shown beneath the publisher name |
 | `expertiseFocus` | string[] | — | List of topic areas the publisher specialises in (e.g. `["DeFi", "Layer 2"]`) |
@@ -92,6 +93,8 @@ All fields are optional. Only the fields provided will be updated.
 | `linkedin` | string | Max 255 chars | Full LinkedIn profile URL |
 | `website` | string | Max 255 chars | Personal or company website URL |
 | `telegram` | string | Max 255 chars | Telegram handle or invite link |
+
+> **`displayName` behavior:** previously `displayName` was always derived from `firstName + lastName` and could not be set directly. It can now be sent as its own field (e.g. for pen names or handles that differ from the user's legal name). If `displayName` is omitted, the server still falls back to deriving it from `firstName + lastName` when either is provided.
 
 **Response `200`:** Updated `UserProfile` object.
 
@@ -242,7 +245,40 @@ When enabled, the user receives an email alert on every successful login.
 
 ---
 
-### Connect Wallet
+### Connect Wallet — Sign-Then-Connect Flow
+
+> **Breaking change:** `POST /settings/wallet` previously accepted any wallet address string with no proof of ownership. It now requires a `signature` and verifies it server-side, so a caller can no longer add a wallet they don't control. Connecting a wallet is now a two-step flow:
+>
+> 1. **`GET /settings/wallet/nonce`** — request a one-time message to sign for the target address.
+> 2. Sign that exact message with the wallet (e.g. `personal_sign` / MetaMask's `eth_sign`), producing a `signature`.
+> 3. **`POST /settings/wallet`** — send `walletAddress` + `signature` (+ optional `walletType`/`chainId`). The server recovers the signing address from the signature via `ethers.verifyMessage` and rejects the request if it doesn't match `walletAddress`, or if the nonce is missing/expired.
+
+#### Step 1: Get Wallet Nonce
+
+**`GET /settings/wallet/nonce?walletAddress=0x71C7656EC7ab88b098defB751B7401B5f6d8976F`** — 🔒 Bearer Token
+
+Generates a one-time nonce and the exact message the client must sign. The nonce is stored in Redis, keyed by user + wallet address, with a **5-minute TTL**.
+
+**Query Parameters:**
+
+| Param | Type | Required | Description |
+|-------|------|----------|-------------|
+| `walletAddress` | string | Yes | EVM-compatible wallet address to verify |
+
+**Response `200`:**
+```json
+{
+  "nonce": "3f9a2b7e8c1d4f5061a2b3c4d5e6f708",
+  "message": "Sign this message to verify you own this wallet on Web3Broadcast.\n\nWallet: 0x71C7656EC7ab88b098defB751B7401B5f6d8976F\nNonce: 3f9a2b7e8c1d4f5061a2b3c4d5e6f708"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `nonce` | Random one-time value embedded in the message (also usable for display/debugging) |
+| `message` | The exact plaintext to sign with the wallet. Sign it as-is — the server reconstructs the same string to verify the signature |
+
+#### Step 2: Connect Wallet
 
 **`POST /settings/wallet`** — 🔒 Bearer Token
 
@@ -250,6 +286,7 @@ When enabled, the user receives an email alert on every successful login.
 ```json
 {
   "walletAddress": "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+  "signature": "0x9f2c...a1b3",
   "walletType": "METAMASK",
   "chainId": 1
 }
@@ -258,14 +295,23 @@ When enabled, the user receives an email alert on every successful login.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `walletAddress` | string | Yes | EVM-compatible wallet address |
+| `signature` | string | **Yes** | Signature of the `message` returned by `GET /settings/wallet/nonce`, proving ownership of `walletAddress` |
 | `walletType` | string | No | `METAMASK`, `WALLETCONNECT`, `COINBASE`, `OTHER`. Defaults to `METAMASK` |
 | `chainId` | integer | No | Chain ID (1=Ethereum, 137=Polygon, 56=BSC, 43114=Avalanche) |
+
+**Server-side verification:**
+1. Looks up the pending nonce for this user + `walletAddress`; if missing/expired → `400`.
+2. Rebuilds the exact signed message from the stored nonce and recovers the signer address via `ethers.verifyMessage(message, signature)`.
+3. Rejects with `400` if the recovered address doesn't match `walletAddress` (case-insensitive) or if the signature is malformed.
+4. On success, deletes the nonce (single use) and creates the wallet connection.
 
 > Wallet addresses are stored in lowercase. The first wallet connected automatically becomes the primary wallet.
 
 **Response `201`:** The created `WalletConnection` object.
 
 **Error Responses:**
+- `400` — Missing/expired nonce (call `GET /settings/wallet/nonce` first) or invalid signature
+- `400` — Signature does not match the wallet address
 - `409` — Wallet address already connected to this account
 
 ---
@@ -301,36 +347,111 @@ Promotes the specified wallet to primary and demotes all others.
 
 ## 4. Notification Preferences
 
+> **Expanded this session:** the catalog grew from 8 flat types to **~30 types grouped into 6 categories**, each entry now tagged with a `category` for the UI to render as sections. Two new global-toggle endpoints were also added (master switch, quiet hours, digest emails) that sit above the per-type preferences.
+
+### Get Global Notification Settings
+
+**`GET /settings/notifications/global`** — 🔒 Bearer Token
+
+Master toggles that apply across all notification types, independent of the per-type preferences below.
+
+**Response `200`:**
+```json
+{
+  "notificationsEnabled": true,
+  "quietHoursEnabled": false,
+  "digestEmailsEnabled": false
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `notificationsEnabled` | Master switch — when `false`, no notifications (in-app or email) are sent regardless of per-type settings |
+| `quietHoursEnabled` | Silences notifications during quiet hours (10PM–8AM) |
+| `digestEmailsEnabled` | Batches notification emails into a daily digest instead of sending them individually |
+
+---
+
+### Update Global Notification Settings
+
+**`PATCH /settings/notifications/global`** — 🔒 Bearer Token
+
+All fields are optional. Only provided fields are updated.
+
+**Request Body:**
+```json
+{
+  "notificationsEnabled": true,
+  "quietHoursEnabled": true,
+  "digestEmailsEnabled": false
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `notificationsEnabled` | boolean | Master switch for all notifications |
+| `quietHoursEnabled` | boolean | Silence notifications 10PM–8AM |
+| `digestEmailsEnabled` | boolean | Send a daily digest email instead of individual emails |
+
+**Response `200`:** Updated global settings object (same shape as the `GET` response).
+
+---
+
 ### Get Notification Preferences
 
 **`GET /settings/notifications`** — 🔒 Bearer Token
 
-Returns preferences for all supported notification types. Defaults to `inApp: true, email: true` for types not yet configured.
+Returns preferences for all supported notification types, each tagged with a `category` (`ARTICLE`, `COMMENT`, `PROGRAM_ACTIVITY`, `INTERNAL_MESSAGES`, `PROFILE_ACCOUNT`, `SYSTEM`) for grouping into UI sections. Defaults to `inApp: true, email: true` for types not yet configured.
 
 **Response `200`:**
 ```json
 [
-  { "type": "APPLICATION_UPDATES", "inApp": true, "email": true },
-  { "type": "INTERVIEW_UPDATES", "inApp": true, "email": false },
-  { "type": "NEW_OPPORTUNITIES", "inApp": true, "email": false },
-  { "type": "MESSAGES", "inApp": true, "email": true },
-  { "type": "CONTENT_ENGAGEMENT_ALERT", "inApp": true, "email": true },
-  { "type": "PLATFORM_ANNOUNCEMENTS", "inApp": true, "email": false },
-  { "type": "COLLABORATION_INVITATIONS", "inApp": true, "email": true },
-  { "type": "APPROVED_ARTICLES_ALERT", "inApp": true, "email": true }
+  { "type": "APPLICATION_UPDATES", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "INTERVIEW_UPDATES", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": false },
+  { "type": "NEW_OPPORTUNITIES", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": false },
+  { "type": "MESSAGES", "category": "INTERNAL_MESSAGES", "inApp": true, "email": true },
+  { "type": "CONTENT_ENGAGEMENT_ALERT", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "PLATFORM_ANNOUNCEMENTS", "category": "SYSTEM", "inApp": true, "email": false },
+  { "type": "COLLABORATION_INVITATIONS", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "APPROVED_ARTICLES_ALERT", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "ARTICLE_PUBLISHED", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "ARTICLE_REPORTED", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "ARTICLE_REMOVED", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "SCHEDULED_ARTICLE_PUBLISHED", "category": "ARTICLE", "inApp": true, "email": true },
+  { "type": "NEW_COMMENT_RECEIVED", "category": "COMMENT", "inApp": true, "email": true },
+  { "type": "COMMENT_REPORTED", "category": "COMMENT", "inApp": true, "email": true },
+  { "type": "APPLICATION_SUBMITTED", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "APPLICATION_APPROVED", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "APPLICATION_REJECTED", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "PROGRAM_UPDATES", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "ACTIVITY_DEADLINE_REMINDERS", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "PROGRAM_COMPLETION_UPDATES", "category": "PROGRAM_ACTIVITY", "inApp": true, "email": true },
+  { "type": "NEW_INTERNAL_MESSAGES", "category": "INTERNAL_MESSAGES", "inApp": true, "email": true },
+  { "type": "MESSAGE_REPLIES", "category": "INTERNAL_MESSAGES", "inApp": true, "email": true },
+  { "type": "IMPORTANT_ANNOUNCEMENTS", "category": "INTERNAL_MESSAGES", "inApp": true, "email": true },
+  { "type": "PROFILE_VERIFICATION_UPDATES", "category": "PROFILE_ACCOUNT", "inApp": true, "email": true },
+  { "type": "PROFILE_CHANGES", "category": "PROFILE_ACCOUNT", "inApp": true, "email": true },
+  { "type": "PASSWORD_CHANGES", "category": "PROFILE_ACCOUNT", "inApp": true, "email": true },
+  { "type": "NEW_LOGIN_ALERTS", "category": "PROFILE_ACCOUNT", "inApp": true, "email": true },
+  { "type": "PLATFORM_MAINTENANCE", "category": "SYSTEM", "inApp": true, "email": true },
+  { "type": "PLATFORM_UPDATES", "category": "SYSTEM", "inApp": true, "email": true },
+  { "type": "NEW_FEATURES", "category": "SYSTEM", "inApp": true, "email": true },
+  { "type": "SERVICE_INTERRUPTIONS", "category": "SYSTEM", "inApp": true, "email": true }
 ]
 ```
 
-| Notification Type | Audience | Description |
-|-------------------|----------|-------------|
-| `APPLICATION_UPDATES` | All | Status changes on job/ambassador applications |
-| `INTERVIEW_UPDATES` | All | Interview scheduling and reschedule updates |
-| `NEW_OPPORTUNITIES` | All | New jobs and airdrops matching your interests |
-| `MESSAGES` | All | New messages in your conversations |
-| `CONTENT_ENGAGEMENT_ALERT` | Researcher | Downloads, views, and citations on your research papers |
-| `PLATFORM_ANNOUNCEMENTS` | Researcher | Platform-wide news and feature announcements |
-| `COLLABORATION_INVITATIONS` | Researcher | Incoming collaboration requests on papers |
-| `APPROVED_ARTICLES_ALERT` | Researcher | When a submitted article is approved for publication |
+Notification types by category:
+
+| Category | Types |
+|----------|-------|
+| `ARTICLE` | `CONTENT_ENGAGEMENT_ALERT`, `APPROVED_ARTICLES_ALERT`, `ARTICLE_PUBLISHED`, `ARTICLE_REPORTED`, `ARTICLE_REMOVED`, `SCHEDULED_ARTICLE_PUBLISHED` |
+| `COMMENT` | `NEW_COMMENT_RECEIVED`, `COMMENT_REPORTED` |
+| `PROGRAM_ACTIVITY` | `APPLICATION_UPDATES`, `INTERVIEW_UPDATES`, `NEW_OPPORTUNITIES`, `COLLABORATION_INVITATIONS`, `APPLICATION_SUBMITTED`, `APPLICATION_APPROVED`, `APPLICATION_REJECTED`, `PROGRAM_UPDATES`, `ACTIVITY_DEADLINE_REMINDERS`, `PROGRAM_COMPLETION_UPDATES` |
+| `INTERNAL_MESSAGES` | `MESSAGES`, `NEW_INTERNAL_MESSAGES`, `MESSAGE_REPLIES`, `IMPORTANT_ANNOUNCEMENTS` |
+| `PROFILE_ACCOUNT` | `PROFILE_VERIFICATION_UPDATES`, `PROFILE_CHANGES`, `PASSWORD_CHANGES`, `NEW_LOGIN_ALERTS` |
+| `SYSTEM` | `PLATFORM_ANNOUNCEMENTS`, `PLATFORM_MAINTENANCE`, `PLATFORM_UPDATES`, `NEW_FEATURES`, `SERVICE_INTERRUPTIONS` |
+
+> The original 8 types (`APPLICATION_UPDATES` through `APPROVED_ARTICLES_ALERT`) are kept for backward compatibility with existing rows and other modules that already reference them; they've simply been mapped into the new category scheme rather than removed.
 
 ---
 
@@ -351,7 +472,7 @@ Upserts the preference for a single notification type. Call once per type you wa
 
 | Field | Type | Required |
 |-------|------|----------|
-| `type` | string | Yes — one of the 8 types listed above |
+| `type` | string | Yes — one of the ~30 types listed above |
 | `inApp` | boolean | Yes |
 | `email` | boolean | Yes |
 
@@ -447,6 +568,8 @@ Used to connect social accounts for airdrop task verification (e.g. "Follow us o
 
 **`GET /settings/integrations`** — 🔒 Bearer Token
 
+Returns connection status for Twitter/X, Discord, GitHub, and LinkedIn.
+
 **Response `200`:**
 ```json
 {
@@ -460,11 +583,12 @@ Used to connect social accounts for airdrop task verification (e.g. "Follow us o
     "id": "oauth-uuid-2",
     "username": "yusuf-dev",
     "connectedAt": "2026-03-10T08:00:00.000Z"
-  }
+  },
+  "linkedin": null
 }
 ```
 
-Unconnected providers return `null`.
+Unconnected providers return `null`. `linkedin` was added this session alongside `twitter`/`discord`/`github` and always appears in the response (as `null` when not connected).
 
 ---
 
@@ -482,8 +606,10 @@ Unconnected providers return `null`.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `provider` | string | Yes | One of: `twitter`, `discord`, `github` |
+| `provider` | string | Yes | One of: `twitter`, `discord`, `github`, `linkedin` |
 | `username` | string | Yes | Your handle/username on the platform |
+
+> This remains a self-reported handle, not real OAuth — the same mechanism used for `twitter`/`discord`/`github` now also covers `linkedin`.
 
 > If the provider is already connected, this endpoint updates the username rather than creating a duplicate.
 
@@ -506,7 +632,7 @@ Unconnected providers return `null`.
 
 | Param | Values |
 |-------|--------|
-| `provider` | `twitter`, `discord`, `github` |
+| `provider` | `twitter`, `discord`, `github`, `linkedin` |
 
 **Response `200`:**
 ```json

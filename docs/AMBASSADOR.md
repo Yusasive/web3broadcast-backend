@@ -37,7 +37,10 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
   "title": "Web3Broadcast Ambassador Program 2024",
   "description": "Join our global community of Web3 advocates and help spread awareness about decentralized technologies.",
   "requirements": "- Active on social media\n- Passionate about Web3\n- Good communication skills",
+  "category": "Content Creation",
   "rewards": "- Monthly stipend in tokens\n- Exclusive NFTs\n- Early access to features\n- Direct communication with team",
+  "rewardAmount": 500,
+  "rewardToken": "ARB",
   "coverImageKey": "ambassadors/cover-2024.jpg",
   "startDate": "2024-01-01T00:00:00Z",
   "endDate": "2024-12-31T23:59:59Z",
@@ -61,11 +64,16 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
 | Field | Type | Description |
 |-------|------|-------------|
 | `requirements` | string | Program requirements |
-| `rewards` | string | Benefits and rewards |
+| `category` | string | Category/content type this program relates to (e.g. "Content Creation", "Community") |
+| `rewards` | string | Free-text benefits and rewards. Used as a fallback for non-numeric rewards (e.g. `"TBA"`, `"Credential NFT"`) or as human-readable extra detail alongside `rewardAmount`/`rewardToken` |
+| `rewardAmount` | number | Structured numeric reward amount (stored as `Decimal(20, 8)`), e.g. `500` |
+| `rewardToken` | string | Token symbol for `rewardAmount`, e.g. `"ARB"` |
 | `coverImageKey` | string | S3 key for cover image |
 | `startDate` | datetime | Program start date |
 | `endDate` | datetime | Program end date |
 | `maxParticipants` | number | Maximum number of ambassadors |
+
+> **Note:** `rewardAmount`/`rewardToken` are optional structured fields for numeric, on-chain-style rewards. The free-text `rewards` field remains available and should be used when the reward isn't a simple number/token pair (e.g. "TBA", "Credential NFT", or a multi-line list of perks).
 
 **Response:**
 ```json
@@ -77,7 +85,10 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
     "slug": "web3broadcast-ambassador-program-2024",
     "description": "Join our global community...",
     "requirements": "- Active on social media...",
+    "category": "Content Creation",
     "rewards": "- Monthly stipend in tokens...",
+    "rewardAmount": "500",
+    "rewardToken": "ARB",
     "coverImageKey": "ambassadors/cover-2024.jpg",
     "startDate": "2024-01-01T00:00:00.000Z",
     "endDate": "2024-12-31T23:59:59.000Z",
@@ -166,7 +177,10 @@ The Ambassador Programs module allows Web3 projects to create and manage ambassa
     "slug": "web3broadcast-ambassador-program-2024",
     "description": "Join our global community of Web3 advocates...",
     "requirements": "- Active on social media\n- Passionate about Web3",
+    "category": "Content Creation",
     "rewards": "- Monthly stipend in tokens\n- Exclusive NFTs",
+    "rewardAmount": "500",
+    "rewardToken": "ARB",
     "coverImageKey": "ambassadors/cover-2024.jpg",
     "startDate": "2024-01-01T00:00:00.000Z",
     "endDate": "2024-12-31T23:59:59.000Z",
@@ -263,6 +277,8 @@ All ambassador applications include the following standardized fields:
   "message": "Application submitted successfully. The project owner will review your application."
 }
 ```
+
+**Notification:** On submission, the program owner is notified via `notificationsService.notify()` with type `APPLICATION_SUBMITTED` (title: "New ambassador application received"). This uses the standard notification pipeline (respects the recipient's notification preferences) instead of writing directly to the notifications table.
 
 ---
 
@@ -368,6 +384,12 @@ All ambassador applications include the following standardized fields:
 }
 ```
 
+**Notification:** When `status` changes to `selected` or `rejected`, the applicant is notified via `notificationsService.notify()`:
+- `selected` → type `APPLICATION_APPROVED`, title: `Your application to "<program title>" was approved`
+- `rejected` → type `APPLICATION_REJECTED`, title: `Your application to "<program title>" was not selected`
+
+No notification is sent for the `pending` or `shortlisted` transitions.
+
 ---
 
 ### Update Program
@@ -381,9 +403,14 @@ All ambassador applications include the following standardized fields:
 {
   "title": "Updated Ambassador Program Title",
   "description": "Updated description",
+  "category": "Community",
+  "rewardAmount": 750,
+  "rewardToken": "USDC",
   "maxParticipants": 150
 }
 ```
+
+Accepts the same optional fields as create, including `category`, `rewardAmount`, and `rewardToken`.
 
 ---
 
@@ -622,7 +649,10 @@ curl -X POST http://localhost:3000/api/v1/ambassador-programs \
     "title": "Web3Broadcast Ambassador Program 2024",
     "description": "Join our global community of Web3 advocates",
     "requirements": "Active on social media, passionate about Web3",
+    "category": "Content Creation",
     "rewards": "Monthly stipend, exclusive NFTs, early access",
+    "rewardAmount": 500,
+    "rewardToken": "ARB",
     "startDate": "2024-01-01T00:00:00Z",
     "endDate": "2024-12-31T23:59:59Z",
     "maxParticipants": 100
@@ -680,6 +710,15 @@ Program listings are cached for 60 seconds to improve performance. Cache is auto
 ### Soft Deletes
 Deleted programs are soft-deleted (marked with `deletedAt` timestamp) rather than permanently removed from the database.
 
+### Notifications
+Ambassador application events are delivered through the shared `NotificationsService.notify()` pipeline rather than direct `prisma.notification.create()` calls, so recipients' notification preferences are respected.
+
+| Type | Recipient | Trigger |
+|------|-----------|---------|
+| `APPLICATION_SUBMITTED` | Program owner | A user applies to their program (`POST /ambassador-programs/:id/apply`) |
+| `APPLICATION_APPROVED` | Applicant | Owner/admin sets application status to `selected` |
+| `APPLICATION_REJECTED` | Applicant | Owner/admin sets application status to `rejected` |
+
 ---
 
 ## Validation Rules
@@ -712,7 +751,7 @@ A: No, applications cannot be edited after submission. Contact the program owner
 A: Only users with PROJECT_OWNER or ADMIN roles can create ambassador programs.
 
 **Q: How do I know if my application was accepted?**  
-A: You'll receive a notification when your application status changes. Check your notifications or the conversation thread for updates.
+A: You'll receive a notification (`APPLICATION_APPROVED` or `APPLICATION_REJECTED`) when your application status changes to `selected` or `rejected`. Check your notifications or the conversation thread for updates.
 
 ---
 

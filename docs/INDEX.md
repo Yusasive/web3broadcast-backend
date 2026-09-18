@@ -34,6 +34,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
 | Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
 | Project Owner | /project-owner | Project owner dashboard — KPIs (articles, airdrop participants, ambassador applicants, job applications), recent activity, active listings, last applicants, program progress, article management, and unified application management |
+| Startup Hub | /startup-hub | Startup listings and contributor discovery — listings CRUD, roles, team management, contributor profiles, and interest/connection requests |
 
 ## Authentication
 
@@ -88,3 +89,4 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [SETTINGS.md](./SETTINGS.md) — Individual user settings
 - [PUBLISHER.md](./PUBLISHER.md) — Publisher dashboard (KPIs, analytics, articles, followers, comments, participations, public profile, settings)
 - [PROJECT_OWNER.md](./PROJECT_OWNER.md) — Project owner dashboard (KPIs, recent activity, active listings, applicants, program progress, articles, applications)
+- [STARTUP_HUB.md](./STARTUP_HUB.md) — Startup Hub (listings, roles, team management, contributor profiles, interest/connections)

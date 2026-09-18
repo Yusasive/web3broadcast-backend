@@ -10,6 +10,8 @@ Authentication: Bearer Token required on all endpoints
 
 The messaging module provides real-time conversation threads between platform users. Conversations are created automatically when users apply to jobs or ambassador programs, or manually via the compose flow. New messages are pushed to connected clients via WebSocket in real time.
 
+Beyond user-to-user threads, the module also drives three kinds of platform-originated conversations: automated **System** notifications, **editorial review** threads tied to an article, and **account support** threads tied to a verification request. See [System & Platform Conversations](#system--platform-conversations) for details.
+
 ---
 
 ## Table of Contents
@@ -27,6 +29,7 @@ The messaging module provides real-time conversation threads between platform us
   - [List Drafts](#list-drafts)
   - [Update Draft](#update-draft)
   - [Delete Draft](#delete-draft)
+- [System & Platform Conversations](#system--platform-conversations)
 - [WebSocket Events](#websocket-events)
 
 ---
@@ -39,11 +42,21 @@ The messaging module provides real-time conversation threads between platform us
 
 Returns all active conversations for the authenticated user, ordered by most recent message.
 
+Each conversation now carries a `subject` and `category`, and — for platform-originated threads — a `linkedArticle` and/or `verificationStatus`. See [System & Platform Conversations](#system--platform-conversations) for what populates these and the possible `category` values (`SYSTEM_NOTIFICATION`, `EDITORIAL_REVIEW`, `ACCOUNT_SUPPORT`, or `null`/custom for regular user-to-user and compose threads).
+
 **Response `200`:**
 ```json
 [
   {
-    "id": "conv-uuid",
+    "conversationId": "conv-uuid",
+    "subject": "Article Review: How L2 Rollups Work",
+    "category": "EDITORIAL_REVIEW",
+    "linkedArticle": {
+      "id": "article-uuid",
+      "title": "How L2 Rollups Work",
+      "slug": "how-l2-rollups-work"
+    },
+    "verificationStatus": null,
     "participants": [
       { "id": "user-uuid", "displayName": "Alice Johnson", "avatarKey": null }
     ],
@@ -56,6 +69,13 @@ Returns all active conversations for the authenticated user, ordered by most rec
   }
 ]
 ```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `subject` | string \| null | Conversation subject line |
+| `category` | string \| null | `SYSTEM_NOTIFICATION`, `EDITORIAL_REVIEW`, `ACCOUNT_SUPPORT`, or a custom/compose category |
+| `linkedArticle` | object \| null | Present when the thread is an editorial review conversation linked to an article (`id`, `title`, `slug`) |
+| `verificationStatus` | string \| null | Present when the thread is an account-support conversation linked to a verification request (the request's current status) |
 
 ---
 
@@ -94,6 +114,16 @@ Returns a paginated list of messages in the specified conversation thread. Autom
 **Response `200`:**
 ```json
 {
+  "conversation": {
+    "subject": "Article Review: How L2 Rollups Work",
+    "category": "EDITORIAL_REVIEW",
+    "linkedArticle": {
+      "id": "article-uuid",
+      "title": "How L2 Rollups Work",
+      "slug": "how-l2-rollups-work"
+    },
+    "verificationStatus": null
+  },
   "data": [
     {
       "id": "msg-uuid",
@@ -106,6 +136,8 @@ Returns a paginated list of messages in the specified conversation thread. Autom
   "meta": { "page": 1, "limit": 20, "total": 12, "totalPages": 1 }
 }
 ```
+
+The response now includes a top-level `conversation` object alongside the paginated `data`, carrying the same `subject`/`category`/`linkedArticle`/`verificationStatus` fields described in [List Conversations](#list-conversations).
 
 **Error Responses:**
 - `403` — You are not a participant in this conversation
@@ -137,6 +169,8 @@ Sends a new message to the specified conversation. The message is also pushed to
 | `body` | string | Yes | Message text content |
 
 **Response `201`:** The created message object.
+
+Sending a message notifies every other participant in the conversation: `NEW_INTERNAL_MESSAGES` if this is the thread's first message, `MESSAGE_REPLIES` for any message after that. See [System & Platform Conversations](#system--platform-conversations).
 
 **Error Responses:**
 - `400` — Message body is required
@@ -333,6 +367,37 @@ Soft-deletes a draft message. The draft will no longer appear in list results.
 
 **Error Responses:**
 - `404` — Draft not found
+
+---
+
+## System & Platform Conversations
+
+In addition to user-initiated threads, the messaging module models three kinds of platform-originated conversations. All of them are ordinary `Conversation`/`Message` rows and show up through the same `GET /messages` and `GET /messages/:conversationId` endpoints described above — there is no separate API surface for them.
+
+### The System sender
+
+A single reserved user, `System` (fixed id `00000000-0000-0000-0000-000000000001`, email `system@web3broadcast.internal`), represents the platform itself. It is created lazily on first use and can never be registered, logged into, or messaged into existence by a real user.
+
+`sendSystemMessage(recipientId, subject, body)` sends an automated, one-way notice (e.g. "Article Published") from the System user to a recipient. It reuses a single persistent thread per recipient — the `category` is `SYSTEM_NOTIFICATION` — updating the thread's `subject` to reflect the latest event each time it's called, rather than spawning a new conversation per notice.
+
+### Editorial review conversations
+
+`postArticleReviewMessage(articleId, editorId, body)` lets an editor leave feedback on an article. It creates (or reuses) a conversation linked 1:1 to the `Article` via `Article.conversationId`, with `category` `EDITORIAL_REVIEW` and `subject` set to `Article Review: <article title>`. Participants are the editor and the article's author (deduplicated if they're the same user). Subsequent calls for the same article reuse the existing thread.
+
+### Account support conversations
+
+`postVerificationMessage(verificationRequestId, adminId, body)` lets an admin correspond with a user about their verification request. It creates (or reuses) a conversation linked 1:1 to the `VerificationRequest` via `VerificationRequest.conversationId`, with `category` `ACCOUNT_SUPPORT` and `subject` `Account Verification`. Participants are the admin and the request's owner (deduplicated if they're the same user).
+
+Clients can detect these threads via the `category`, `linkedArticle`, and `verificationStatus` fields returned by `GET /messages` and `GET /messages/:conversationId` — e.g. `linkedArticle` is non-null for editorial review threads, and `verificationStatus` is non-null for account support threads.
+
+### New-message notifications
+
+Any message posted via `sendMessage` (`POST /messages/:conversationId`), `postArticleReviewMessage`, or `postVerificationMessage` triggers a notification to every other participant in the conversation:
+
+- **`NEW_INTERNAL_MESSAGES`** — sent when the message is the first one in the thread.
+- **`MESSAGE_REPLIES`** — sent for every message after the first.
+
+The notification body is `"<sender display name>: <message preview>"`, truncated to 140 characters, and includes the `conversationId` in its payload. `sendSystemMessage` does not go through this path — System notices are push-only from the platform and are not expected to generate reply notifications back to the System user. Notification delivery failures are swallowed and never block the message send.
 
 ---
 

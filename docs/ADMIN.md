@@ -16,6 +16,9 @@ The Admin module provides administrative controls for managing users, content mo
   - [List Feature Flags](#list-feature-flags)
   - [Toggle Feature Flag](#toggle-feature-flag)
   - [Moderate Content](#moderate-content)
+  - [Review Article](#review-article)
+  - [List Verification Requests](#list-verification-requests)
+  - [Review Verification Request](#review-verification-request)
 
 ---
 
@@ -226,3 +229,135 @@ Apply a moderation action on content. Records in audit log.
 - `401` — Unauthorized
 - `403` — Insufficient role
 - `404` — Entity not found
+
+---
+
+### Review Article
+
+**`POST /admin/articles/:id/review`** — 🔒 Requires Bearer Token + ADMIN role
+
+Approves (publishes) or requests changes (returns to draft) on an article submitted for review. Posts a message into the article's editorial-review conversation and, on approval, notifies the author.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `id` | string | UUID of the article |
+
+**Request Body:**
+```json
+{
+  "decision": "APPROVE",
+  "note": "Great work, publishing now."
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|--------------|
+| `decision` | string | Yes | `APPROVE` or `REQUEST_CHANGES` |
+| `note` | string | No | Message to post to the editorial-review conversation. If omitted, a default message is used (e.g. `Your article "<title>" has been approved and published.` / `Your article "<title>" needs changes before it can be published.`) |
+
+**Side effects:**
+- `APPROVE` — sets the article's `status` to `PUBLISHED` and `publishedAt` to now; notifies the author (notification type `ARTICLE_PUBLISHED`).
+- `REQUEST_CHANGES` — sets the article's `status` back to `DRAFT`.
+- Both decisions post the note (or the default message) into the article's editorial-review conversation, which itself triggers `NEW_INTERNAL_MESSAGES`/`MESSAGE_REPLIES` notifications.
+
+**Response `200`:**
+```json
+{
+  "articleId": "uuid",
+  "status": "PUBLISHED",
+  "conversationId": "uuid"
+}
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+- `404` — Article not found
+
+---
+
+### List Verification Requests
+
+**`GET /admin/verification-requests`** — 🔒 Requires Bearer Token + ADMIN role
+
+Returns verification requests, optionally filtered by status, including the requesting user's profile.
+
+**Query Parameters:**
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `status` | string | — | Filter by status: `PENDING`, `APPROVED`, `REJECTED` |
+
+**Response `200`:**
+```json
+[
+  {
+    "id": "uuid",
+    "userId": "uuid",
+    "status": "PENDING",
+    "note": "Requesting verification as a project owner",
+    "rejectReason": null,
+    "reviewedById": null,
+    "reviewedAt": null,
+    "conversationId": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "user": {
+      "id": "uuid",
+      "email": "user@example.com",
+      "profile": { "...": "..." }
+    }
+  }
+]
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+
+---
+
+### Review Verification Request
+
+**`PATCH /admin/verification-requests/:id`** — 🔒 Requires Bearer Token + ADMIN role
+
+Approves or rejects a user's verification request. Posts a message into the request's account-support conversation and notifies the requester.
+
+**Path Parameters:**
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `id` | string | UUID of the verification request |
+
+**Request Body:**
+```json
+{
+  "decision": "APPROVED",
+  "rejectReason": "Additional documentation required"
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|--------------|
+| `decision` | string | Yes | `APPROVED` or `REJECTED` |
+| `rejectReason` | string | No | Reason shown to the requester when `decision` is `REJECTED` |
+
+**Side effects:**
+- `APPROVED` — sets `User.isVerified` to `true` for the requesting user.
+- Both decisions update the request's `status`, `reviewedById`, and `reviewedAt`; on `REJECTED`, `rejectReason` is stored (or `null` if none given).
+- Both decisions post a default message (e.g. `Your account has been verified.` / `Your verification request was declined. Reason: ...`) into the request's account-support conversation and notify the requester (notification type `PROFILE_VERIFICATION_UPDATES`).
+
+**Response `200`:**
+```json
+{
+  "requestId": "uuid",
+  "status": "APPROVED",
+  "conversationId": "uuid"
+}
+```
+
+**Error responses:**
+- `401` — Unauthorized
+- `403` — Insufficient role
+- `404` — Verification request not found

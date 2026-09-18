@@ -91,8 +91,16 @@ async function bootstrap() {
       .addTag("Contact", "Contact form")
       .addTag("Pages", "Static pages CMS")
       .addTag("Banners", "Advertisements & banners")
-      .addTag("Messages", "Internal messaging")
-      .addTag("Notifications", "Notifications")
+      .addTag(
+        "Messages",
+        "Internal messaging — direct conversations, contextual compose (job/airdrop/ambassador/project), " +
+          "drafts, and system-generated threads (editorial review, account support, automated notices)",
+      )
+      .addTag(
+        "Notifications",
+        "In-app notifications and per-type delivery preferences (in-app/email), gated by a master switch, " +
+          "quiet hours, and an optional daily digest",
+      )
       .addTag("Storage", "File storage")
       .addTag("Search", "Global search")
       .addTag("Exports", "Data export")
@@ -119,6 +127,12 @@ async function bootstrap() {
         "Project owner dashboard — overview KPIs (articles, airdrop participants, ambassador applicants, job applications), " +
           "recent activity, active listings, last applicants, program progress, " +
           "article management, and unified application management (job pipeline + ambassador status)",
+      )
+      .addTag(
+        "Startup Hub",
+        "Startup listings and contributor discovery — browse/search startups and contributors, " +
+          "manage your own listings and roles, express interest or reach out, accept/decline/withdraw " +
+          "connections, and build a contributor profile",
       )
       .build();
 

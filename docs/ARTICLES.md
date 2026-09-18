@@ -10,6 +10,7 @@ The Articles module is the consolidated content platform for long-form content �
 
 - [Content Types](#content-types)
 - [Post Status](#post-status)
+- [Article Visibility](#article-visibility)
 - [Endpoints](#endpoints)
   - [Create Article](#create-article)
   - [List Articles](#list-articles)
@@ -23,6 +24,9 @@ The Articles module is the consolidated content platform for long-form content �
   - [List Categories](#list-categories)
   - [Comments](#comments)
   - [Toggle Comments](#toggle-comments)
+- [Scheduling](#scheduling)
+- [Comment Moderation](#comment-moderation)
+- [Permissions](#permissions)
 
 ---
 
@@ -48,8 +52,21 @@ The Articles module is the consolidated content platform for long-form content �
 | Status | Description |
 |--------|-------------|
 | `DRAFT` | Saved but not publicly visible |
+| `PENDING_REVIEW` | Submitted and awaiting editorial review before it can be published |
 | `PUBLISHED` | Live and visible in public listings |
 | `SCHEDULED` | Will become live at `scheduledAt` |
+
+Whenever an article's `status` transitions to `PUBLISHED` (on create or update), the author is notified automatically: a system message ("Article Published") is sent via the messaging service and an `ARTICLE_PUBLISHED` notification is fired with the article ID.
+
+---
+
+## Article Visibility
+
+| Visibility | Description |
+|------------|-------------|
+| `PUBLIC` | Default. Visible to everyone in public listings and search |
+| `UNLISTED` | Viewable via direct link but excluded from public listings |
+| `PRIVATE` | Only visible to the author and Admins |
 
 ---
 
@@ -57,9 +74,11 @@ The Articles module is the consolidated content platform for long-form content �
 
 ### Create Article
 
-**`POST /articles`** — 🔒 Requires Bearer Token (PUBLISHER, PROJECT_OWNER, RESEARCHER, or ADMIN)
+**`POST /articles`** — 🔒 Requires Bearer Token (PUBLISHER, PROJECT_OWNER, or ADMIN)
 
 Creates a new article, news post, insight, or event.
+
+> **Permissions note:** the PUBLISHER role is required (and permitted) to create, update, and delete articles. This was previously restricted to PROJECT_OWNER and ADMIN only, which meant publishers could not manage their own articles — that has been fixed; see [Permissions](#permissions) below.
 
 **Request Body:**
 ```json
@@ -71,8 +90,11 @@ Creates a new article, news post, insight, or event.
   "status": "PUBLISHED",
   "categoryId": "uuid",
   "tags": ["ethereum", "scaling", "roadmap"],
+  "source": "Original",
+  "visibility": "PUBLIC",
   "coverImageKey": "articles/the-verge-eth.jpg",
   "commentsEnabled": true,
+  "allowCommentLinks": false,
   "moderateBeforePublish": false,
   "scheduledAt": null
 }
@@ -87,8 +109,11 @@ Creates a new article, news post, insight, or event.
 | `status` | `PostStatus` | No | Defaults to `DRAFT` |
 | `categoryId` | string (UUID) | No | Links to a valid article category |
 | `tags` | string[] | No | Array of tag strings |
+| `source` | string | No | Original source of the content, e.g. `"Original"` or `"Coindesk"` |
+| `visibility` | `ArticleVisibility` | No | Who can view the published article. Defaults to `PUBLIC` |
 | `coverImageKey` | string | No | S3 storage key for the cover image |
 | `commentsEnabled` | boolean | No | Defaults to `true` |
+| `allowCommentLinks` | boolean | No | Allow links inside comments on this article. Defaults to `false`. When `false`, comments containing a link are auto-flagged as spam (see [Comment Moderation](#comment-moderation)) |
 | `moderateBeforePublish` | boolean | No | If `true`, comments require approval before they are visible |
 | `scheduledAt` | datetime | Conditional | Required when `status` is `SCHEDULED` |
 
@@ -100,9 +125,12 @@ Creates a new article, news post, insight, or event.
   "slug": "ethereums-next-upgrade-the-verge",
   "type": "NEWS",
   "status": "PUBLISHED",
+  "visibility": "PUBLIC",
+  "source": "Original",
   "viewCount": 0,
   "likesCount": 0,
   "commentsEnabled": true,
+  "allowCommentLinks": false,
   "createdAt": "2026-01-01T00:00:00.000Z",
   "author": {
     "id": "uuid",
@@ -162,9 +190,11 @@ Returns the full detail of a single article.
 
 ### Update Article
 
-**`PATCH /articles/:id`** — 🔒 Requires Bearer Token (Author or ADMIN)
+**`PATCH /articles/:id`** — 🔒 Requires Bearer Token (PUBLISHER, PROJECT_OWNER, or ADMIN; must be the article's author, or an Admin)
 
-Partially updates an article. Only the article's author or an Admin can edit it. All fields are optional.
+Partially updates an article. Only the article's author or an Admin can edit it. All fields are optional. Supports the same fields as [Create Article](#create-article), including `source`, `visibility`, and `allowCommentLinks`.
+
+Updating `status` to `PUBLISHED` triggers the same author notification described under [Post Status](#post-status) (system message + `ARTICLE_PUBLISHED` notification), regardless of the article's previous status.
 
 **Request Body** (all fields optional):
 ```json
@@ -173,6 +203,9 @@ Partially updates an article. Only the article's author or an Admin can edit it.
   "content": "Updated content...",
   "status": "PUBLISHED",
   "tags": ["updated", "tags"],
+  "source": "Coindesk",
+  "visibility": "UNLISTED",
+  "allowCommentLinks": true,
   "coverImageKey": "articles/new-cover.jpg"
 }
 ```
@@ -187,7 +220,7 @@ Partially updates an article. Only the article's author or an Admin can edit it.
 
 ### Delete Article
 
-**`DELETE /articles/:id`** — 🔒 Requires Bearer Token (Author or ADMIN)
+**`DELETE /articles/:id`** — 🔒 Requires Bearer Token (PUBLISHER, PROJECT_OWNER, or ADMIN; must be the article's author, or an Admin)
 
 Soft-deletes an article (sets `deletedAt`). The article will no longer appear in public listings.
 
@@ -366,6 +399,10 @@ Posts a comment on an article. Supports threaded replies via `parentId`.
 
 **Response `201`:** The created comment object.
 
+Every submitted comment is run through a lightweight spam heuristic before it's saved (see [Comment Moderation](#comment-moderation) for details). Comments that pass are set to `PENDING` or `APPROVED` depending on the article's `moderateBeforePublish` setting; comments that trip the heuristic are set to `FLAGGED` automatically.
+
+When a new, non-spam comment is posted by someone other than the article's author, the author receives a `NEW_COMMENT_RECEIVED` notification. Flagged (likely spam) comments and self-comments do not trigger a notification.
+
 **Error responses:**
 - `400` — Validation error (empty body)
 - `401` — Unauthorized
@@ -408,3 +445,29 @@ When `moderateBeforePublish` is `true` on an article:
 - Newly submitted comments get a `PENDING` status.
 - Pending comments are **not visible** to other users.
 - The article author or an Admin must approve comments via the admin dashboard.
+
+### Automatic Spam Flagging
+
+Every comment is additionally checked by a lightweight heuristic (`_detectLikelySpam`) at creation time — it is a simple keyword/pattern match, not an ML/AI model. A comment is auto-flagged when:
+- It contains a link (`http(s)://`, `www.`, `bit.ly/`, `tinyurl.com/`) **and** the article's `allowCommentLinks` is `false`, or
+- It contains one of a set of common spam phrases (e.g. `"free tokens"`, `"airdrop now"`, `"claim now"`, `"click here"`, `"guaranteed profit"`, `"double your"`, `"dm me"`), or
+- It contains a link at all, even if not otherwise matched.
+
+When triggered, the comment is created with:
+- `status: "FLAGGED"`
+- `flagReason` set to a human-readable explanation (e.g. `"Auto-flagged: contains a link, which isn't allowed on this article"`)
+- `moderatedById` left `null` — this distinguishes an automatic spam flag from a comment a human moderator manually flagged.
+
+Flagged comments do not trigger a `NEW_COMMENT_RECEIVED` notification to the article author, and are not visible to other users until reviewed. Articles that want to allow links in comments can opt in via `allowCommentLinks: true` on create/update.
+
+---
+
+## Permissions
+
+| Action | Allowed roles |
+|--------|---------------|
+| Create article (`POST /articles`) | PUBLISHER, PROJECT_OWNER, ADMIN |
+| Update article (`PATCH /articles/:id`) | PUBLISHER, PROJECT_OWNER, ADMIN — and must be the article's author, or ADMIN |
+| Delete article (`DELETE /articles/:id`) | PUBLISHER, PROJECT_OWNER, ADMIN — and must be the article's author, or ADMIN |
+
+**Fix:** create/update/delete previously only allowed PROJECT_OWNER and ADMIN, which meant publishers could not manage articles they authored. PUBLISHER has been added to all three endpoints' allowed roles.

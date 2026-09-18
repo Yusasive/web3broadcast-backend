@@ -12,13 +12,14 @@ Required role: `PUBLISHER` or `ADMIN` (unless marked 🌐 Public)
 The Publisher module powers every tab of the publisher dashboard. It is organized into:
 
 1. [Dashboard Overview](#1-dashboard-overview)
-2. [Public Profile](#2-public-profile)
-3. [Articles Management](#3-articles-management)
-4. [Analytics](#4-analytics)
-5. [Followers](#5-followers)
-6. [Participations](#6-participations)
-7. [Comments Moderation](#7-comments-moderation)
-8. [Publisher Settings](#8-publisher-settings)
+2. [Verification](#2-verification)
+3. [Public Profile](#3-public-profile)
+4. [Articles Management](#4-articles-management)
+5. [Analytics](#5-analytics)
+6. [Followers](#6-followers)
+7. [Participations](#7-participations)
+8. [Comments Moderation](#8-comments-moderation)
+9. [Publisher Settings](#9-publisher-settings)
 
 > **Shared tabs** (Messages, Notifications bell, Account & Security, Wallet, Preferences, Integrations, Appearance, Danger Zone) are served by existing modules:
 > - Messages → `/api/v1/messages` — see [MESSAGING.md](./MESSAGING.md)
@@ -33,7 +34,7 @@ The Publisher module powers every tab of the publisher dashboard. It is organize
 
 🔒 Bearer Token | Role: PUBLISHER, ADMIN
 
-Returns KPI cards, activity timeline, recent articles, and top-performing articles.
+Returns KPI cards, activity timeline, recent articles, top-performing articles, recent program participation, and verification status.
 
 **Response `200`:**
 ```json
@@ -46,6 +47,7 @@ Returns KPI cards, activity timeline, recent articles, and top-performing articl
     },
     "readerReach": 1284,
     "totalPostsPublished": 42,
+    "totalComments": 312,
     "activeApplications": 2
   },
   "recentActivities": [
@@ -82,7 +84,22 @@ Returns KPI cards, activity timeline, recent articles, and top-performing articl
       "likes": 31,
       "publishedAt": "2026-05-14T09:00:00.000Z"
     }
-  ]
+  ],
+  "programParticipation": [
+    {
+      "id": "uuid",
+      "programId": "uuid",
+      "title": "Web3 Africa Ambassador Program",
+      "slug": "web3-africa-ambassador",
+      "status": "ACCEPTED",
+      "appliedAt": "2026-03-28T12:00:00.000Z"
+    }
+  ],
+  "verification": {
+    "status": "PENDING",
+    "appliedAt": "2026-05-10T08:00:00.000Z",
+    "reviewedAt": null
+  }
 }
 ```
 
@@ -95,11 +112,88 @@ Returns KPI cards, activity timeline, recent articles, and top-performing articl
 | `articles.total` | All-time published article count |
 | `readerReach` | Total distinct unique readers (deduped by IP) across all articles |
 | `totalPostsPublished` | Same as `articles.total` |
+| `totalComments` | Total (non-deleted) comments across all of the publisher's articles |
 | `activeApplications` | Open ambassador/program applications (status: pending or accepted) |
+
+**`programParticipation`** — the 5 most recent ambassador program applications, each with a UI-facing `status` label derived the same way as the [Participations](#7-participations) tab: `IN-REVIEW` (pending), `ACCEPTED`, `REJECTED`, or `WITHDRAWN`.
+
+**`verification`** — the publisher's current verification state. `status` is one of `VERIFIED`, `PENDING`, `REJECTED`, or `NOT_APPLIED`. See [Verification](#2-verification) for the dedicated endpoints.
 
 ---
 
-## 2. Public Profile
+## 2. Verification
+
+### GET /publisher/verification
+
+🔒 Bearer Token | Role: PUBLISHER, ADMIN
+
+Returns whether the publisher is verified, has an application pending review, was rejected, or has not applied yet.
+
+**Response `200`** (verified):
+```json
+{ "status": "VERIFIED", "appliedAt": null, "reviewedAt": null }
+```
+
+**Response `200`** (pending):
+```json
+{
+  "status": "PENDING",
+  "appliedAt": "2026-05-10T08:00:00.000Z",
+  "reviewedAt": null,
+  "rejectReason": null
+}
+```
+
+**Response `200`** (rejected):
+```json
+{
+  "status": "REJECTED",
+  "appliedAt": "2026-04-01T08:00:00.000Z",
+  "reviewedAt": "2026-04-05T09:00:00.000Z",
+  "rejectReason": "Insufficient published work to verify authorship"
+}
+```
+
+**Response `200`** (never applied):
+```json
+{ "status": "NOT_APPLIED", "appliedAt": null, "reviewedAt": null }
+```
+
+---
+
+### POST /publisher/verification/apply
+
+🔒 Bearer Token | Role: PUBLISHER, ADMIN
+
+Submits a verification request for admin review. Fails with `400` if the publisher is already verified or already has a request pending review.
+
+**Body:**
+```json
+{ "note": "I publish weekly DeFi research and have 5 years of on-chain analysis experience." }
+```
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `note` | string | No | Optional note supporting the verification request |
+
+**Response `201`:** The created verification request record.
+```json
+{
+  "id": "uuid",
+  "userId": "uuid",
+  "status": "PENDING",
+  "note": "I publish weekly DeFi research and have 5 years of on-chain analysis experience.",
+  "reviewedAt": null,
+  "rejectReason": null,
+  "createdAt": "2026-05-10T08:00:00.000Z"
+}
+```
+
+> Admin review of verification requests is documented in [ADMIN.md](./ADMIN.md).
+
+---
+
+## 3. Public Profile
 
 ### GET /publisher/profile/:username
 
@@ -120,9 +214,13 @@ Returns a publisher's public-facing profile. Respects `publicProfile` privacy se
   "bio": "Web3 developer and DeFi researcher.",
   "location": "Lagos, Nigeria",
   "avatarKey": "avatars/uuid.jpg",
+  "publisherTitle": "Senior DeFi Analyst",
+  "tagline": "Making on-chain data make sense.",
+  "expertiseFocus": ["DeFi", "Layer 2", "zkEVM"],
   "twitter": "@yusuf_web3",
   "linkedin": "https://linkedin.com/in/yusuf",
   "website": "https://yusuf.dev",
+  "walletAddress": "0x71C7...",
   "role": "PUBLISHER",
   "isVerified": true,
   "displayAsVerified": true,
@@ -141,6 +239,30 @@ Returns a publisher's public-facing profile. Respects `publicProfile` privacy se
   "wallets": [
     { "walletAddress": "0x71C7...", "walletType": "METAMASK", "isPrimary": true }
   ],
+  "publishedContent": [
+    {
+      "id": "uuid",
+      "type": "Article",
+      "title": "Understanding zkEVM",
+      "slug": "understanding-zkevm",
+      "views": 540,
+      "publishedAt": "2026-05-14T09:00:00.000Z"
+    },
+    {
+      "id": "uuid",
+      "type": "Research Paper",
+      "title": "State of Layer 2 Q2 2026",
+      "slug": null,
+      "views": 210,
+      "publishedAt": "2026-04-20T00:00:00.000Z"
+    }
+  ],
+  "web3Authority": [
+    { "label": "Verified Web3 Publisher", "achieved": true },
+    { "label": "On-chain identity confirmed", "achieved": true },
+    { "label": "Contributor to ecosystem research", "achieved": true },
+    { "label": "Published multi-network reports", "achieved": true }
+  ],
   "activityTimeline": [
     {
       "id": "uuid",
@@ -153,8 +275,11 @@ Returns a publisher's public-facing profile. Respects `publicProfile` privacy se
 }
 ```
 
-> `wallets` is only included when the publisher has `displayWallet: true`.  
-> `activityTimeline` is only included when `showActivityHistory: true`.
+> `wallets` is only included when the publisher has `displayWallet: true`. `walletAddress` (the primary wallet) is also gated by `displayWallet` and is `null` otherwise.  
+> `activityTimeline` is only included when `showActivityHistory: true`.  
+> `publisherTitle`, `tagline`, and `expertiseFocus` are free-text profile fields the publisher sets themselves (see [SETTINGS.md](./SETTINGS.md)).  
+> `publishedContent` merges the publisher's 10 most recent published articles and research papers, sorted by publish date.  
+> `web3Authority` is a fixed checklist of trust signals: verification status, a connected wallet, at least one accepted ambassador program participation, and at least one published research paper.
 
 ---
 
@@ -171,7 +296,7 @@ Toggles follow/unfollow. Automatically logs a `FOLLOWER_MILESTONE` activity when
 
 ---
 
-## 3. Articles Management
+## 4. Articles Management
 
 ### GET /publisher/articles
 
@@ -184,7 +309,7 @@ Lists all articles owned by the authenticated publisher with search and status f
 | Param | Type | Values | Description |
 |---|---|---|---|
 | `search` | string | any | Filter by title or summary |
-| `status` | string | `DRAFT`, `PUBLISHED`, `SCHEDULED` | Filter by status |
+| `status` | string | `DRAFT`, `PENDING_REVIEW`, `PUBLISHED`, `SCHEDULED` | Filter by status |
 | `page` | integer | ≥1 | Page number (default: 1) |
 | `limit` | integer | 1–50 | Results per page (default: 20) |
 
@@ -212,9 +337,9 @@ Lists all articles owned by the authenticated publisher with search and status f
 
 ---
 
-## 4. Analytics
+## 5. Analytics
 
-All analytics endpoints accept a `period` query param: `7d`, `30d` (default), `90d`, `12m`.
+All analytics endpoints accept a `period` query param: `7d`, `30d` (default), `90d`, `12m`, except [`GET /publisher/analytics/insights`](#get-publisheranalyticsinsights), which is not period-scoped.
 
 ---
 
@@ -308,11 +433,40 @@ Engagement breakdown into comments, likes, saves, and shares.
 
 ---
 
+### GET /publisher/analytics/insights
+
+🔒 Bearer Token | Role: PUBLISHER, ADMIN
+
+Returns short, computed text tips derived from the publisher's real performance data — e.g. which category outperforms their average, and which day of the week their posts do best on. Not period-scoped, and takes no query params. Returns an empty `insights` array when there isn't enough published content (fewer than 3 published articles) to produce a meaningful comparison.
+
+**Response `200`:**
+```json
+{
+  "insights": [
+    {
+      "type": "TOP_CATEGORY",
+      "message": "Articles in Technology get 34% more reads than your average."
+    },
+    {
+      "type": "BEST_PUBLISH_DAY",
+      "message": "Posts published on Tuesday perform best for your audience."
+    }
+  ]
+}
+```
+
+| `type` | Meaning |
+|---|---|
+| `TOP_CATEGORY` | The best-performing category beats the publisher's overall average view count by 5%+ |
+| `BEST_PUBLISH_DAY` | The day of week with the highest average views among published articles |
+
+---
+
 ### GET /publisher/analytics/top-articles
 
 🔒 Bearer Token | Role: PUBLISHER, ADMIN
 
-Top 10 articles ranked by all-time view count, with period-specific view count.
+Top 10 articles ranked by all-time view count, with period-specific view count, saves, and a combined engagement score.
 
 **Response `200`:**
 ```json
@@ -326,11 +480,15 @@ Top 10 articles ranked by all-time view count, with period-specific view count.
       "totalViews": 540,
       "periodViews": 320,
       "likes": 31,
-      "comments": 18
+      "comments": 18,
+      "saves": 12,
+      "engagement": 61
     }
   ]
 }
 ```
+
+> `engagement` = `likes + comments + saves`.
 
 ---
 
@@ -356,15 +514,21 @@ Called by the frontend when a reader finishes or leaves an article. Records read
 
 ---
 
-## 5. Followers
+## 6. Followers
 
 ### GET /publisher/followers
 
 🔒 Bearer Token | Role: PUBLISHER, ADMIN
 
-Paginated list of followers with full profile details and KPI summary.
+Paginated list of followers with full profile details and KPI summary. Each follower is annotated with an activity level and a "Top Fan" flag.
 
-**Query params:** `page`, `limit`
+**Query params:**
+
+| Param | Type | Values | Description |
+|---|---|---|---|
+| `search` | string | any | Filter by follower username, first name, or last name |
+| `page` | integer | ≥1 | Page number |
+| `limit` | integer | 1–50 | Results per page |
 
 **Response `200`:**
 ```json
@@ -373,7 +537,9 @@ Paginated list of followers with full profile details and KPI summary.
     "total": 830,
     "newThisMonth": 42,
     "newLastMonth": 37,
-    "growth": 14
+    "newToday": 3,
+    "growth": 14,
+    "engagementRate": 27
   },
   "data": [
     {
@@ -390,12 +556,28 @@ Paginated list of followers with full profile details and KPI summary.
           "bio": "DeFi enthusiast",
           "location": "Accra, Ghana"
         }
-      }
+      },
+      "activityLevel": "HIGH",
+      "isTopFan": true
     }
   ],
   "meta": { "page": 1, "limit": 20, "total": 830, "totalPages": 42 }
 }
 ```
+
+**KPI field guide:**
+
+| Field | Description |
+|---|---|
+| `newToday` | Followers gained since midnight (server local time) |
+| `engagementRate` | % of all followers who liked, commented, or saved one of the publisher's articles in the last 30 days |
+
+**Per-follower field guide:**
+
+| Field | Description |
+|---|---|
+| `activityLevel` | `HIGH` (5+ interactions in the last 30 days), `MEDIUM` (1–4), or `LOW` (0) |
+| `isTopFan` | `true` when the follower has 10+ all-time interactions (likes + comments + saves) on the publisher's articles |
 
 ---
 
@@ -420,17 +602,49 @@ Infers audience interests from engagement-weighted article tags and categories. 
 }
 ```
 
-> Score = sum of `(views + likes×2 + comments×3)` across articles tagged/categorized that way.
+> Score = sum of `(views + likes×2 + comments×3)` across articles tagged/categorized that way. `percentage` is that score's share of the total weighted engagement across all tags (or categories), rounded to the nearest whole number.
+
+**`onChainAudience`** — share of followers who have at least one connected wallet:
+
+```json
+{
+  "onChainAudience": {
+    "verifiedCount": 610,
+    "totalFollowers": 830,
+    "verifiedPct": 73
+  }
+}
+```
+
+Full response shape:
+```json
+{
+  "topTags": [
+    { "tag": "DeFi", "score": 8420, "percentage": 42 },
+    { "tag": "Layer 2", "score": 6100, "percentage": 30 },
+    { "tag": "zkEVM", "score": 5330, "percentage": 28 }
+  ],
+  "topCategories": [
+    { "category": "Technology", "score": 12800, "percentage": 58 },
+    { "category": "Insight", "score": 9400, "percentage": 42 }
+  ],
+  "onChainAudience": {
+    "verifiedCount": 610,
+    "totalFollowers": 830,
+    "verifiedPct": 73
+  }
+}
+```
 
 ---
 
-## 6. Participations
+## 7. Participations
 
 ### GET /publisher/participations
 
 🔒 Bearer Token | Role: PUBLISHER, ADMIN
 
-Lists the publisher's ambassador program applications and airdrop/bounty/testnet participations.
+Lists the publisher's ambassador program applications and airdrop/bounty/testnet participations, with header KPIs computed across all participations regardless of the active filter.
 
 **Query params:**
 
@@ -441,9 +655,19 @@ Lists the publisher's ambassador program applications and airdrop/bounty/testnet
 | `page` | integer | ≥1 | Page number |
 | `limit` | integer | 1–50 | Results per page |
 
-**Status mapping:**
+**Status mapping** (per-item `status`, derived from application status and program/airdrop end date):
 
 | UI status | Covers |
+|---|---|
+| `IN-REVIEW` | Ambassador application still `pending` |
+| `ACCEPTED` | Ambassador `accepted` with the program still running, or an active airdrop participation |
+| `COMPLETED` | Ambassador `accepted` after the program ended, or an airdrop after its campaign ended |
+| `REJECTED` | Ambassador application `rejected` |
+| `WITHDRAWN` | Ambassador application withdrawn by the publisher |
+
+**Filter mapping** (`status` query param → which items are included):
+
+| Filter | Covers |
 |---|---|
 | `active` | Ambassador: `pending` or `accepted` + program still running. Airdrops: campaign end date in the future. |
 | `completed` | Ambassador: `accepted` + program ended. Airdrops: campaign ended. |
@@ -452,13 +676,21 @@ Lists the publisher's ambassador program applications and airdrop/bounty/testnet
 **Response `200`:**
 ```json
 {
+  "kpis": {
+    "active": 3,
+    "rewards": [
+      { "token": "USDC", "amount": 3500 },
+      { "token": "ARB", "amount": 1200 }
+    ]
+  },
   "data": [
     {
       "id": "uuid",
       "type": "AMBASSADOR",
       "title": "Web3 Africa Ambassador Program",
       "slug": "web3-africa-ambassador",
-      "status": "accepted",
+      "category": "Ambassador",
+      "status": "ACCEPTED",
       "startDate": "2026-04-01T00:00:00.000Z",
       "endDate": "2026-09-30T00:00:00.000Z",
       "reward": "500 USDC/month",
@@ -469,7 +701,8 @@ Lists the publisher's ambassador program applications and airdrop/bounty/testnet
       "type": "BOUNTY",
       "title": "Protocol Bug Bounty",
       "slug": "protocol-bug-bounty",
-      "status": "active",
+      "category": null,
+      "status": "ACCEPTED",
       "startDate": "2026-05-01T00:00:00.000Z",
       "endDate": null,
       "reward": "Up to 10,000 USDC",
@@ -480,21 +713,31 @@ Lists the publisher's ambassador program applications and airdrop/bounty/testnet
 }
 ```
 
+**`kpis` field guide:**
+
+| Field | Description |
+|---|---|
+| `active` | Count of items currently `ACCEPTED` or `IN-REVIEW`, across all participations (not affected by the `status` filter) |
+| `rewards` | Reward totals grouped by token/reward-type, summed across `ACCEPTED`/`COMPLETED` ambassador programs and airdrops with a fixed per-participant reward |
+
+> `category` is the ambassador program's category (e.g. "Ambassador", "Content", "Community"); it is `null` for airdrop/bounty/testnet participations, which have no category field.
+
 ---
 
-## 7. Comments Moderation
+## 8. Comments Moderation
 
 ### GET /publisher/comments
 
 🔒 Bearer Token | Role: PUBLISHER, ADMIN
 
-All comments on the publisher's articles with commenter profile details.
+All comments on the publisher's articles with commenter profile details and status counts for tab badges.
 
 **Query params:**
 
 | Param | Type | Values | Description |
 |---|---|---|---|
 | `status` | string | `PENDING`, `APPROVED`, `FLAGGED`, `SPAM` | Filter by comment status |
+| `search` | string | any | Filter by comment body or commenter username |
 | `page` | integer | ≥1 | |
 | `limit` | integer | 1–50 | |
 
@@ -507,6 +750,7 @@ All comments on the publisher's articles with commenter profile details.
       "body": "Great breakdown of zkEVM internals!",
       "status": "APPROVED",
       "flagReason": null,
+      "flaggedByAi": false,
       "createdAt": "2026-05-15T11:20:00.000Z",
       "article": {
         "id": "uuid",
@@ -524,9 +768,24 @@ All comments on the publisher's articles with commenter profile details.
       }
     }
   ],
+  "counts": {
+    "pending": 14,
+    "approved": 280,
+    "flagged": 9,
+    "spam": 9,
+    "flaggedByAi": 6
+  },
   "meta": { "page": 1, "limit": 20, "total": 312, "totalPages": 16 }
 }
 ```
+
+**Field guide:**
+
+| Field | Description |
+|---|---|
+| `flaggedByAi` (per-comment) | `true` when the comment is `FLAGGED` and has not been moderated by a human (`moderatedById` is `null`) — i.e. it was auto-flagged by the spam heuristic rather than the publisher |
+| `counts` | Status totals across all of the publisher's comments, unaffected by the current `status`/`search` filter — used to badge the moderation tabs |
+| `counts.flaggedByAi` | Count of currently flagged comments that were auto-flagged rather than flagged by the publisher |
 
 ---
 
@@ -578,7 +837,7 @@ Soft-deletes a comment (sets `deletedAt`).
 
 ---
 
-## 8. Publisher Settings
+## 9. Publisher Settings
 
 The publisher dashboard has dedicated sub-tabs for settings beyond the shared individual settings. These are served at `/publisher/settings/*`.
 
