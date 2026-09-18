@@ -30,9 +30,26 @@ export class CreateAmbassadorProgramDto {
   @IsOptional()
   requirements?: string;
 
+  @ApiPropertyOptional({
+    description: "Category/content type this program relates to",
+  })
+  @IsString()
+  @IsOptional()
+  category?: string;
+
   @IsString()
   @IsOptional()
   rewards?: string;
+
+  @ApiPropertyOptional({ description: "Numeric reward amount, if structured" })
+  @IsNumber()
+  @IsOptional()
+  rewardAmount?: number;
+
+  @ApiPropertyOptional({ description: "Reward token symbol, e.g. ARB" })
+  @IsString()
+  @IsOptional()
+  rewardToken?: string;
 
   @IsString()
   @IsOptional()
@@ -113,9 +130,26 @@ export class UpdateAmbassadorProgramDto {
   @IsOptional()
   requirements?: string;
 
+  @ApiPropertyOptional({
+    description: "Category/content type this program relates to",
+  })
+  @IsString()
+  @IsOptional()
+  category?: string;
+
   @IsString()
   @IsOptional()
   rewards?: string;
+
+  @ApiPropertyOptional({ description: "Numeric reward amount, if structured" })
+  @IsNumber()
+  @IsOptional()
+  rewardAmount?: number;
+
+  @ApiPropertyOptional({ description: "Reward token symbol, e.g. ARB" })
+  @IsString()
+  @IsOptional()
+  rewardToken?: string;
 
   @IsString()
   @IsOptional()

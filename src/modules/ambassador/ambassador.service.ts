@@ -6,6 +6,7 @@ import {
 import { PostStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
+import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
 import {
   generateUniqueSlug,
@@ -27,6 +28,7 @@ export class AmbassadorService {
     private prisma: PrismaService,
     private redisService: RedisService,
     private subscribersService: SubscribersService,
+    private notificationsService: NotificationsService,
   ) {}
 
   private readonly programInclude = {
@@ -62,7 +64,10 @@ export class AmbassadorService {
         slug,
         description: data.description,
         requirements: data.requirements,
+        category: data.category,
         rewards: data.rewards,
+        rewardAmount: data.rewardAmount,
+        rewardToken: data.rewardToken,
         coverImageKey: data.coverImageKey,
         formFields: data.formFields || [],
         startDate: data.startDate,
@@ -223,16 +228,14 @@ export class AmbassadorService {
       include: { applicant: { include: { profile: true } } },
     });
 
-    this.prisma.notification
-      .create({
-        data: {
-          userId: program.ownerId,
-          type: "NEW_AMBASSADOR_APPLICATION",
-          title: "New ambassador application received",
-          body: `Someone applied to "${program.title}"`,
-          data: { programId, applicationId: application.id },
-        },
-      })
+    this.notificationsService
+      .notify(
+        program.ownerId,
+        "APPLICATION_SUBMITTED",
+        "New ambassador application received",
+        `Someone applied to "${program.title}"`,
+        { programId, applicationId: application.id },
+      )
       .catch(() => {});
 
     return application;
@@ -288,11 +291,28 @@ export class AmbassadorService {
     if (!validStatuses.includes(status))
       throw new BadRequestException("Invalid status");
 
-    return this.prisma.ambassadorApplication.update({
+    const updated = await this.prisma.ambassadorApplication.update({
       where: { id: appId },
       data: { status },
       include: { applicant: { include: { profile: true } } },
     });
+
+    if (status === "selected" || status === "rejected") {
+      const type =
+        status === "selected" ? "APPLICATION_APPROVED" : "APPLICATION_REJECTED";
+      const title =
+        status === "selected"
+          ? `Your application to "${program.title}" was approved`
+          : `Your application to "${program.title}" was not selected`;
+      this.notificationsService
+        .notify(updated.applicantId, type, title, undefined, {
+          programId,
+          applicationId: appId,
+        })
+        .catch(() => {});
+    }
+
+    return updated;
   }
 
   async getMyApplications(userId: string, query: PaginationQueryDto) {
