@@ -8,6 +8,12 @@ ATTEMPT=1
 
 echo "Starting Prisma migration process..."
 
+# One-time recovery: migration 20261118110759_git_status was deployed by mistake, failed, and was removed.
+# Prisma keeps it recorded as failed, which blocks every later migration (P3009). Mark it rolled back.
+# Harmless on databases where it never ran (resolve errors out and is ignored).
+npx prisma migrate resolve --rolled-back 20261118110759_git_status >/dev/null 2>&1 \
+  && echo "Cleared failed migration record 20261118110759_git_status" || true
+
 while [ $ATTEMPT -le $MAX_RETRIES ]; do
   echo "Attempting to run Prisma migrations (Attempt $ATTEMPT/$MAX_RETRIES)..."
   
