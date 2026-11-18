@@ -8,64 +8,101 @@ datasource db {
 }
 
 model User {
-  id                     String                    @id @default(uuid()) @db.Uuid
-  email                  String                    @unique
-  passwordHash           String                    @map("password_hash")
-  role                   Role                      @default(INDIVIDUAL)
-  status                 AccountStatus             @default(PENDING_VERIFICATION)
-  isVerified             Boolean                   @default(false) @map("is_verified")
-  badgeType              String?                   @map("badge_type")
-  creations              CreationType[]            @default([]) @map("creations")
-  totpSecret             String?                   @map("totp_secret")
-  totpEnabled            Boolean                   @default(false) @map("totp_enabled")
-  emailOtpEnabled        Boolean                   @default(false) @map("email_otp_enabled")
-  createdAt              DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt              DateTime?                 @map("deleted_at") @db.Timestamptz(6)
-  originalEmail          String?                   @map("original_email")
-  airdropParticipations  AirdropParticipant[]
-  airdrops               Airdrop[]
-  ambassadorApplications AmbassadorApplication[]
-  ambassadorPrograms     AmbassadorProgram[]
-  articleComments        ArticleComment[]
-  articleLikes           ArticleLike[]
-  articleSaves           ArticleSave[]
-  articles               Article[]
-  auditLogs              AuditLog[]                @relation("actor")
-  conversations          ConversationParticipant[]
-  emailVerifications     EmailVerification[]
-  eventRegistrations     EventRegistration[]
-  featureFlags           FeatureFlag[]             @relation("toggledBy")
-  jobApplications        JobApplication[]
-  jobPosts               JobPost[]
-  sentMessages           Message[]                 @relation("sender")
-  notificationPrefs      NotificationPreference[]
-  notifications          Notification[]
-  oauthAccounts          OAuthAccount[]
-  passwordResets         PasswordReset[]
-  projects               Project[]
-  projectTeamMemberships ProjectTeamMember[]       @relation("ProjectTeamMembers")
-  projectInvestments     ProjectInvestor[]         @relation("ProjectInvestors")
-  applicationNotes       ApplicationNote[]
-  applicationActivities  ApplicationActivity[]
-  researchPapers         ResearchPaper[]
-  researcherProfile      ResearcherProfile?
-  sessions               Session[]
-  profile                UserProfile?
-  savedItems             SavedItem[]
-  walletConnections      WalletConnection[]
-  settings               UserSettings?
-  messageDrafts          MessageDraft[]
-  paperVersionUploads    ResearchPaperVersion[]
-  publisherFollowers     PublisherFollower[]       @relation("PublisherFollowers")
-  followingPublishers    PublisherFollower[]       @relation("FollowingPublishers")
-  publisherBadges        PublisherBadge[]
-  publisherActivities    PublisherActivity[]
-  startupListings        StartupListing[]
-  startupTeamMemberships StartupTeamMember[]
-  startupInterests       StartupInterest[]
-  contributorProfile     ContributorProfile?
-  verificationRequests   VerificationRequest[]
+  id                       String                          @id @default(uuid()) @db.Uuid
+  email                    String                          @unique
+  passwordHash             String                          @map("password_hash")
+  role                     Role                            @default(INDIVIDUAL)
+  status                   AccountStatus                   @default(PENDING_VERIFICATION)
+  isVerified               Boolean                         @default(false) @map("is_verified")
+  badgeType                String?                         @map("badge_type")
+  creations                CreationType[]                  @default([]) @map("creations")
+  totpSecret               String?                         @map("totp_secret")
+  totpEnabled              Boolean                         @default(false) @map("totp_enabled")
+  emailOtpEnabled          Boolean                         @default(false) @map("email_otp_enabled")
+  createdAt                DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+  messagingRestrictedUntil DateTime?                       @map("messaging_restricted_until") @db.Timestamptz(6)
+  blocksMade               UserBlock[]                     @relation("blocker")
+  blocksReceived           UserBlock[]                     @relation("blocked")
+  messageReportsMade       MessageReport[]                 @relation("reportReporter")
+  messageReportsAgainst    MessageReport[]                 @relation("reportTarget")
+  callsMade                ConversationCall[]              @relation("callCaller")
+  deactivatedAt            DateTime?                       @map("deactivated_at") @db.Timestamptz(6)
+  deactivationSnapshot     Json?                           @map("deactivation_snapshot")
+  purgedAt                 DateTime?                       @map("purged_at") @db.Timestamptz(6)
+  dataExports              DataExport[]
+  preferredMfaMethod       String?                         @map("preferred_mfa_method")
+  webauthnCredentials      WebAuthnCredential[]
+  pushSubscriptions        PushSubscription[]
+  emailChangeRequests      EmailChangeRequest[]
+  lastSeenAt               DateTime?                       @map("last_seen_at") @db.Timestamptz(6)
+  messageReactions         MessageReaction[]               @relation("messageReactor")
+  updatedAt                DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                DateTime?                       @map("deleted_at") @db.Timestamptz(6)
+  originalEmail            String?                         @map("original_email")
+  airdropParticipations    AirdropParticipant[]
+  airdrops                 Airdrop[]
+  ambassadorApplications   AmbassadorApplication[]
+  ambassadorPrograms       AmbassadorProgram[]
+  articleComments          ArticleComment[]
+  articleLikes             ArticleLike[]
+  articleSaves             ArticleSave[]
+  articles                 Article[]
+  auditLogs                AuditLog[]                      @relation("actor")
+  conversations            ConversationParticipant[]
+  emailVerifications       EmailVerification[]
+  eventRegistrations       EventRegistration[]
+  featureFlags             FeatureFlag[]                   @relation("toggledBy")
+  jobApplications          JobApplication[]
+  jobPosts                 JobPost[]
+  sentMessages             Message[]                       @relation("sender")
+  notificationPrefs        NotificationPreference[]
+  notifications            Notification[]
+  oauthAccounts            OAuthAccount[]
+  passwordResets           PasswordReset[]
+  projects                 Project[]
+  projectTeamMemberships   ProjectTeamMember[]             @relation("ProjectTeamMembers")
+  projectInvestments       ProjectInvestor[]               @relation("ProjectInvestors")
+  projectWatchlist         ProjectWatchlist[]
+  airdropActivities        AirdropParticipantActivity[]    @relation("airdropActivityActor")
+  ambassadorNotesWritten   AmbassadorApplicationNote[]     @relation("ambassadorNoteAuthor")
+  ambassadorActivities     AmbassadorApplicationActivity[] @relation("ambassadorActivityActor")
+  transfersSent            ProjectTransfer[]               @relation("transferFrom")
+  transfersReceived        ProjectTransfer[]               @relation("transferTo")
+  teamInvitesSent          ProjectTeamInvite[]             @relation("teamInviter")
+  teamInvitesReceived      ProjectTeamInvite[]             @relation("teamInvitee")
+  applicationNotes         ApplicationNote[]
+  applicationActivities    ApplicationActivity[]
+  researchPapers           ResearchPaper[]
+  researcherProfile        ResearcherProfile?
+  sessions                 Session[]
+  profile                  UserProfile?
+  savedItems               SavedItem[]
+  walletConnections        WalletConnection[]
+  distributions            Distribution[]
+  forms                    Form[]
+  savedQuestions           SavedQuestion[]
+  formResponses            FormResponse[]
+  walletUploads            WalletUpload[]
+  senderWalletSessions     SenderWalletSession[]
+  settings                 UserSettings?
+  messageDrafts            MessageDraft[]
+  paperVersionUploads      ResearchPaperVersion[]
+  publisherFollowers       PublisherFollower[]             @relation("PublisherFollowers")
+  followingPublishers      PublisherFollower[]             @relation("FollowingPublishers")
+  publisherBadges          PublisherBadge[]
+  publisherActivities      PublisherActivity[]
+  startupListings          StartupListing[]
+  startupTeamMemberships   StartupTeamMember[]
+  startupInterests         StartupInterest[]
+  contributorProfile       ContributorProfile?
+  verificationRequests     VerificationRequest[]
+  articleRevisions         ArticleRevision[]
+  commentSettings          CommentSettings?
+  commentLikes             CommentLike[]
+  attendeeNotesWritten     AttendeeNote[]                  @relation("attendeeNoteAuthor")
+  attendeeNotesAbout       AttendeeNote[]                  @relation("attendeeNoteSubject")
+  eventInvitesSent         EventInvite[]                   @relation("eventInviter")
+  eventInvitesReceived     EventInvite[]                   @relation("eventInvitee")
 
   @@index([email])
   @@index([role])
@@ -114,6 +151,8 @@ model Session {
   refreshTokenHash  String   @map("refresh_token_hash")
   deviceFingerprint String?  @map("device_fingerprint")
   ipAddress         String?  @map("ip_address")
+  country           String?
+  city              String?
   userAgent         String?  @map("user_agent")
   expiresAt         DateTime @map("expires_at") @db.Timestamptz(6)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -207,6 +246,10 @@ model Article {
   capacity              Int?
   publishedAt           DateTime?            @map("published_at") @db.Timestamptz(6)
   scheduledAt           DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  seoTitle              String?              @map("seo_title")
+  metaDescription       String?              @map("meta_description")
+  focusKeyword          String?              @map("focus_keyword")
+  ogImageKey            String?              @map("og_image_key")
   conversationId        String?              @unique @map("conversation_id") @db.Uuid
   createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -218,6 +261,10 @@ model Article {
   readSessions          ArticleReadSession[]
   shares                ArticleShare[]
   views                 ArticleView[]
+  revisions             ArticleRevision[]
+  eventProfile          EventProfile?
+  ticketTiers           EventTicketTier[]
+  eventInvites          EventInvite[]
   author                User                 @relation(fields: [authorId], references: [id])
   category              ArticleCategory?     @relation(fields: [categoryId], references: [id])
   conversation          Conversation?        @relation(fields: [conversationId], references: [id])
@@ -273,17 +320,159 @@ model ArticleSave {
 }
 
 model EventRegistration {
-  id        String   @id @default(uuid()) @db.Uuid
-  articleId String   @map("article_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String                  @id @default(uuid()) @db.Uuid
+  articleId     String                  @map("article_id") @db.Uuid
+  userId        String                  @map("user_id") @db.Uuid
+  status        EventRegistrationStatus @default(CONFIRMED)
+  tierId        String?                 @map("tier_id") @db.Uuid
+  walletAddress String?                 @map("wallet_address")
+  ticketCode    String                  @unique @default(dbgenerated("upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 12))")) @map("ticket_code")
+  checkedInAt   DateTime?               @map("checked_in_at") @db.Timestamptz(6)
+  source        String                  @default("DIRECT")
+  inviteId      String?                 @map("invite_id") @db.Uuid
+  createdAt     DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  article       Article                 @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tier          EventTicketTier?        @relation(fields: [tierId], references: [id], onDelete: SetNull)
 
   @@unique([articleId, userId])
   @@index([articleId])
+  @@index([articleId, status])
   @@index([userId])
   @@map("event_registrations")
+}
+
+model EventInvite {
+  id             String             @id @default(uuid()) @db.Uuid
+  articleId      String             @map("article_id") @db.Uuid
+  invitedById    String             @map("invited_by_id") @db.Uuid
+  email          String?
+  userId         String?            @map("user_id") @db.Uuid
+  token          String             @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
+  channel        EventInviteChannel
+  remind         Boolean            @default(false)
+  reminderSentAt DateTime?          @map("reminder_sent_at") @db.Timestamptz(6)
+  openedAt       DateTime?          @map("opened_at") @db.Timestamptz(6)
+  registeredAt   DateTime?          @map("registered_at") @db.Timestamptz(6)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  article        Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  invitedBy      User               @relation("eventInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  user           User?              @relation("eventInvitee", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([articleId, email])
+  @@unique([articleId, userId])
+  @@index([articleId, createdAt(sort: Desc)])
+  @@map("event_invites")
+}
+
+enum EventInviteChannel {
+  EMAIL
+  DIRECTORY
+}
+
+model AttendeeNote {
+  id          String   @id @default(uuid()) @db.Uuid
+  organiserId String   @map("organiser_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  body        String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  organiser   User     @relation("attendeeNoteAuthor", fields: [organiserId], references: [id], onDelete: Cascade)
+  user        User     @relation("attendeeNoteSubject", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organiserId, userId, createdAt(sort: Desc)])
+  @@map("attendee_notes")
+}
+
+model EventProfile {
+  id                           String       @id @default(uuid()) @db.Uuid
+  articleId                    String       @unique @map("article_id") @db.Uuid
+  eventKind                    EventKind?   @map("event_kind")
+  format                       EventFormat?
+  icon                         String?
+  endAt                        DateTime?    @map("end_at") @db.Timestamptz(6)
+  timezone                     String?
+  multiDay                     Boolean      @default(false) @map("multi_day")
+  platform                     String?
+  streamUrl                    String?      @map("stream_url")
+  registrationUrl              String?      @map("registration_url")
+  venueAddress                 String?      @map("venue_address")
+  agenda                       Json         @default("[]")
+  speakers                     Json         @default("[]")
+  waitlistLimit                Int?         @map("waitlist_limit")
+  minAge                       Int?         @map("min_age")
+  enableWaitlist               Boolean      @default(false) @map("enable_waitlist")
+  requireApproval              Boolean      @default(false) @map("require_approval")
+  perks                        String[]     @default([])
+  isPublic                     Boolean      @default(true) @map("is_public")
+  showAttendeeCount            Boolean      @default(true) @map("show_attendee_count")
+  enableDirectMessaging        Boolean      @default(true) @map("enable_direct_messaging")
+  sendRegistrationConfirmation Boolean      @default(true) @map("send_registration_confirmation")
+  sendReminder24h              Boolean      @default(true) @map("send_reminder_24h")
+  recordAndShareReplay         Boolean      @default(false) @map("record_and_share_replay")
+  requireWallet                Boolean      @default(false) @map("require_wallet")
+  internalNotes                String?      @map("internal_notes")
+  inviteLinkEnabled            Boolean      @default(true) @map("invite_link_enabled")
+  inviteLinkExpiresAt          DateTime?    @map("invite_link_expires_at") @db.Timestamptz(6)
+  inviteLinkMaxUses            Int?         @map("invite_link_max_uses")
+  inviteLinkViews              Int          @default(0) @map("invite_link_views")
+  goingLiveNotifiedAt          DateTime?    @map("going_live_notified_at") @db.Timestamptz(6)
+  reminderSentAt               DateTime?    @map("reminder_sent_at") @db.Timestamptz(6)
+  cancelledAt                  DateTime?    @map("cancelled_at") @db.Timestamptz(6)
+  cancelReason                 String?      @map("cancel_reason")
+  createdAt                    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  article                      Article      @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@map("event_profiles")
+}
+
+model EventTicketTier {
+  id            String              @id @default(uuid()) @db.Uuid
+  articleId     String              @map("article_id") @db.Uuid
+  type          EventTicketType     @default(FREE)
+  name          String
+  description   String?
+  quantity      Int?
+  price         Decimal?            @db.Decimal(20, 8)
+  currency      String?
+  gateContract  String?             @map("gate_contract")
+  sortOrder     Int                 @default(0) @map("sort_order")
+  article       Article             @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  registrations EventRegistration[]
+
+  @@index([articleId])
+  @@map("event_ticket_tiers")
+}
+
+enum EventKind {
+  AMA
+  WORKSHOP
+  CONFERENCE
+  HACKATHON
+  NETWORKING
+  VIRTUAL
+}
+
+enum EventFormat {
+  VIRTUAL
+  HYBRID
+  IN_PERSON
+  TWITTER_SPACES
+}
+
+enum EventTicketType {
+  FREE
+  PAID
+  NFT_GATED
+  TOKEN_GATED
+}
+
+enum EventRegistrationStatus {
+  CONFIRMED
+  PENDING
+  WAITLISTED
+  CANCELLED
 }
 
 model ArticleComment {
@@ -294,6 +483,8 @@ model ArticleComment {
   body          String
   status        CommentStatus    @default(APPROVED)
   flagReason    String?          @map("flag_reason")
+  isAnonymous   Boolean          @default(false) @map("is_anonymous")
+  likesCount    Int              @default(0) @map("likes_count")
   moderatedAt   DateTime?        @map("moderated_at") @db.Timestamptz(6)
   moderatedById String?          @map("moderated_by_id") @db.Uuid
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -303,10 +494,81 @@ model ArticleComment {
   parent        ArticleComment?  @relation("CommentReplies", fields: [parentId], references: [id])
   replies       ArticleComment[] @relation("CommentReplies")
   user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  likes         CommentLike[]
 
   @@index([articleId, createdAt(sort: Desc)])
   @@index([articleId, status])
   @@map("article_comments")
+}
+
+model ArticleRevision {
+  id        String   @id @default(uuid()) @db.Uuid
+  articleId String   @map("article_id") @db.Uuid
+  editorId  String   @map("editor_id") @db.Uuid
+  action    String
+  snapshot  Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editor    User     @relation(fields: [editorId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, createdAt(sort: Desc)])
+  @@map("article_revisions")
+}
+
+model CommentLike {
+  id        String         @id @default(uuid()) @db.Uuid
+  commentId String         @map("comment_id") @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  comment   ArticleComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([commentId, userId])
+  @@index([userId])
+  @@map("comment_likes")
+}
+
+model CommentSettings {
+  id                         String          @id @default(uuid()) @db.Uuid
+  userId                     String          @unique @map("user_id") @db.Uuid
+  commentsEnabled            Boolean         @default(true) @map("comments_enabled")
+  closeAfterDays             Int?            @map("close_after_days")
+  moderationEnabled          Boolean         @default(false) @map("moderation_enabled")
+  autoApproveTrusted         Boolean         @default(false) @map("auto_approve_trusted")
+  holdLinks                  Boolean         @default(true) @map("hold_links")
+  maxLinks                   Int             @default(3) @map("max_links")
+  autoDeleteFlaggedAfterDays Int?            @map("auto_delete_flagged_after_days")
+  whoCanComment              CommentAudience @default(REGISTERED) @map("who_can_comment")
+  allowAnonymous             Boolean         @default(false) @map("allow_anonymous")
+  allowReplies               Boolean         @default(true) @map("allow_replies")
+  allowReactions             Boolean         @default(true) @map("allow_reactions")
+  maxCommentLength           Int             @default(2000) @map("max_comment_length")
+  cooldownSeconds            Int             @default(0) @map("cooldown_seconds")
+  spamDetection              Boolean         @default(true) @map("spam_detection")
+  spamSensitivity            SpamSensitivity @default(MEDIUM) @map("spam_sensitivity")
+  blockedWords               String[]        @default([]) @map("blocked_words")
+  allowedDomains             String[]        @default([]) @map("allowed_domains")
+  notifyNewComment           Boolean         @default(true) @map("notify_new_comment")
+  notifyFlagged              Boolean         @default(true) @map("notify_flagged")
+  notifyEmail                Boolean         @default(true) @map("notify_email")
+  notifyDashboard            Boolean         @default(true) @map("notify_dashboard")
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("comment_settings")
+}
+
+enum CommentAudience {
+  REGISTERED
+  VERIFIED
+  FOLLOWERS
+}
+
+enum SpamSensitivity {
+  LOW
+  MEDIUM
+  HIGH
 }
 
 model ArticleShare {
@@ -330,40 +592,56 @@ model JobCategory {
 }
 
 model JobPost {
-  id                     String           @id @default(uuid()) @db.Uuid
-  ownerId                String           @map("owner_id") @db.Uuid
-  title                  String
-  slug                   String           @unique
-  company                String
-  description            String
-  requirements           String?
-  responsibilities       String?          @map("responsibilities")
-  benefits               String?
-  categoryId             String?          @map("category_id") @db.Uuid
-  jobType                JobType          @default(FULL_TIME) @map("job_type")
-  locationType           LocationType     @default(REMOTE) @map("location_type")
-  location               String?
-  salaryMin              Decimal?         @map("salary_min") @db.Decimal(20, 8)
-  salaryMax              Decimal?         @map("salary_max") @db.Decimal(20, 8)
-  salaryCurrency         String?          @map("salary_currency")
-  applicationUrl         String?          @map("application_url")
-  status                 PostStatus       @default(DRAFT)
-  deadline               DateTime?        @db.Timestamptz(6)
-  department             String?
-  jobLevels              String?          @map("job_levels")
-  candidateLocation      String?          @map("candidate_location")
-  requiredSkills         String?          @map("required_skills")
-  salaryRange            String?          @map("salary_range")
-  acceptInternalMessages Boolean          @default(true) @map("accept_internal_messages")
-  viewCount              Int              @default(0) @map("view_count")
-  publishedAt            DateTime?        @map("published_at") @db.Timestamptz(6)
-  scheduledAt            DateTime?        @map("scheduled_at") @db.Timestamptz(6)
-  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt              DateTime?        @map("deleted_at") @db.Timestamptz(6)
-  applications           JobApplication[]
-  category               JobCategory?     @relation(fields: [categoryId], references: [id])
-  owner                  User             @relation(fields: [ownerId], references: [id])
+  id                       String           @id @default(uuid()) @db.Uuid
+  ownerId                  String           @map("owner_id") @db.Uuid
+  title                    String
+  slug                     String           @unique
+  company                  String
+  description              String
+  requirements             String?
+  responsibilities         String?          @map("responsibilities")
+  benefits                 String?
+  categoryId               String?          @map("category_id") @db.Uuid
+  jobType                  JobType          @default(FULL_TIME) @map("job_type")
+  locationType             LocationType     @default(REMOTE) @map("location_type")
+  location                 String?
+  salaryMin                Decimal?         @map("salary_min") @db.Decimal(20, 8)
+  salaryMax                Decimal?         @map("salary_max") @db.Decimal(20, 8)
+  salaryCurrency           String?          @map("salary_currency")
+  applicationUrl           String?          @map("application_url")
+  status                   PostStatus       @default(DRAFT)
+  deadline                 DateTime?        @db.Timestamptz(6)
+  department               String?
+  jobLevels                String?          @map("job_levels")
+  candidateLocation        String?          @map("candidate_location")
+  requiredSkills           String?          @map("required_skills")
+  salaryRange              String?          @map("salary_range")
+  acceptInternalMessages   Boolean          @default(true) @map("accept_internal_messages")
+  icon                     String?
+  aboutCompany             String?          @map("about_company")
+  salaryPeriod             SalaryPeriod?    @map("salary_period")
+  skills                   String[]         @default([])
+  preferredSkills          String[]         @default([]) @map("preferred_skills")
+  applicationRequirements  Json?            @map("application_requirements")
+  benefitsList             String[]         @default([]) @map("benefits_list")
+  timezone                 String?
+  showApplicantCount       Boolean          @default(true) @map("show_applicant_count")
+  showSalary               Boolean          @default(true) @map("show_salary")
+  notifyOnEveryApplication Boolean          @default(true) @map("notify_on_every_application")
+  autoCloseWhenFull        Boolean          @default(false) @map("auto_close_when_full")
+  applicationLimit         Int?             @map("application_limit")
+  featuredRequested        Boolean          @default(false) @map("featured_requested")
+  isFeatured               Boolean          @default(false) @map("is_featured")
+  pausedAt                 DateTime?        @map("paused_at") @db.Timestamptz(6)
+  viewCount                Int              @default(0) @map("view_count")
+  publishedAt              DateTime?        @map("published_at") @db.Timestamptz(6)
+  scheduledAt              DateTime?        @map("scheduled_at") @db.Timestamptz(6)
+  createdAt                DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  applications             JobApplication[]
+  category                 JobCategory?     @relation(fields: [categoryId], references: [id])
+  owner                    User             @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -390,6 +668,8 @@ model JobApplication {
   interviewCheckedIn Boolean               @default(false) @map("interview_checked_in")
   withdrawnAt        DateTime?             @map("withdrawn_at") @db.Timestamptz(6)
   withdrawalReason   String?               @map("withdrawal_reason")
+  customResponses    Json?                 @map("custom_responses")
+  resumeData         Json?                 @map("resume_data")
   createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
   conversationId     String?               @unique @map("conversation_id") @db.Uuid
@@ -436,35 +716,57 @@ model ApplicationActivity {
 }
 
 model Airdrop {
-  id                   String               @id @default(uuid()) @db.Uuid
-  ownerId              String               @map("owner_id") @db.Uuid
-  title                String
-  slug                 String               @unique
-  description          String
-  type                 AirdropType          @default(AIRDROP)
-  blockchain           String?
-  tokenName            String?              @map("token_name")
-  rewardAmount         String?              @map("reward_amount")
-  rewardType           String?              @map("reward_type")
-  websiteUrl           String?              @map("website_url")
-  coverImageKey        String?              @map("cover_image_key")
-  startDate            DateTime             @map("start_date") @db.Timestamptz(6)
-  endDate              DateTime?            @map("end_date") @db.Timestamptz(6)
-  totalSupply          Decimal?             @map("total_supply") @db.Decimal(20, 8)
-  perParticipantCap    Decimal?             @map("per_participant_cap") @db.Decimal(20, 8)
-  maxParticipants      Int?                 @map("max_participants")
-  requireWalletAddress Boolean              @default(false) @map("require_wallet_address")
-  requireSocialFollow  Boolean              @default(false) @map("require_social_follow")
-  status               PostStatus           @default(DRAFT)
-  viewCount            Int                  @default(0) @map("view_count")
-  publishedAt          DateTime?            @map("published_at") @db.Timestamptz(6)
-  scheduledAt          DateTime?            @map("scheduled_at") @db.Timestamptz(6)
-  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt            DateTime?            @map("deleted_at") @db.Timestamptz(6)
-  participants         AirdropParticipant[]
-  tasks                AirdropTask[]
-  owner                User                 @relation(fields: [ownerId], references: [id])
+  id                        String               @id @default(uuid()) @db.Uuid
+  ownerId                   String               @map("owner_id") @db.Uuid
+  title                     String
+  slug                      String               @unique
+  description               String
+  type                      AirdropType          @default(AIRDROP)
+  blockchain                String?
+  tokenName                 String?              @map("token_name")
+  rewardAmount              String?              @map("reward_amount")
+  rewardType                String?              @map("reward_type")
+  websiteUrl                String?              @map("website_url")
+  coverImageKey             String?              @map("cover_image_key")
+  startDate                 DateTime             @map("start_date") @db.Timestamptz(6)
+  endDate                   DateTime?            @map("end_date") @db.Timestamptz(6)
+  totalSupply               Decimal?             @map("total_supply") @db.Decimal(20, 8)
+  perParticipantCap         Decimal?             @map("per_participant_cap") @db.Decimal(20, 8)
+  maxParticipants           Int?                 @map("max_participants")
+  requireWalletAddress      Boolean              @default(false) @map("require_wallet_address")
+  requireSocialFollow       Boolean              @default(false) @map("require_social_follow")
+  campaignNumber            Int                  @unique @default(autoincrement()) @map("campaign_number")
+  category                  String?
+  icon                      String?
+  distributionMethod        AirdropDistribution  @default(EQUAL_SPLIT) @map("distribution_method")
+  minEntries                Int?                 @map("min_entries")
+  oneEntryPerWallet         Boolean              @default(true) @map("one_entry_per_wallet")
+  requireKyc                Boolean              @default(false) @map("require_kyc")
+  geoRestricted             Boolean              @default(false) @map("geo_restricted")
+  restrictedRegions         String[]             @default([]) @map("restricted_regions")
+  showParticipantCount      Boolean              @default(true) @map("show_participant_count")
+  allowParticipantMessaging Boolean              @default(true) @map("allow_participant_messaging")
+  sendLaunchNotification    Boolean              @default(true) @map("send_launch_notification")
+  autoCloseWhenFull         Boolean              @default(true) @map("auto_close_when_full")
+  featuredRequested         Boolean              @default(false) @map("featured_requested")
+  pausedAt                  DateTime?            @map("paused_at") @db.Timestamptz(6)
+  snapshotAt                DateTime?            @map("snapshot_at") @db.Timestamptz(6)
+  chainId                   Int?                 @map("chain_id")
+  tokenContract             String?              @map("token_contract")
+  tokenDecimals             Int                  @default(18) @map("token_decimals")
+  stakingContract           String?              @map("staking_contract")
+  referralBonus             Decimal?             @map("referral_bonus") @db.Decimal(20, 8)
+  referralBonusCap          Decimal?             @map("referral_bonus_cap") @db.Decimal(20, 8)
+  status                    PostStatus           @default(DRAFT)
+  viewCount                 Int                  @default(0) @map("view_count")
+  publishedAt               DateTime?            @map("published_at") @db.Timestamptz(6)
+  scheduledAt               DateTime?            @map("scheduled_at") @db.Timestamptz(6)
+  createdAt                 DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt                 DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  participants              AirdropParticipant[]
+  tasks                     AirdropTask[]
+  owner                     User                 @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -475,29 +777,94 @@ model Airdrop {
   @@map("airdrops")
 }
 
+model AirdropTaskCompletion {
+  id            String             @id @default(uuid()) @db.Uuid
+  participantId String             @map("participant_id") @db.Uuid
+  taskId        String             @map("task_id") @db.Uuid
+  verified      Boolean            @default(false)
+  source        String             @default("SELF")
+  proof         String?
+  verifiedById  String?            @map("verified_by_id") @db.Uuid
+  verifiedAt    DateTime?          @map("verified_at") @db.Timestamptz(6)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  participant   AirdropParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  task          AirdropTask        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, taskId])
+  @@index([taskId, verified])
+  @@map("airdrop_task_completions")
+}
+
+model AirdropParticipantActivity {
+  id            String             @id @default(uuid()) @db.Uuid
+  participantId String             @map("participant_id") @db.Uuid
+  actorId       String?            @map("actor_id") @db.Uuid
+  action        String
+  fromStatus    String?            @map("from_status")
+  toStatus      String?            @map("to_status")
+  note          String?
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  participant   AirdropParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  actor         User?              @relation("airdropActivityActor", fields: [actorId], references: [id])
+
+  @@index([participantId, createdAt])
+  @@map("airdrop_participant_activities")
+}
+
 model AirdropTask {
-  id          String  @id @default(uuid()) @db.Uuid
-  airdropId   String  @map("airdrop_id") @db.Uuid
-  title       String
-  description String?
-  url         String?
-  sortOrder   Int     @default(0) @map("sort_order")
-  airdrop     Airdrop @relation(fields: [airdropId], references: [id], onDelete: Cascade)
+  id           String                  @id @default(uuid()) @db.Uuid
+  airdropId    String                  @map("airdrop_id") @db.Uuid
+  title        String
+  description  String?
+  url          String?
+  type         AirdropTaskType         @default(CUSTOM)
+  minBalance   Decimal?                @map("min_balance") @db.Decimal(30, 12)
+  minReferrals Int?                    @map("min_referrals")
+  points       Int                     @default(10)
+  completions  AirdropTaskCompletion[]
+  isRequired   Boolean                 @default(true) @map("is_required")
+  sortOrder    Int                     @default(0) @map("sort_order")
+  airdrop      Airdrop                 @relation(fields: [airdropId], references: [id], onDelete: Cascade)
 
   @@index([airdropId])
   @@map("airdrop_tasks")
 }
 
 model AirdropParticipant {
-  id            String   @id @default(uuid()) @db.Uuid
-  airdropId     String   @map("airdrop_id") @db.Uuid
-  userId        String   @map("user_id") @db.Uuid
-  walletAddress String?  @map("wallet_address")
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  airdrop       Airdrop  @relation(fields: [airdropId], references: [id], onDelete: Cascade)
-  user          User     @relation(fields: [userId], references: [id])
+  id               String                       @id @default(uuid()) @db.Uuid
+  airdropId        String                       @map("airdrop_id") @db.Uuid
+  userId           String                       @map("user_id") @db.Uuid
+  walletAddress    String?                      @map("wallet_address")
+  status           AirdropParticipantStatus     @default(PENDING)
+  verifiedAt       DateTime?                    @map("verified_at") @db.Timestamptz(6)
+  kycVerifiedAt    DateTime?                    @map("kyc_verified_at") @db.Timestamptz(6)
+  statusLocked     Boolean                      @default(false) @map("status_locked")
+  reviewReason     String?                      @map("review_reason")
+  bonusAmount      Decimal                      @default(0) @map("bonus_amount") @db.Decimal(20, 8)
+  penaltyAmount    Decimal                      @default(0) @map("penalty_amount") @db.Decimal(20, 8)
+  claimedAt        DateTime?                    @map("claimed_at") @db.Timestamptz(6)
+  claimTxHash      String?                      @map("claim_tx_hash")
+  onchain          Json?
+  onchainUpdatedAt DateTime?                    @map("onchain_updated_at") @db.Timestamptz(6)
+  referralCode     String                       @unique @default(dbgenerated("upper(substr(replace((gen_random_uuid())::text, '-'::text, ''::text), 1, 10))")) @map("referral_code")
+  referredById     String?                      @map("referred_by_id") @db.Uuid
+  referredBy       AirdropParticipant?          @relation("airdropReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals        AirdropParticipant[]         @relation("airdropReferrals")
+  ipHash           String?                      @map("ip_hash")
+  riskScore        Int                          @default(0) @map("risk_score")
+  riskSignals      String[]                     @default([]) @map("risk_signals")
+  claimVerifiedAt  DateTime?                    @map("claim_verified_at") @db.Timestamptz(6)
+  claimAmount      Decimal?                     @map("claim_amount") @db.Decimal(30, 12)
+  completions      AirdropTaskCompletion[]
+  activities       AirdropParticipantActivity[]
+  createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  airdrop          Airdrop                      @relation(fields: [airdropId], references: [id], onDelete: Cascade)
+  user             User                         @relation(fields: [userId], references: [id])
 
   @@unique([airdropId, userId])
+  @@index([airdropId, status])
+  @@index([airdropId, ipHash])
+  @@index([referredById])
   @@map("airdrop_participants")
 }
 
@@ -523,6 +890,24 @@ model AmbassadorProgram {
   requiredSkills           String?                 @map("required_skills")
   regionTags               String[]                @default([]) @map("region_tags")
   requireApplicationLetter Boolean                 @default(false) @map("require_application_letter")
+  icon                     String?
+  ambassadorRole           String?                 @map("ambassador_role")
+  languages                String[]                @default([])
+  compensationType         AmbassadorCompensation? @map("compensation_type")
+  perks                    String[]                @default([])
+  tasks                    String[]                @default([])
+  skills                   String[]                @default([])
+  applicationRequirements  Json?                   @map("application_requirements")
+  customQuestions          String[]                @default([]) @map("custom_questions")
+  scoringCriteria          Json?                   @map("scoring_criteria")
+  enableDirectMessaging    Boolean                 @default(true) @map("enable_direct_messaging")
+  autoRejectBelowScore     Int?                    @map("auto_reject_below_score")
+  requireInterviewRound    Boolean                 @default(false) @map("require_interview_round")
+  allowReapplication       Boolean                 @default(true) @map("allow_reapplication")
+  notifyOnEveryApplication Boolean                 @default(true) @map("notify_on_every_application")
+  showApplicantCount       Boolean                 @default(true) @map("show_applicant_count")
+  isFeatured               Boolean                 @default(false) @map("is_featured")
+  closedAt                 DateTime?               @map("closed_at") @db.Timestamptz(6)
   status                   PostStatus              @default(DRAFT)
   viewCount                Int                     @default(0) @map("view_count")
   publishedAt              DateTime?               @map("published_at") @db.Timestamptz(6)
@@ -531,6 +916,7 @@ model AmbassadorProgram {
   updatedAt                DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt                DateTime?               @map("deleted_at") @db.Timestamptz(6)
   applications             AmbassadorApplication[]
+  pointEvents              AmbassadorPointEvent[]
   owner                    User                    @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
@@ -540,19 +926,41 @@ model AmbassadorProgram {
 }
 
 model AmbassadorApplication {
-  id               String            @id @default(uuid()) @db.Uuid
-  programId        String            @map("program_id") @db.Uuid
-  applicantId      String            @map("applicant_id") @db.Uuid
-  formResponses    Json              @default("{}") @map("form_responses")
-  status           String            @default("pending")
-  withdrawnAt      DateTime?         @map("withdrawn_at") @db.Timestamptz(6)
-  withdrawalReason String?           @map("withdrawal_reason")
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
-  conversationId   String?           @unique @map("conversation_id") @db.Uuid
-  applicant        User              @relation(fields: [applicantId], references: [id])
-  conversation     Conversation?     @relation(fields: [conversationId], references: [id])
-  program          AmbassadorProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  id                 String                          @id @default(uuid()) @db.Uuid
+  programId          String                          @map("program_id") @db.Uuid
+  applicantId        String                          @map("applicant_id") @db.Uuid
+  formResponses      Json                            @default("{}") @map("form_responses")
+  status             String                          @default("pending")
+  withdrawnAt        DateTime?                       @map("withdrawn_at") @db.Timestamptz(6)
+  withdrawalReason   String?                         @map("withdrawal_reason")
+  acceptedAt         DateTime?                       @map("accepted_at") @db.Timestamptz(6)
+  viewedAt           DateTime?                       @map("viewed_at") @db.Timestamptz(6)
+  removedAt          DateTime?                       @map("removed_at") @db.Timestamptz(6)
+  points             Int                             @default(0)
+  score              Int?
+  scoreBreakdown     Json?                           @map("score_breakdown")
+  scoreSource        String?                         @map("score_source")
+  region             String?
+  subRegion          String?                         @map("sub_region")
+  city               String?
+  country            String?
+  languages          String[]                        @default([])
+  platforms          String[]                        @default([])
+  twitterFollowers   Int                             @default(0) @map("twitter_followers")
+  discordMembers     Int                             @default(0) @map("discord_members")
+  telegramMembers    Int                             @default(0) @map("telegram_members")
+  youtubeSubscribers Int                             @default(0) @map("youtube_subscribers")
+  engagementRate     Decimal?                        @map("engagement_rate") @db.Decimal(5, 2)
+  about              String?
+  notes              AmbassadorApplicationNote[]
+  activities         AmbassadorApplicationActivity[]
+  createdAt          DateTime                        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  conversationId     String?                         @unique @map("conversation_id") @db.Uuid
+  pointEvents        AmbassadorPointEvent[]
+  applicant          User                            @relation(fields: [applicantId], references: [id])
+  conversation       Conversation?                   @relation(fields: [conversationId], references: [id])
+  program            AmbassadorProgram               @relation(fields: [programId], references: [id], onDelete: Cascade)
 
   @@unique([programId, applicantId])
   @@index([programId])
@@ -560,55 +968,146 @@ model AmbassadorApplication {
   @@map("ambassador_applications")
 }
 
+model AmbassadorApplicationNote {
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @map("application_id") @db.Uuid
+  authorId      String                @map("author_id") @db.Uuid
+  body          String
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   AmbassadorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author        User                  @relation("ambassadorNoteAuthor", fields: [authorId], references: [id])
+
+  @@index([applicationId])
+  @@map("ambassador_application_notes")
+}
+
+model AmbassadorApplicationActivity {
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @map("application_id") @db.Uuid
+  actorId       String?               @map("actor_id") @db.Uuid
+  action        String
+  fromStatus    String?               @map("from_status")
+  toStatus      String?               @map("to_status")
+  note          String?
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   AmbassadorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  actor         User?                 @relation("ambassadorActivityActor", fields: [actorId], references: [id])
+
+  @@index([applicationId, createdAt])
+  @@map("ambassador_application_activities")
+}
+
+model AmbassadorPointEvent {
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @map("application_id") @db.Uuid
+  programId     String                @map("program_id") @db.Uuid
+  userId        String                @map("user_id") @db.Uuid
+  awardedById   String                @map("awarded_by_id") @db.Uuid
+  points        Int
+  reason        String?
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  application   AmbassadorApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  program       AmbassadorProgram     @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@index([programId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([applicationId])
+  @@map("ambassador_point_events")
+}
+
+enum AmbassadorCompensation {
+  TOKEN
+  NFT
+  POINTS
+  REVENUE_SHARE
+}
+
 // Event models removed and merged into Article
 
 model Project {
-  id                 String              @id @default(uuid()) @db.Uuid
-  ownerId            String              @map("owner_id") @db.Uuid
-  name               String
-  slug               String              @unique
-  description        String
-  logoKey            String?             @map("logo_key")
-  bannerKey          String?             @map("banner_key")
-  category           String?
-  blockchain         String?
-  tokenTicker        String?             @map("token_ticker")
-  websiteUrl         String?             @map("website_url")
-  whitepaperUrl      String?             @map("whitepaper_url")
-  whitepaperKey      String?             @map("whitepaper_key")
-  introVideoUrl      String?             @map("intro_video_url")
-  socialLinks        Json                @default("{}") @map("social_links")
-  tagline            String?
-  launchDate         DateTime?           @map("launch_date") @db.Timestamptz(6)
-  totalRaised        Decimal?            @map("total_raised") @db.Decimal(20, 8)
-  contactAddress     String?             @map("contact_address")
-  investors          String?
-  fundingRound       String?             @map("funding_round")
-  fundingDate        DateTime?           @map("funding_date") @db.Timestamptz(6)
-  fundsAllocated     String?             @map("funds_allocated")
-  announcementLink   String?             @map("announcement_link")
-  auditFirm          String?             @map("audit_firm")
-  auditCompletedAt   DateTime?           @map("audit_completed_at") @db.Timestamptz(6)
-  auditStatus        String?             @map("audit_status")
-  auditCriticalCount Int?                @map("audit_critical_count")
-  auditHighCount     Int?                @map("audit_high_count")
-  auditMediumCount   Int?                @map("audit_medium_count")
-  auditLowCount      Int?                @map("audit_low_count")
-  status             PostStatus          @default(DRAFT)
-  viewCount          Int                 @default(0) @map("view_count")
-  publishedAt        DateTime?           @map("published_at") @db.Timestamptz(6)
-  scheduledAt        DateTime?           @map("scheduled_at") @db.Timestamptz(6)
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt          DateTime?           @map("deleted_at") @db.Timestamptz(6)
-  contacts           ProjectContact[]
-  contracts          ProjectContract[]
-  exchanges          ProjectExchange[]
-  funding            ProjectFunding[]
-  teamMembers        ProjectTeamMember[]
-  investorEntries    ProjectInvestor[]
-  updates            ProjectUpdate[]
-  owner              User                @relation(fields: [ownerId], references: [id])
+  id                  String                  @id @default(uuid()) @db.Uuid
+  ownerId             String                  @map("owner_id") @db.Uuid
+  name                String
+  slug                String                  @unique
+  description         String
+  logoKey             String?                 @map("logo_key")
+  bannerKey           String?                 @map("banner_key")
+  category            String?
+  blockchain          String?
+  tokenTicker         String?                 @map("token_ticker")
+  websiteUrl          String?                 @map("website_url")
+  whitepaperUrl       String?                 @map("whitepaper_url")
+  whitepaperKey       String?                 @map("whitepaper_key")
+  introVideoUrl       String?                 @map("intro_video_url")
+  socialLinks         Json                    @default("{}") @map("social_links")
+  tagline             String?
+  launchDate          DateTime?               @map("launch_date") @db.Timestamptz(6)
+  totalRaised         Decimal?                @map("total_raised") @db.Decimal(20, 8)
+  contactAddress      String?                 @map("contact_address")
+  investors           String?
+  fundingRound        String?                 @map("funding_round")
+  fundingDate         DateTime?               @map("funding_date") @db.Timestamptz(6)
+  fundsAllocated      String?                 @map("funds_allocated")
+  announcementLink    String?                 @map("announcement_link")
+  auditFirm           String?                 @map("audit_firm")
+  auditCompletedAt    DateTime?               @map("audit_completed_at") @db.Timestamptz(6)
+  auditStatus         String?                 @map("audit_status")
+  auditCriticalCount  Int?                    @map("audit_critical_count")
+  auditHighCount      Int?                    @map("audit_high_count")
+  auditMediumCount    Int?                    @map("audit_medium_count")
+  auditLowCount       Int?                    @map("audit_low_count")
+  shortDescription    String?                 @map("short_description")
+  foundedYear         Int?                    @map("founded_year")
+  stage               ProjectStage?
+  networks            String[]                @default([])
+  subCategories       String[]                @default([]) @map("sub_categories")
+  tags                String[]                @default([])
+  logoEmoji           String?                 @map("logo_emoji")
+  logoTheme           String?                 @map("logo_theme")
+  tvl                 Decimal?                @db.Decimal(30, 8)
+  protocolVersion     String?                 @map("protocol_version")
+  license             String?
+  hqRegion            String?                 @map("hq_region")
+  teamSize            String?                 @map("team_size")
+  tokenPrice          Decimal?                @map("token_price") @db.Decimal(30, 12)
+  totalSupply         Decimal?                @map("total_supply") @db.Decimal(30, 8)
+  circulatingSupply   Decimal?                @map("circulating_supply") @db.Decimal(30, 8)
+  marketCap           Decimal?                @map("market_cap") @db.Decimal(30, 8)
+  tokenDistribution   Json                    @default("[]") @map("token_distribution")
+  pitchDeckKey        String?                 @map("pitch_deck_key")
+  pitchDeckUrl        String?                 @map("pitch_deck_url")
+  visibility          ArticleVisibility       @default(PUBLIC)
+  tokenName           String?                 @map("token_name")
+  tokenStandard       String?                 @map("token_standard")
+  showApplicantCounts Boolean                 @default(true) @map("show_applicant_counts")
+  showTeam            Boolean                 @default(true) @map("show_team")
+  showTokenomics      Boolean                 @default(true) @map("show_tokenomics")
+  allowWatchlist      Boolean                 @default(true) @map("allow_watchlist")
+  seoTitle            String?                 @map("seo_title")
+  seoDescription      String?                 @map("seo_description")
+  ogImageKey          String?                 @map("og_image_key")
+  roadmapItems        ProjectRoadmapItem[]
+  audits              ProjectAudit[]
+  metricSnapshots     ProjectMetricSnapshot[]
+  views               ProjectView[]
+  transfers           ProjectTransfer[]
+  teamInvites         ProjectTeamInvite[]
+  watchlist           ProjectWatchlist[]
+  status              PostStatus              @default(DRAFT)
+  viewCount           Int                     @default(0) @map("view_count")
+  publishedAt         DateTime?               @map("published_at") @db.Timestamptz(6)
+  scheduledAt         DateTime?               @map("scheduled_at") @db.Timestamptz(6)
+  createdAt           DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  contacts            ProjectContact[]
+  contracts           ProjectContract[]
+  exchanges           ProjectExchange[]
+  funding             ProjectFunding[]
+  teamMembers         ProjectTeamMember[]
+  investorEntries     ProjectInvestor[]
+  updates             ProjectUpdate[]
+  owner               User                    @relation(fields: [ownerId], references: [id])
 
   @@index([ownerId])
   @@index([slug])
@@ -616,6 +1115,144 @@ model Project {
   @@index([blockchain])
   @@index([deletedAt])
   @@map("projects")
+}
+
+model ProjectRoadmapItem {
+  id          String        @id @default(uuid()) @db.Uuid
+  projectId   String        @map("project_id") @db.Uuid
+  period      String
+  title       String
+  description String?
+  status      RoadmapStatus @default(PLANNED)
+  sortOrder   Int           @default(0) @map("sort_order")
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+  @@map("project_roadmap_items")
+}
+
+model ProjectAudit {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  firm        String
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  status      String?
+  notes       String?
+  reportUrl   String?   @map("report_url")
+  critical    Int       @default(0)
+  high        Int       @default(0)
+  medium      Int       @default(0)
+  low         Int       @default(0)
+  sortOrder   Int       @default(0) @map("sort_order")
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_audits")
+}
+
+model ProjectMetricSnapshot {
+  id                String   @id @default(uuid()) @db.Uuid
+  projectId         String   @map("project_id") @db.Uuid
+  tvl               Decimal? @db.Decimal(30, 8)
+  tokenPrice        Decimal? @map("token_price") @db.Decimal(30, 12)
+  marketCap         Decimal? @map("market_cap") @db.Decimal(30, 8)
+  circulatingSupply Decimal? @map("circulating_supply") @db.Decimal(30, 8)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@map("project_metric_snapshots")
+}
+
+model ProjectView {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  ipAddress String   @map("ip_address")
+  viewedAt  DateTime @default(now()) @map("viewed_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, viewedAt(sort: Desc)])
+  @@map("project_views")
+}
+
+model ProjectWatchlist {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+  @@map("project_watchlist")
+}
+
+enum RoadmapStatus {
+  COMPLETED
+  IN_PROGRESS
+  PLANNED
+}
+
+enum ProjectStage {
+  CONCEPT
+  DEVELOPMENT
+  TESTNET
+  MAINNET
+  SCALING
+  ESTABLISHED
+}
+
+model ProjectTransfer {
+  id             String        @id @default(uuid()) @db.Uuid
+  projectId      String        @map("project_id") @db.Uuid
+  fromUserId     String        @map("from_user_id") @db.Uuid
+  toUserId       String        @map("to_user_id") @db.Uuid
+  includeContent Boolean       @default(false) @map("include_content")
+  status         RequestStatus @default(PENDING)
+  expiresAt      DateTime      @map("expires_at") @db.Timestamptz(6)
+  respondedAt    DateTime?     @map("responded_at") @db.Timestamptz(6)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  fromUser       User          @relation("transferFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser         User          @relation("transferTo", fields: [toUserId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([toUserId, status])
+  @@map("project_transfers")
+}
+
+model ProjectTeamInvite {
+  id          String        @id @default(uuid()) @db.Uuid
+  projectId   String        @map("project_id") @db.Uuid
+  invitedById String        @map("invited_by_id") @db.Uuid
+  userId      String?       @map("user_id") @db.Uuid
+  email       String?
+  name        String?
+  accessRole  String?       @map("access_role")
+  title       String?
+  token       String        @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
+  status      RequestStatus @default(PENDING)
+  expiresAt   DateTime      @map("expires_at") @db.Timestamptz(6)
+  respondedAt DateTime?     @map("responded_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  invitedBy   User          @relation("teamInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+  user        User?         @relation("teamInvitee", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([userId, status])
+  @@index([email, status])
+  @@map("project_team_invites")
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
 }
 
 model ProjectContract {
@@ -630,12 +1267,18 @@ model ProjectContract {
 }
 
 model ProjectTeamMember {
-  id        String   @id @default(uuid()) @db.Uuid
-  projectId String   @map("project_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User     @relation("ProjectTeamMembers", fields: [userId], references: [id])
+  id         String   @id @default(uuid()) @db.Uuid
+  projectId  String   @map("project_id") @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  name       String?
+  title      String?
+  avatarKey  String?  @map("avatar_key")
+  links      Json     @default("{}")
+  accessRole String?  @map("access_role")
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user       User?    @relation("ProjectTeamMembers", fields: [userId], references: [id])
 
   @@unique([projectId, userId])
   @@index([projectId])
@@ -646,10 +1289,15 @@ model ProjectTeamMember {
 model ProjectInvestor {
   id        String   @id @default(uuid()) @db.Uuid
   projectId String   @map("project_id") @db.Uuid
-  userId    String   @map("user_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  name      String?
+  title     String?
+  avatarKey String?  @map("avatar_key")
+  links     Json     @default("{}")
+  sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User     @relation("ProjectInvestors", fields: [userId], references: [id])
+  user      User?    @relation("ProjectInvestors", fields: [userId], references: [id])
 
   @@unique([projectId, userId])
   @@index([projectId])
@@ -955,6 +1603,15 @@ model Conversation {
   id                    String                    @id @default(uuid()) @db.Uuid
   subject               String?
   category              String?
+  isGroup               Boolean                   @default(false) @map("is_group")
+  title                 String?
+  avatarKey             String?                   @map("avatar_key")
+  calls                 ConversationCall[]
+  pinnedMessageId       String?                   @map("pinned_message_id") @db.Uuid
+  pinnedById            String?                   @map("pinned_by_id") @db.Uuid
+  pinnedAt              DateTime?                 @map("pinned_at") @db.Timestamptz(6)
+  directKey             String?                   @unique @map("direct_key")
+  createdById           String?                   @map("created_by_id") @db.Uuid
   createdAt             DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
   ambassadorApplication AmbassadorApplication?
@@ -972,6 +1629,14 @@ model ConversationParticipant {
   id             String       @id @default(uuid()) @db.Uuid
   conversationId String       @map("conversation_id") @db.Uuid
   userId         String       @map("user_id") @db.Uuid
+  lastReadAt     DateTime?    @map("last_read_at") @db.Timestamptz(6)
+  role           String       @default("MEMBER")
+  starredAt      DateTime?    @map("starred_at") @db.Timestamptz(6)
+  mutedUntil     DateTime?    @map("muted_until") @db.Timestamptz(6)
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(6)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  clearedAt      DateTime?    @map("cleared_at") @db.Timestamptz(6)
+  tags           String[]     @default([])
   joinedAt       DateTime     @default(now()) @map("joined_at") @db.Timestamptz(6)
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   user           User         @relation(fields: [userId], references: [id])
@@ -982,16 +1647,23 @@ model ConversationParticipant {
 }
 
 model Message {
-  id             String       @id @default(uuid()) @db.Uuid
-  conversationId String       @map("conversation_id") @db.Uuid
-  senderId       String       @map("sender_id") @db.Uuid
+  id             String            @id @default(uuid()) @db.Uuid
+  conversationId String            @map("conversation_id") @db.Uuid
+  senderId       String            @map("sender_id") @db.Uuid
   body           String
-  attachments    Json         @default("[]")
-  isRead         Boolean      @default(false) @map("is_read")
-  readAt         DateTime?    @map("read_at") @db.Timestamptz(6)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender         User         @relation("sender", fields: [senderId], references: [id])
+  attachments    Json              @default("[]")
+  editedAt       DateTime?         @map("edited_at") @db.Timestamptz(6)
+  deletedAt      DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  edits          MessageEdit[]
+  hiddenFor      MessageHidden[]
+  kind           String            @default("TEXT")
+  metadata       Json?
+  reactions      MessageReaction[]
+  isRead         Boolean           @default(false) @map("is_read")
+  readAt         DateTime?         @map("read_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User              @relation("sender", fields: [senderId], references: [id])
 
   @@index([conversationId, createdAt(sort: Desc)])
   @@index([senderId])
@@ -1022,6 +1694,7 @@ model NotificationPreference {
   type   String
   inApp  Boolean @default(true) @map("in_app")
   email  Boolean @default(true)
+  push   Boolean @default(true)
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type])
@@ -1205,10 +1878,48 @@ enum JobType {
   FREELANCE
 }
 
+enum SalaryPeriod {
+  YEAR
+  MONTH
+  HOUR
+  PROJECT
+}
+
 enum LocationType {
   REMOTE
   ONSITE
   HYBRID
+}
+
+enum AirdropDistribution {
+  EQUAL_SPLIT
+  MANUAL_BATCH
+  FIRST_COME_FIRST_SERVED
+  LOTTERY
+}
+
+enum AirdropTaskType {
+  CONNECT_WALLET
+  FOLLOW_TWITTER
+  JOIN_DISCORD
+  RETWEET
+  HOLD_TOKEN
+  SUBSCRIBE_NEWSLETTER
+  COMPLETE_KYC
+  JOIN_TELEGRAM
+  CUSTOM
+}
+
+enum AirdropParticipantStatus {
+  PENDING
+  /// Deprecated: replaced by ELIGIBLE. Kept because Postgres cannot drop enum values.
+  VERIFIED
+  /// Deprecated: replaced by DISQUALIFIED.
+  REJECTED
+  ELIGIBLE
+  UNDER_REVIEW
+  CLAIMED
+  DISQUALIFIED
 }
 
 enum AirdropType {
@@ -1253,6 +1964,7 @@ enum SavedItemType {
 enum Theme {
   DARK
   LIGHT
+  SYSTEM
 }
 
 enum CommentStatus {
@@ -1338,6 +2050,12 @@ model UserSettings {
   displayAsVerified        Boolean  @default(false) @map("display_as_verified")
   allowCollaborators       Boolean  @default(true) @map("allow_collaborators")
   autoPublishArticles      Boolean  @default(false) @map("auto_publish_articles")
+  showOnlineStatus         Boolean  @default(true) @map("show_online_status")
+  shareContactDetails      Boolean  @default(false) @map("share_contact_details")
+  showLocation             Boolean  @default(true) @map("show_location")
+  allowDirectMessages      Boolean  @default(true) @map("allow_direct_messages")
+  fontSize                 Int      @default(16) @map("font_size")
+  density                  String   @default("COMFORTABLE")
   createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1372,6 +2090,163 @@ model InterviewReschedule {
 
   @@index([applicationId])
   @@map("interview_reschedules")
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid()) @db.Uuid
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation("messageReactor", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+  @@map("message_reactions")
+}
+
+model MessageEdit {
+  id          String   @id @default(uuid()) @db.Uuid
+  messageId   String   @map("message_id") @db.Uuid
+  body        String
+  attachments Json     @default("[]")
+  reason      String   @default("EDIT")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  message     Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, createdAt])
+  @@index([createdAt])
+  @@map("message_edits")
+}
+
+model MessageHidden {
+  messageId String   @map("message_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
+  @@map("message_hidden")
+}
+
+model UserBlock {
+  id        String   @id @default(uuid()) @db.Uuid
+  blockerId String   @map("blocker_id") @db.Uuid
+  blockedId String   @map("blocked_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_blocks")
+}
+
+model MessageReport {
+  id             String    @id @default(uuid()) @db.Uuid
+  reporterId     String    @map("reporter_id") @db.Uuid
+  reportedUserId String    @map("reported_user_id") @db.Uuid
+  conversationId String?   @map("conversation_id") @db.Uuid
+  messageId      String?   @map("message_id") @db.Uuid
+  reason         String
+  details        String?
+  evidence       Json      @default("[]")
+  status         String    @default("OPEN")
+  resolution     String?
+  resolutionNote String?   @map("resolution_note")
+  resolvedById   String?   @map("resolved_by_id") @db.Uuid
+  resolvedAt     DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  reporter       User      @relation("reportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser   User      @relation("reportTarget", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([reportedUserId, createdAt(sort: Desc)])
+  @@map("message_reports")
+}
+
+model ConversationCall {
+  id             String       @id @default(uuid()) @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  callerId       String       @map("caller_id") @db.Uuid
+  calleeId       String       @map("callee_id") @db.Uuid
+  kind           String
+  status         String       @default("RINGING")
+  roomName       String       @unique @map("room_name")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  answeredAt     DateTime?    @map("answered_at") @db.Timestamptz(6)
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(6)
+  durationSec    Int?         @map("duration_sec")
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  caller         User         @relation("callCaller", fields: [callerId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("conversation_calls")
+}
+
+model DataExport {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  status      String    @default("PENDING")
+  fileKey     String?   @map("file_key")
+  sizeBytes   Int?      @map("size_bytes")
+  error       String?
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt   DateTime? @map("expires_at") @db.Timestamptz(6)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("data_exports")
+}
+
+model WebAuthnCredential {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  counter      BigInt    @default(0)
+  transports   String[]  @default([])
+  deviceType   String?   @map("device_type")
+  backedUp     Boolean   @default(false) @map("backed_up")
+  name         String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("webauthn_credentials")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model EmailChangeRequest {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  newEmail  String    @map("new_email")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("email_change_requests")
 }
 
 model MessageDraft {
@@ -1604,4 +2479,441 @@ enum InstitutionRequestStatus {
 enum CareerEntryStatus {
   SAVED
   DRAFT
+}
+
+// ─── Multi Token Sender ──────────────────────────────────────────────────────
+
+enum DistributionKind {
+  TOKEN
+  NFT
+}
+
+enum DistributionSource {
+  CSV
+  AMBASSADOR
+  AIRDROP
+  QUIZ
+}
+
+enum DistributionMethod {
+  EQUAL
+  CUSTOM
+  WEIGHTED
+}
+
+enum DistributionStatus {
+  DRAFT
+  SCHEDULED
+  PENDING
+  PROCESSING
+  COMPLETED
+  PARTIAL_FAIL
+  FAILED
+}
+
+enum DistributionRecipientStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum DistributionTxStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model Distribution {
+  id                 String                    @id @default(uuid()) @db.Uuid
+  ownerId            String                    @map("owner_id") @db.Uuid
+  title              String
+  description        String?
+  kind               DistributionKind          @default(TOKEN)
+  tokenStandard      String?                   @map("token_standard")
+  tokenIds           String[]                  @default([]) @map("token_ids")
+  method             DistributionMethod        @default(EQUAL)
+  amountPerRecipient Decimal?                  @map("amount_per_recipient") @db.Decimal(36, 18)
+  totalBudget        Decimal?                  @map("total_budget") @db.Decimal(36, 18)
+  scheduledAt        DateTime?                 @map("scheduled_at") @db.Timestamptz(6)
+  source             DistributionSource        @default(CSV)
+  sourceRefId        String?                   @map("source_ref_id") @db.Uuid
+  chain              String
+  tokenSymbol        String?                   @map("token_symbol")
+  tokenAddress       String?                   @map("token_address")
+  status             DistributionStatus        @default(DRAFT)
+  recipientCount     Int                       @default(0) @map("recipient_count")
+  sentCount          Int                       @default(0) @map("sent_count")
+  failedCount        Int                       @default(0) @map("failed_count")
+  totalAmount        Decimal                   @default(0) @map("total_amount") @db.Decimal(36, 18)
+  usdValue           Decimal                   @default(0) @map("usd_value") @db.Decimal(20, 2)
+  gasSpent           Decimal                   @default(0) @map("gas_spent") @db.Decimal(36, 18)
+  gasSpentUsd        Decimal                   @default(0) @map("gas_spent_usd") @db.Decimal(20, 2)
+  reminderSentAt     DateTime?                 @map("reminder_sent_at") @db.Timestamptz(6)
+  createdAt          DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner              User                      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  recipients         DistributionRecipient[]
+  transactions       DistributionTransaction[]
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, chain])
+  @@index([source, sourceRefId])
+  @@map("distributions")
+}
+
+model DistributionRecipient {
+  id                  String                         @id @default(uuid()) @db.Uuid
+  distributionId      String                         @map("distribution_id") @db.Uuid
+  walletAddress       String                         @map("wallet_address")
+  amount              Decimal                        @default(0) @db.Decimal(36, 18)
+  weight              Decimal?                       @db.Decimal(20, 8)
+  tokenId             String?                        @map("token_id")
+  userId              String?                        @map("user_id") @db.Uuid
+  status              DistributionRecipientStatus    @default(PENDING)
+  transactionId       String?                        @map("transaction_id") @db.Uuid
+  error               String?
+  failureCategory     FailureCategory?               @map("failure_category")
+  retryState          RetryState                     @default(NONE) @map("retry_state")
+  failedAttempts      Int                            @default(0) @map("failed_attempts")
+  firstFailedAt       DateTime?                      @map("first_failed_at") @db.Timestamptz(6)
+  lastFailedAt        DateTime?                      @map("last_failed_at") @db.Timestamptz(6)
+  resolvedAt          DateTime?                      @map("resolved_at") @db.Timestamptz(6)
+  /// RETRY (a retry succeeded), MANUAL (marked resolved by the owner) or DISMISSED
+  resolution          String?
+  retryScheduledAt    DateTime?                      @map("retry_scheduled_at") @db.Timestamptz(6)
+  queuedAt            DateTime?                      @map("queued_at") @db.Timestamptz(6)
+  retryReminderSentAt DateTime?                      @map("retry_reminder_sent_at") @db.Timestamptz(6)
+  attempts            DistributionRecipientAttempt[]
+  createdAt           DateTime                       @default(now()) @map("created_at") @db.Timestamptz(6)
+  distribution        Distribution                   @relation(fields: [distributionId], references: [id], onDelete: Cascade)
+  transaction         DistributionTransaction?       @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  // Duplicate protection: a wallet appears once per distribution run.
+  @@unique([distributionId, walletAddress])
+  @@index([distributionId, status])
+  @@index([transactionId])
+  @@index([distributionId, failureCategory])
+  @@index([failureCategory, retryState])
+  @@map("distribution_recipients")
+}
+
+model DistributionTransaction {
+  id             String                  @id @default(uuid()) @db.Uuid
+  distributionId String                  @map("distribution_id") @db.Uuid
+  txHash         String                  @map("tx_hash")
+  walletCount    Int                     @map("wallet_count")
+  amount         Decimal                 @db.Decimal(36, 18)
+  gasUsed        Decimal                 @default(0) @map("gas_used") @db.Decimal(36, 18)
+  gasUsd         Decimal                 @default(0) @map("gas_usd") @db.Decimal(20, 2)
+  status         DistributionTxStatus    @default(PENDING)
+  error          String?
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+  distribution   Distribution            @relation(fields: [distributionId], references: [id], onDelete: Cascade)
+  recipients     DistributionRecipient[]
+
+  @@unique([distributionId, txHash])
+  @@index([distributionId])
+  @@index([createdAt])
+  @@map("distribution_transactions")
+}
+
+/// A signature-verified wallet session for the Multi Token Sender.
+/// Disconnecting the wallet closes the session (the UI shows "signed out").
+model SenderWalletSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  walletAddress  String    @map("wallet_address")
+  walletType     String    @map("wallet_type")
+  chainId        Int?      @map("chain_id")
+  verifiedAt     DateTime  @default(now()) @map("verified_at") @db.Timestamptz(6)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  disconnectedAt DateTime? @map("disconnected_at") @db.Timestamptz(6)
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, disconnectedAt])
+  @@map("sender_wallet_sessions")
+}
+
+// ─── Multi Token Sender: Upload Wallets staging lists ────────────────────────
+
+enum WalletEntryStatus {
+  VALID
+  DUPLICATE
+  INVALID
+}
+
+enum WalletEntrySource {
+  CSV
+  PASTE
+  MANUAL
+  AMBASSADOR
+  AIRDROP
+}
+
+/// A working list of wallets being cleaned before "Use in Distribution".
+model WalletUpload {
+  id        String              @id @default(uuid()) @db.Uuid
+  ownerId   String              @map("owner_id") @db.Uuid
+  name      String              @default("")
+  fileSize  Int?                @map("file_size")
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner     User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entries   WalletUploadEntry[]
+
+  @@index([ownerId, updatedAt])
+  @@map("wallet_uploads")
+}
+
+model WalletUploadEntry {
+  id         String            @id @default(uuid()) @db.Uuid
+  uploadId   String            @map("upload_id") @db.Uuid
+  /// Stable ordering of rows within the list.
+  seq        Int               @default(autoincrement())
+  rawAddress String            @map("raw_address")
+  /// Canonical form (EVM lowercased); null when the address is not valid on any supported chain.
+  address    String?
+  rawAmount  String?           @map("raw_amount")
+  amount     Decimal?          @db.Decimal(36, 18)
+  weight     Decimal?          @db.Decimal(20, 8)
+  userId     String?           @map("user_id") @db.Uuid
+  status     WalletEntryStatus @default(VALID)
+  error      String?
+  source     WalletEntrySource
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  upload     WalletUpload      @relation(fields: [uploadId], references: [id], onDelete: Cascade)
+
+  @@index([uploadId, seq])
+  @@index([uploadId, status])
+  @@map("wallet_upload_entries")
+}
+
+enum FailureCategory {
+  GAS_LIMIT
+  INVALID_ADDRESS
+  CONTRACT_REJECTED
+  NETWORK_TIMEOUT
+  INSUFFICIENT_BALANCE
+  OTHER
+}
+
+enum RetryState {
+  NONE
+  QUEUED
+  RETRYING
+  RESOLVED
+  DISMISSED
+}
+
+/// One row per failed send (and per later successful retry of a wallet that had failed).
+model DistributionRecipientAttempt {
+  id          String                @id @default(uuid()) @db.Uuid
+  recipientId String                @map("recipient_id") @db.Uuid
+  status      DistributionTxStatus
+  category    FailureCategory?
+  error       String?
+  txHash      String?               @map("tx_hash")
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  recipient   DistributionRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, createdAt])
+  @@map("distribution_recipient_attempts")
+}
+
+// ─── Forms & Quizzes ─────────────────────────────────────────────────────────
+
+enum FormType {
+  GENERAL
+  QUIZ
+  GOVERNANCE
+  BOUNTY
+}
+
+enum FormStatus {
+  DRAFT
+  LIVE
+  ENDED
+}
+
+model Form {
+  id                  String               @id @default(uuid()) @db.Uuid
+  ownerId             String               @map("owner_id") @db.Uuid
+  type                FormType
+  status              FormStatus           @default(DRAFT)
+  title               String               @default("")
+  description         String?
+  slug                String?              @unique
+  startAt             DateTime?            @map("start_at") @db.Timestamptz(6)
+  endAt               DateTime?            @map("end_at") @db.Timestamptz(6)
+  maxParticipants     Int?                 @map("max_participants")
+  timerMinutes        Int?                 @map("timer_minutes")
+  bannerKey           String?              @map("banner_key")
+  /// Fields (general/bounty/governance) or questions (quiz): [{id,type,label,required,options,correct,points}]
+  fields              Json                 @default("[]")
+  /// Type-specific: quiz {passingScore,randomize,tabSwitchMonitoring,source}, governance {quorumPct,votingPowerSource,options}, bounty {severityTiers}
+  settings            Json                 @default("{}")
+  /// {enabled,type:TOKEN|NFT|POINTS,pool,distribution:AUTOMATIC|MANUAL}
+  reward              Json?
+  /// {duplicateIp,deviceFingerprint,captcha}
+  protection          Json                 @default("{}")
+  /// {enabled,telegram,twitter,linkedin}
+  socialTasks         Json?                @map("social_tasks")
+  publishedAt         DateTime?            @map("published_at") @db.Timestamptz(6)
+  winnersPublishedAt  DateTime?            @map("winners_published_at") @db.Timestamptz(6)
+  /// Winners page configuration (selection, content, display, channels)
+  winnersConfig       Json?                @map("winners_config")
+  /// Frozen list of published winners; privacy settings are applied when read
+  winnersSnapshot     Json?                @map("winners_snapshot")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  owner               User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  savedQuestionUsages SavedQuestionUsage[]
+  drafts              FormDraft[]
+  attempts            FormAttempt[]
+  responses           FormResponse[]
+
+  @@index([ownerId, status, createdAt])
+  @@index([deletedAt])
+  @@map("forms")
+}
+
+model FormResponse {
+  id              String    @id @default(uuid()) @db.Uuid
+  formId          String    @map("form_id") @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  walletAddress   String?   @map("wallet_address")
+  answers         Json      @default("{}")
+  /// Quiz score 0-100
+  score           Int?
+  /// PENDING | APPROVED | REJECTED (bounty review); governance stores the chosen option in answers
+  status          String    @default("PENDING")
+  /// Seconds from opening to submitting (quiz/general)
+  timeSpentSec    Int?      @map("time_spent_sec")
+  /// Anti-cheat flags: DUPLICATE_IP, TAB_SWITCH, DEVICE_MATCH
+  flags           String[]  @default([])
+  /// Governance: weight of the vote in tokens/NFTs, snapshotted at vote time
+  votingWeight    Decimal?  @map("voting_weight") @db.Decimal(36, 18)
+  /// Bounty review
+  severity        String?
+  /// NOT_ELIGIBLE | UNDER_REVIEW | PAID
+  payoutStatus    String?   @map("payout_status")
+  payoutAmount    String?   @map("payout_amount")
+  reviewedAt      DateTime? @map("reviewed_at") @db.Timestamptz(6)
+  /// ISO country name captured at submission (falls back to the profile country)
+  country         String?
+  /// null when the form has no social tasks
+  socialTasksDone Boolean?  @map("social_tasks_done")
+  /// Set when winners are published
+  rewardRank      Int?      @map("reward_rank")
+  rewardAmount    String?   @map("reward_amount")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  form            Form      @relation(fields: [formId], references: [id], onDelete: Cascade)
+  user            User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([formId, status])
+  @@index([formId, createdAt])
+  @@map("form_responses")
+}
+
+/// A participant's in-progress (or finished) pass through a form. A FormResponse is created from it on submit.
+model FormAttempt {
+  id             String    @id @default(uuid()) @db.Uuid
+  formId         String    @map("form_id") @db.Uuid
+  email          String
+  walletAddress  String    @map("wallet_address")
+  /// Wallet ownership proven by signature, or matches one of the account's connected wallets
+  walletVerified Boolean   @default(false) @map("wallet_verified")
+  ipHash         String?   @map("ip_hash")
+  deviceHash     String?   @map("device_hash")
+  /// DUPLICATE_IP / DEVICE_MATCH decided at start; TAB_SWITCH added on submit
+  flags          String[]  @default([])
+  startedAt      DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  deadlineAt     DateTime? @map("deadline_at") @db.Timestamptz(6)
+  /// {questionId: answer}, saved as the participant goes
+  answers        Json      @default("{}")
+  /// Question ids in the order shown (shuffled when randomisation is on)
+  order          Json      @default("[]")
+  /// {telegram: true, ...}
+  social         Json      @default("{}")
+  tabSwitches    Int       @default(0) @map("tab_switches")
+  tokenHash      String    @map("token_hash")
+  submittedAt    DateTime? @map("submitted_at") @db.Timestamptz(6)
+  responseId     String?   @unique @map("response_id") @db.Uuid
+  form           Form      @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  /// One attempt per wallet per form
+  @@unique([formId, walletAddress])
+  @@index([formId, email])
+  @@index([formId, ipHash])
+  @@index([formId, deviceHash])
+  @@map("form_attempts")
+}
+
+/// Answers saved as the visitor types, before any sign-in (general / bounty / governance forms).
+model FormDraft {
+  id          String    @id @default(uuid()) @db.Uuid
+  formId      String    @map("form_id") @db.Uuid
+  answers     Json      @default("{}")
+  ipHash      String?   @map("ip_hash")
+  tokenHash   String    @map("token_hash")
+  submittedAt DateTime? @map("submitted_at") @db.Timestamptz(6)
+  responseId  String?   @unique @map("response_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  form        Form      @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@index([formId, ipHash])
+  @@map("form_drafts")
+}
+
+enum SavedQuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SINGLE_ANSWER
+}
+
+enum QuestionDifficulty {
+  EASY
+  MEDIUM
+  ADVANCED
+}
+
+/// Owner's reusable question bank.
+model SavedQuestion {
+  id         String               @id @default(uuid()) @db.Uuid
+  ownerId    String               @map("owner_id") @db.Uuid
+  text       String
+  type       SavedQuestionType
+  difficulty QuestionDifficulty   @default(MEDIUM)
+  points     Int                  @default(10)
+  topic      String               @default("General")
+  /// Empty for SINGLE_ANSWER (typed answer)
+  options    String[]             @default([])
+  correct    String
+  tags       String[]             @default([])
+  /// MANUAL | AI | BUILDER
+  source     String               @default("MANUAL")
+  createdAt  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  owner      User                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  usages     SavedQuestionUsage[]
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, topic])
+  @@map("saved_questions")
+}
+
+model SavedQuestionUsage {
+  id         String        @id @default(uuid()) @db.Uuid
+  questionId String        @map("question_id") @db.Uuid
+  formId     String        @map("form_id") @db.Uuid
+  addedAt    DateTime      @default(now()) @map("added_at") @db.Timestamptz(6)
+  question   SavedQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  form       Form          @relation(fields: [formId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, formId])
+  @@index([formId])
+  @@map("saved_question_usages")
 }

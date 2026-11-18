@@ -8,6 +8,8 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
+  MaxLength,
   Min,
 } from "class-validator";
 import { Type, Transform } from "class-transformer";
@@ -199,6 +201,52 @@ export class CreateArticleDto {
   @Min(1)
   @IsOptional()
   capacity?: number;
+
+  @ApiPropertyOptional({ description: "Custom URL slug (lowercase, hyphens)" })
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+    message: "slug must be lowercase letters, numbers and hyphens",
+  })
+  @MaxLength(120)
+  @IsOptional()
+  slug?: string;
+
+  @ApiPropertyOptional({ description: "SEO title override (max 60 chars)" })
+  @IsString()
+  @MaxLength(60)
+  @IsOptional()
+  seoTitle?: string;
+
+  @ApiPropertyOptional({
+    description: "Meta description override (max 160 chars)",
+  })
+  @IsString()
+  @MaxLength(160)
+  @IsOptional()
+  metaDescription?: string;
+
+  @ApiPropertyOptional({ description: "SEO focus keyword" })
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  focusKeyword?: string;
+
+  @ApiPropertyOptional({ description: "Storage key for Open Graph image" })
+  @IsString()
+  @IsOptional()
+  ogImageKey?: string;
+
+  @ApiPropertyOptional({ description: "Pin to featured section" })
+  @IsBoolean()
+  @IsOptional()
+  isFeatured?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Notify followers when this article is published",
+    default: false,
+  })
+  @IsBoolean()
+  @IsOptional()
+  notifyFollowers?: boolean;
 }
 
 export class UpdateArticleDto {
@@ -321,6 +369,52 @@ export class UpdateArticleDto {
   @Min(1)
   @IsOptional()
   capacity?: number;
+
+  @ApiPropertyOptional({ description: "Custom URL slug (lowercase, hyphens)" })
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+    message: "slug must be lowercase letters, numbers and hyphens",
+  })
+  @MaxLength(120)
+  @IsOptional()
+  slug?: string;
+
+  @ApiPropertyOptional({ description: "SEO title override (max 60 chars)" })
+  @IsString()
+  @MaxLength(60)
+  @IsOptional()
+  seoTitle?: string;
+
+  @ApiPropertyOptional({
+    description: "Meta description override (max 160 chars)",
+  })
+  @IsString()
+  @MaxLength(160)
+  @IsOptional()
+  metaDescription?: string;
+
+  @ApiPropertyOptional({ description: "SEO focus keyword" })
+  @IsString()
+  @MaxLength(100)
+  @IsOptional()
+  focusKeyword?: string;
+
+  @ApiPropertyOptional({ description: "Storage key for Open Graph image" })
+  @IsString()
+  @IsOptional()
+  ogImageKey?: string;
+
+  @ApiPropertyOptional({ description: "Pin to featured section" })
+  @IsBoolean()
+  @IsOptional()
+  isFeatured?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Notify followers when this article is published",
+    default: false,
+  })
+  @IsBoolean()
+  @IsOptional()
+  notifyFollowers?: boolean;
 }
 
 export class ArticleAuthorProfileDto {
@@ -510,6 +604,13 @@ export class CreateCommentDto {
   @IsUUID()
   @IsOptional()
   parentId?: string;
+
+  @ApiPropertyOptional({
+    description: "Post anonymously (only if the article owner allows it)",
+  })
+  @IsBoolean()
+  @IsOptional()
+  isAnonymous?: boolean;
 }
 
 export class CommentAuthorDto {

@@ -140,10 +140,10 @@ export class SetInterviewDto {
 
 export class UpdateAmbassadorApplicationStatusDto {
   @ApiProperty({
-    enum: ["review", "accepted", "rejected"],
+    enum: ["pending", "review", "accepted", "waitlisted", "rejected"],
     description: "New status for the ambassador application",
   })
-  @IsIn(["review", "accepted", "rejected"])
+  @IsIn(["pending", "review", "accepted", "waitlisted", "rejected"])
   status: string;
 }
 
@@ -191,6 +191,21 @@ export class JobApplicantsQueryDto {
   @IsOptional()
   @IsIn(JOB_APPLICATION_STAGES)
   stage?: string;
+
+  @ApiPropertyOptional({
+    enum: ["applied", "applicant", "role", "stage", "matchScore"],
+    default: "applied",
+    description:
+      "Sortable columns: Applicant, Role Applied, Stage, Match Score, Applied",
+  })
+  @IsOptional()
+  @IsIn(["applied", "applicant", "role", "stage", "matchScore"])
+  sort?: string;
+
+  @ApiPropertyOptional({ enum: ["asc", "desc"], default: "desc" })
+  @IsOptional()
+  @IsIn(["asc", "desc"])
+  order?: "asc" | "desc";
 
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()

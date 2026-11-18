@@ -18,6 +18,15 @@ const PIPELINE_ORDER = [
   "DECISION",
 ] as const;
 
+const STAGE_LABEL: Record<string, string> = {
+  APPLIED: "New",
+  SCREENING: "In Review",
+  INTERVIEW: "Interview",
+  OFFER: "Offer",
+  DECISION: "Decision",
+  REJECTED: "Rejected",
+};
+
 const ACTION_LABELS: Record<string, string> = {
   APPLICATION_RECEIVED: "Application Received",
   STAGE_CHANGE: "Stage Updated",
@@ -81,8 +90,81 @@ export class ProjectOwnerApplicantDetailService {
       matched: applicantText.includes(skill.toLowerCase()),
     }));
 
+    // Pipeline strip: New, In Review, Interview, Offer, Rejected, Withdrawn.
+    const strip = [
+      "APPLIED",
+      "SCREENING",
+      "INTERVIEW",
+      "OFFER",
+      "REJECTED",
+    ] as const;
+    const idx = strip.indexOf(app.currentStage as any);
+    const effective = app.currentStage === "DECISION" ? 3 : idx;
+    const pipeline = [
+      ...strip.map((st, i) => ({
+        stage: st,
+        selectable: !app.withdrawnAt,
+        label: STAGE_LABEL[st],
+        state: app.withdrawnAt
+          ? i <= Math.max(effective, 0) && st !== "REJECTED"
+            ? "done"
+            : "upcoming"
+          : st === "REJECTED"
+            ? app.currentStage === "REJECTED"
+              ? "current"
+              : "upcoming"
+            : app.currentStage === "REJECTED"
+              ? "upcoming"
+              : i < effective
+                ? "done"
+                : i === effective
+                  ? "current"
+                  : "upcoming",
+      })),
+      {
+        stage: "WITHDRAWN",
+        label: "Withdrawn",
+        // Withdrawing is the applicant's own action, so the owner can't pick it.
+        selectable: false,
+        state: app.withdrawnAt ? "current" : "upcoming",
+      },
+    ];
+
+    const mb = (app.matchBreakdown ?? {}) as Record<string, number>;
+    const researcher = await this.prisma.researcherProfile.findUnique({
+      where: { userId: app.applicant.id },
+      select: {
+        workExperience: true,
+        educationHistory: {
+          select: {
+            institution: true,
+            degreeType: true,
+            yearOfGraduation: true,
+            location: true,
+          },
+          orderBy: { yearOfGraduation: "desc" },
+        },
+      },
+    });
+
     return {
       id: app.id,
+      header: {
+        jobTitle: app.job.title,
+        stage: app.currentStage,
+        stageLabel: STAGE_LABEL[app.currentStage] ?? app.currentStage,
+        checkedIn: app.interviewCheckedIn,
+        withdrawn: !!app.withdrawnAt,
+      },
+      pipeline,
+      matchAnalysis: {
+        overall: app.matchScore,
+        technical: mb.technical ?? null,
+        experience: mb.experience ?? null,
+        culture: mb.culture ?? null,
+        communication: mb.communication ?? null,
+      },
+      resume: this.resumeView(app, researcher),
       applicant: {
         id: app.applicant.id,
         name:
@@ -108,6 +190,30 @@ export class ProjectOwnerApplicantDetailService {
       conversationId: app.conversationId,
       appliedAt: app.createdAt,
       rescheduleRequests: app.rescheduleRequests,
+    };
+  }
+
+  /** Structured resume from the application; falls back to a researcher profile when none was sent. */
+  private resumeView(
+    app: { resumeKey: string | null; resumeData: unknown },
+    researcher: { workExperience: unknown; educationHistory: unknown[] } | null,
+  ) {
+    const data = (app.resumeData ?? null) as {
+      experience?: unknown[];
+      education?: unknown[];
+    } | null;
+    const hasData = !!(data?.experience?.length || data?.education?.length);
+    const profileExperience = Array.isArray(researcher?.workExperience)
+      ? (researcher!.workExperience as unknown[])
+      : [];
+    const profileEducation = researcher?.educationHistory ?? [];
+    const fromProfile =
+      !hasData && (profileExperience.length > 0 || profileEducation.length > 0);
+    return {
+      downloadAvailable: !!app.resumeKey,
+      source: hasData ? "APPLICATION" : fromProfile ? "PROFILE" : null,
+      experience: hasData ? (data!.experience ?? []) : profileExperience,
+      education: hasData ? (data!.education ?? []) : profileEducation,
     };
   }
 

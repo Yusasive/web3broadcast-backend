@@ -1,5 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
+  ArrayMaxSize,
+  IsArray,
+  IsIn,
+  IsInt,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
   IsEnum,
   IsOptional,
   IsString,
@@ -10,7 +18,7 @@ import {
   IsUrl,
 } from "class-validator";
 import { Type } from "class-transformer";
-import { JobType, LocationType } from "@prisma/client";
+import { JobType, LocationType, SalaryPeriod } from "@prisma/client";
 import { PaginationQueryDto } from "@common/dto";
 
 export enum PostStatus {
@@ -19,18 +27,109 @@ export enum PostStatus {
   SCHEDULED = "SCHEDULED",
 }
 
-export class CreateJobDto {
-  @ApiProperty({ description: "Job Title" })
+export class JobApplicationRequirementDto {
+  @ApiProperty({
+    enum: ["RESUME", "COVER_LETTER", "CUSTOM"],
+    description:
+      "RESUME needs resumeKey and COVER_LETTER needs coverLetter when applying",
+  })
+  @IsIn(["RESUME", "COVER_LETTER", "CUSTOM"])
+  type: "RESUME" | "COVER_LETTER" | "CUSTOM";
+
+  @ApiProperty({ example: "Updated Resume / CV" })
   @IsString()
+  @MaxLength(200)
+  label: string;
+}
+
+export class JobBuilderFieldsDto {
+  @ApiPropertyOptional({ description: "Emoji / icon" })
+  @IsString()
+  @MaxLength(16)
+  @IsOptional()
+  icon?: string;
+
+  @ApiPropertyOptional({ description: "About the company" })
+  @IsString()
+  @MaxLength(1000)
+  @IsOptional()
+  aboutCompany?: string;
+
+  @ApiPropertyOptional({ enum: SalaryPeriod })
+  @IsEnum(SalaryPeriod)
+  @IsOptional()
+  salaryPeriod?: SalaryPeriod;
+
+  @ApiPropertyOptional({ type: [String], description: "First is primary" })
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @IsOptional()
+  skills?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @IsOptional()
+  preferredSkills?: string[];
+
+  @ApiPropertyOptional({ type: [JobApplicationRequirementDto] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => JobApplicationRequirementDto)
+  @IsOptional()
+  applicationRequirements?: JobApplicationRequirementDto[];
+
+  @ApiPropertyOptional({ type: [String], description: "Ordered benefits" })
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsString({ each: true })
+  @IsOptional()
+  benefitsList?: string[];
+
+  @ApiPropertyOptional({ description: "Time zone label for the deadline" })
+  @IsString()
+  @IsOptional()
+  timezone?: string;
+
+  @IsBoolean() @IsOptional() showApplicantCount?: boolean;
+  @IsBoolean() @IsOptional() showSalary?: boolean;
+  @IsBoolean() @IsOptional() notifyOnEveryApplication?: boolean;
+  @IsBoolean() @IsOptional() autoCloseWhenFull?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Close once this many applications arrive",
+  })
+  @IsInt()
+  @Min(1)
+  @Max(100000)
+  @IsOptional()
+  applicationLimit?: number;
+
+  @IsBoolean() @IsOptional() featuredRequested?: boolean;
+}
+
+export class CreateJobDto extends JobBuilderFieldsDto {
+  @ApiProperty({ description: "Job Title (max 80 chars)" })
+  @IsString()
+  @MaxLength(80)
   title: string;
 
-  @ApiProperty({ description: "Company Name" })
+  @ApiPropertyOptional({
+    description: "Company name. Defaults to the owner's project name",
+  })
   @IsString()
-  company: string;
+  @IsOptional()
+  company?: string;
 
-  @ApiProperty({ description: "Job Description" })
+  @ApiPropertyOptional({
+    description: "Required to launch or schedule; optional for drafts",
+  })
   @IsString()
-  description: string;
+  @IsOptional()
+  description?: string;
 
   @ApiPropertyOptional({ description: "Job Requirements" })
   @IsString()
@@ -135,7 +234,7 @@ export class CreateJobDto {
   scheduledAt?: Date;
 }
 
-export class UpdateJobDto {
+export class UpdateJobDto extends JobBuilderFieldsDto {
   @IsString()
   @IsOptional()
   title?: string;

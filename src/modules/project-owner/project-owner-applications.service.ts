@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { ProjectOwnerAmbassadorApplicantsService } from "./project-owner-ambassador-applicants.service";
 import {
   ApplicationsQueryDto,
   SetInterviewDto,
@@ -9,7 +10,10 @@ import {
 
 @Injectable()
 export class ProjectOwnerApplicationsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private ambassadorApplicants: ProjectOwnerAmbassadorApplicantsService,
+  ) {}
 
   async listApplications(userId: string, query: ApplicationsQueryDto) {
     const { search, type, statusGroup, page = 1, limit = 20 } = query;
@@ -283,20 +287,22 @@ export class ProjectOwnerApplicationsService {
     return updated;
   }
 
+  /** Kept for the combined applications list; the real logic lives in the ambassador applicants service. */
   async updateAmbassadorApplicationStatus(
     appId: string,
     userId: string,
     dto: UpdateAmbassadorApplicationStatusDto,
   ) {
-    const app = await this.prisma.ambassadorApplication.findFirst({
-      where: { id: appId, program: { ownerId: userId, deletedAt: null } },
-    });
-    if (!app) throw new NotFoundException("Ambassador application not found");
-
-    return this.prisma.ambassadorApplication.update({
-      where: { id: appId },
-      data: { status: dto.status },
-    });
+    return this.ambassadorApplicants.setStatus(
+      appId,
+      userId,
+      dto.status as
+        | "pending"
+        | "review"
+        | "accepted"
+        | "waitlisted"
+        | "rejected",
+    );
   }
 
   private _formatApplicant(user: {

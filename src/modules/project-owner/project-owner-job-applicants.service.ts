@@ -6,6 +6,15 @@ import {
   JobApplicantsQueryDto,
 } from "./dto/project-owner.dto";
 
+const STAGE_LABEL: Record<string, string> = {
+  APPLIED: "New",
+  SCREENING: "In Review",
+  INTERVIEW: "Interview",
+  OFFER: "Offer Sent",
+  DECISION: "Decision",
+  REJECTED: "Rejected",
+};
+
 @Injectable()
 export class ProjectOwnerJobApplicantsService {
   constructor(
@@ -44,6 +53,11 @@ export class ProjectOwnerJobApplicantsService {
             profile: {
               username: { contains: filters.search, mode: "insensitive" },
             },
+          },
+        },
+        {
+          applicant: {
+            email: { contains: filters.search, mode: "insensitive" },
           },
         },
         { job: { title: { contains: filters.search, mode: "insensitive" } } },
@@ -100,23 +114,72 @@ export class ProjectOwnerJobApplicantsService {
       .filter((j) => j.count > 0)
       .sort((a, b) => b.count - a.count);
 
+    const decision = await this.prisma.jobApplication.count({
+      where: { ...baseWhere, withdrawnAt: null, currentStage: "DECISION" },
+    });
+
+    // Tabs: the four busiest roles, with everything else grouped as "Other".
+    const top = jobs.slice(0, 4);
+    const otherCount = jobs.slice(4).reduce((n, j) => n + j.count, 0);
+    const tabs = [
+      { id: null, title: "All Jobs", count: all },
+      ...top,
+      ...(otherCount
+        ? [
+            {
+              id: null,
+              title: "Other",
+              count: otherCount,
+              otherJobIds: jobs.slice(4).map((j) => j.id),
+            },
+          ]
+        : []),
+    ];
+
     return {
       stats: {
         all,
         new: applied,
         inReview: screening,
         interviewing: interview,
-        offerExtended: offer,
+        // Offer extended covers the Offer and Decision stages.
+        offerExtended: offer + decision,
         rejected,
       },
       totalRoles: jobs.length,
       jobs,
+      tabs,
     };
   }
 
   async listApplicants(userId: string, query: JobApplicantsQueryDto) {
-    const { search, jobId, stage, page = 1, limit = 20 } = query;
+    const {
+      search,
+      jobId,
+      stage,
+      sort = "applied",
+      order = "desc",
+      page = 1,
+      limit = 20,
+    } = query;
     const where = this.buildWhere(userId, { search, jobId, stage });
+    const dir = order === "asc" ? "asc" : "desc";
+    const orderBy: any =
+      sort === "applicant"
+        ? [
+            { applicant: { profile: { firstName: dir } } },
+            { createdAt: "desc" },
+          ]
+        : sort === "role"
+          ? [{ job: { title: dir } }, { createdAt: "desc" }]
+          : sort === "stage"
+            ? [{ currentStage: dir }, { createdAt: "desc" }]
+            : sort === "matchScore"
+              ? [
+                  { matchScore: { sort: dir, nulls: "last" } },
+                  { createdAt: "desc" },
+                ]
+              : [{ createdAt: dir }];
 
     const [items, total] = await Promise.all([
       this.prisma.jobApplication.findMany({
@@ -139,7 +202,7 @@ export class ProjectOwnerJobApplicantsService {
             },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -279,9 +342,11 @@ export class ProjectOwnerJobApplicantsService {
       },
       job: { id: a.job.id, title: a.job.title, slug: a.job.slug },
       stage: a.currentStage,
+      stageLabel: STAGE_LABEL[a.currentStage] ?? a.currentStage,
       matchScore: a.matchScore,
       appliedAt: a.createdAt,
       interviewDate: a.interviewDate,
+      checkedIn: !!a.interviewCheckedIn,
     };
   }
 }

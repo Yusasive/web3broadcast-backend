@@ -3,12 +3,14 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  HttpException,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { JwtService } from "@nestjs/jwt";
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
 import { ConfigService } from "@nestjs/config";
 import { RedisService } from "../../redis/redis.service";
+import { WorkspaceAccessService } from "../workspace/workspace-access.service";
 
 export interface JwtPayload {
   sub: string;
@@ -17,6 +19,9 @@ export interface JwtPayload {
   jti: string;
   iat: number;
   exp: number;
+  /** Set when a team member is acting in the owner's workspace: who is really signed in. */
+  actorId?: string;
+  workspaceRole?: string;
 }
 
 @Injectable()
@@ -28,6 +33,7 @@ export class JwtAuthGuard implements CanActivate {
     private configService: ConfigService,
     private redisService: RedisService,
     private jwtService: JwtService,
+    private workspace: WorkspaceAccessService,
   ) {
     const secret = this.configService.get<string>("JWT_ACCESS_SECRET");
     if (!secret) throw new Error("JWT_ACCESS_SECRET is not configured");
@@ -66,9 +72,38 @@ export class JwtAuthGuard implements CanActivate {
       }
 
       request.user = payload;
+
+      // A team member working inside the project owner's workspace acts with the owner's identity.
+      const wsOwner = request.headers["x-workspace-owner"];
+      if (typeof wsOwner === "string" && wsOwner && wsOwner !== payload.sub) {
+        const ctx = await this.workspace.resolve(
+          payload.sub,
+          wsOwner,
+          request.method,
+          request.originalUrl ?? request.url ?? "",
+          this.configService.get<string>("API_PREFIX", "api/v1"),
+        );
+        if (ctx) {
+          request.user = {
+            ...payload,
+            sub: ctx.ownerId,
+            email: ctx.ownerEmail,
+            role: ctx.ownerRole,
+            actorId: payload.sub,
+            workspaceRole: ctx.role,
+          } satisfies JwtPayload;
+          this.workspace.audit(
+            payload.sub,
+            ctx.ownerId,
+            request.method,
+            request.originalUrl ?? "",
+          );
+        }
+      }
       return true;
     } catch (error) {
-      if (error instanceof UnauthorizedException) throw error;
+      // Keep specific errors (e.g. a workspace permission problem) instead of masking them as a bad token.
+      if (error instanceof HttpException) throw error;
       throw new UnauthorizedException("Invalid or expired access token");
     }
   }

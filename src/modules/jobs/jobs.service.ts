@@ -3,7 +3,11 @@ import {
   BadRequestException,
   NotFoundException,
 } from "@nestjs/common";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { PostStatus } from "@prisma/client";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { ResumeDataDto } from "./dto/resume.dto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { PaginationQueryDto } from "../../common/dto";
@@ -45,7 +49,122 @@ export class JobsService {
       .catch(() => {});
   }
 
+  /** Fields that must be filled before a job can be launched or scheduled. */
+  private assertLaunchReady(j: {
+    title?: string | null;
+    jobType?: string | null;
+    locationType?: string | null;
+    jobLevels?: string | null;
+    department?: string | null;
+    salaryMin?: unknown;
+    salaryMax?: unknown;
+    salaryRange?: string | null;
+    description?: string | null;
+    skills?: string[] | null;
+    requiredSkills?: string | null;
+    deadline?: Date | null;
+  }) {
+    const missing: string[] = [];
+    if (!j.title) missing.push("job title");
+    if (!j.jobType) missing.push("employment type");
+    if (!j.locationType) missing.push("work location");
+    if (!j.jobLevels) missing.push("work level");
+    if (!j.department) missing.push("department");
+    if (!j.salaryRange && (j.salaryMin == null || j.salaryMax == null)) {
+      missing.push("salary range");
+    }
+    if (!j.description) missing.push("description");
+    if (!j.skills?.length && !j.requiredSkills) missing.push("required skills");
+    if (!j.deadline) missing.push("deadline");
+    if (missing.length) {
+      throw new BadRequestException(
+        `Job is not ready to launch. Missing: ${missing.join(", ")}`,
+      );
+    }
+    if (j.deadline! <= new Date()) {
+      throw new BadRequestException(
+        "The application deadline must be in the future",
+      );
+    }
+  }
+
+  /** Keeps the legacy single-string columns in step with the new list fields. */
+  private builderColumns(data: any) {
+    return {
+      icon: data.icon,
+      aboutCompany: data.aboutCompany,
+      salaryPeriod: data.salaryPeriod,
+      skills: data.skills,
+      preferredSkills: data.preferredSkills,
+      ...(data.skills && { requiredSkills: data.skills.join(", ") }),
+      applicationRequirements: data.applicationRequirements
+        ? JSON.parse(JSON.stringify(data.applicationRequirements))
+        : undefined,
+      benefitsList: data.benefitsList,
+      ...(data.benefitsList && { benefits: data.benefitsList.join("\n") }),
+      timezone: data.timezone,
+      showApplicantCount: data.showApplicantCount,
+      showSalary: data.showSalary,
+      notifyOnEveryApplication: data.notifyOnEveryApplication,
+      autoCloseWhenFull: data.autoCloseWhenFull,
+      applicationLimit: data.applicationLimit,
+      featuredRequested: data.featuredRequested,
+    };
+  }
+
+  private async defaultCompany(ownerId: string): Promise<string> {
+    const project = await this.prisma.project.findFirst({
+      where: { ownerId },
+      select: { name: true },
+      orderBy: { createdAt: "asc" },
+    });
+    if (project?.name) return project.name;
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId: ownerId },
+      select: { displayName: true },
+    });
+    return profile?.displayName ?? "";
+  }
+
+  /** Hides what the owner chose not to show publicly. */
+  private maskPublic<T extends Record<string, any>>(job: T): T {
+    const out: Record<string, any> = { ...job };
+    if (!job.showApplicantCount) delete out._count;
+    if (!job.showSalary) {
+      out.salaryMin = null;
+      out.salaryMax = null;
+      out.salaryRange = null;
+      out.salaryCurrency = null;
+      out.salaryPeriod = null;
+    }
+    return out as T;
+  }
+
+  /** Scheduled jobs go live automatically at their scheduled time. */
+  @Cron(CronExpression.EVERY_MINUTE, { name: "job-scheduled-publish" })
+  async publishDueJobs() {
+    const due = await this.prisma.jobPost.findMany({
+      where: {
+        status: PostStatus.SCHEDULED,
+        deletedAt: null,
+        scheduledAt: { lte: new Date() },
+      },
+    });
+    for (const j of due) {
+      const { count } = await this.prisma.jobPost.updateMany({
+        where: { id: j.id, status: PostStatus.SCHEDULED },
+        data: { status: PostStatus.PUBLISHED, publishedAt: new Date() },
+      });
+      if (count) this.notifyOnPublish(j);
+    }
+    if (due.length) await this.redisService.delPattern("jobs:*");
+  }
+
   async create(ownerId: string, data: CreateJobDto) {
+    const status = (data.status as PostStatus) ?? PostStatus.DRAFT;
+    if (status === PostStatus.PUBLISHED || status === PostStatus.SCHEDULED) {
+      this.assertLaunchReady(data);
+    }
     const slug = await generateUniqueSlug(data.title, (s) =>
       this.prisma.jobPost.findUnique({ where: { slug: s } }),
     );
@@ -55,8 +174,8 @@ export class JobsService {
         ownerId,
         title: data.title,
         slug,
-        company: data.company,
-        description: data.description,
+        company: data.company ?? (await this.defaultCompany(ownerId)),
+        description: data.description ?? "",
         requirements: data.requirements,
         responsibilities: data.responsibilities,
         benefits: data.benefits,
@@ -68,24 +187,25 @@ export class JobsService {
         salaryMax: data.salaryMax,
         salaryCurrency: data.salaryCurrency,
         applicationUrl: data.applicationUrl,
-        status: (data.status as PostStatus) ?? PostStatus.DRAFT,
+        ...this.builderColumns(data),
+        status,
         deadline: data.deadline,
         department: data.department,
         jobLevels: data.jobLevels,
         candidateLocation: data.candidateLocation,
         requiredSkills: data.requiredSkills,
         salaryRange: data.salaryRange,
-        acceptInternalMessages: data.acceptInternalMessages || false,
-        publishedAt:
-          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
-        scheduledAt: data.scheduledAt,
+        acceptInternalMessages: data.acceptInternalMessages ?? true,
+        publishedAt: status === PostStatus.PUBLISHED ? new Date() : undefined,
+        scheduledAt:
+          status === PostStatus.SCHEDULED ? data.scheduledAt : undefined,
       },
       include: this.jobInclude,
     });
 
     await this.redisService.delPattern("jobs:list:*");
 
-    if (data.status === PostStatus.PUBLISHED) this.notifyOnPublish(job);
+    if (status === PostStatus.PUBLISHED) this.notifyOnPublish(job);
 
     return job;
   }
@@ -126,7 +246,11 @@ export class JobsService {
       this.prisma.jobPost.count({ where }),
     ]);
 
-    const result = paginate(items, total, query);
+    const result = paginate(
+      items.map((j) => this.maskPublic(j)),
+      total,
+      query,
+    );
     await this.redisService.setJson(cacheKey, result, 60);
     return result;
   }
@@ -140,7 +264,7 @@ export class JobsService {
       },
     });
     if (!job) throw new NotFoundException("Job not found");
-    return job;
+    return this.maskPublic(job);
   }
 
   async update(
@@ -155,12 +279,29 @@ export class JobsService {
     );
     assertOwner(job.ownerId, userId, userRole);
 
+    if (
+      data.status &&
+      data.status !== job.status &&
+      (data.status === PostStatus.PUBLISHED ||
+        data.status === PostStatus.SCHEDULED)
+    ) {
+      this.assertLaunchReady({
+        ...job,
+        ...Object.fromEntries(
+          Object.entries(data).filter(([, v]) => v !== undefined),
+        ),
+      });
+    }
+
     const updated = await this.prisma.jobPost.update({
       where: { id },
       data: {
         ...(data as any),
+        ...this.builderColumns(data),
         publishedAt:
-          data.status === PostStatus.PUBLISHED ? new Date() : undefined,
+          data.status === PostStatus.PUBLISHED && !job.publishedAt
+            ? new Date()
+            : undefined,
       },
       include: this.jobInclude,
     });
@@ -192,6 +333,46 @@ export class JobsService {
     return { message: "Job deleted" };
   }
 
+  /** Validates the structured resume the applicant sent (the apply body itself is free-form). */
+  private async parseResume(raw: unknown) {
+    if (raw == null) return undefined;
+    if (typeof raw !== "object" || Array.isArray(raw)) {
+      throw new BadRequestException("resume must be an object");
+    }
+    const dto = plainToInstance(ResumeDataDto, raw);
+    const errors = await validate(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    });
+    if (errors.length) {
+      const msg = errors
+        .flatMap((e) => [
+          ...Object.values(e.constraints ?? {}),
+          ...(e.children ?? []).flatMap((c) =>
+            Object.values(c.constraints ?? {}).concat(
+              (c.children ?? []).flatMap((g) =>
+                Object.values(g.constraints ?? {}),
+              ),
+            ),
+          ),
+        ])
+        .slice(0, 5)
+        .join("; ");
+      throw new BadRequestException(
+        `Invalid resume details: ${msg || "check the fields"}`,
+      );
+    }
+    for (const x of [...(dto.experience ?? []), ...(dto.education ?? [])]) {
+      if (x.startYear && x.endYear && x.endYear < x.startYear) {
+        throw new BadRequestException(
+          "Resume end year can't be before the start year",
+        );
+      }
+    }
+    // Plain JSON copy so only whitelisted fields are stored.
+    return JSON.parse(JSON.stringify(dto));
+  }
+
   async apply(jobId: string, applicantId: string, data: any) {
     const job = requireActive(
       await this.prisma.jobPost.findUnique({ where: { id: jobId } }),
@@ -202,6 +383,31 @@ export class JobsService {
     }
     if (job.ownerId === applicantId) {
       throw new BadRequestException("You cannot apply for your own job");
+    }
+    if (job.pausedAt) {
+      throw new BadRequestException("This listing is paused");
+    }
+    if (job.deadline && job.deadline < new Date()) {
+      throw new BadRequestException("The application deadline has passed");
+    }
+    if (job.autoCloseWhenFull && job.applicationLimit) {
+      const count = await this.prisma.jobApplication.count({
+        where: { jobId, withdrawnAt: null },
+      });
+      if (count >= job.applicationLimit) {
+        throw new BadRequestException(
+          "This listing is no longer accepting applications",
+        );
+      }
+    }
+    const resumeData = await this.parseResume(data.resume);
+    for (const req of (job.applicationRequirements as any[]) ?? []) {
+      if (req.type === "RESUME" && !data.resumeKey) {
+        throw new BadRequestException("A resume / CV is required");
+      }
+      if (req.type === "COVER_LETTER" && !data.coverLetter) {
+        throw new BadRequestException("A cover letter is required");
+      }
     }
 
     const existing = await this.prisma.jobApplication.findUnique({
@@ -243,6 +449,11 @@ export class JobsService {
         applicantId,
         coverLetter: data.coverLetter,
         resumeKey: data.resumeKey,
+        resumeData,
+        customResponses:
+          data.customResponses && typeof data.customResponses === "object"
+            ? data.customResponses
+            : undefined,
         conversationId: conversation.id,
         matchScore: breakdown.overall,
         matchBreakdown: breakdown,
@@ -259,17 +470,19 @@ export class JobsService {
       },
     });
 
-    this.prisma.notification
-      .create({
-        data: {
-          userId: job.ownerId,
-          type: "NEW_JOB_APPLICATION",
-          title: "New job application received",
-          body: `Someone applied to "${job.title}"`,
-          data: { jobId, applicationId: application.id },
-        },
-      })
-      .catch(() => {});
+    if (job.notifyOnEveryApplication) {
+      this.prisma.notification
+        .create({
+          data: {
+            userId: job.ownerId,
+            type: "NEW_JOB_APPLICATION",
+            title: "New job application received",
+            body: `Someone applied to "${job.title}"`,
+            data: { jobId, applicationId: application.id },
+          },
+        })
+        .catch(() => {});
+    }
 
     return application;
   }

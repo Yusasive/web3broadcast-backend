@@ -5,11 +5,13 @@ import {
   BadRequestException,
   UnauthorizedException,
 } from "@nestjs/common";
+import { AccountSecurityService } from "./account-security.service";
 import { ConfigService } from "@nestjs/config";
 import * as bcrypt from "bcrypt";
 import * as OTPAuth from "otpauth";
 import { randomInt, randomBytes } from "crypto";
 import { verifyMessage } from "ethers";
+import { isSolanaAddress, verifySolanaSignature } from "./solana.util";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
 import { EmailService } from "../email/email.service";
@@ -32,6 +34,7 @@ export class IndividualSettingsService {
     private redisService: RedisService,
     private emailService: EmailService,
     private configService: ConfigService,
+    private security: AccountSecurityService,
   ) {}
 
   // ─── Profile Information ─────────────────────────────────────────────────────
@@ -70,7 +73,10 @@ export class IndividualSettingsService {
   async updateProfile(userId: string, dto: UpdateProfileInfoDto) {
     if (dto.username) {
       const clash = await this.prisma.userProfile.findFirst({
-        where: { username: dto.username, userId: { not: userId } },
+        where: {
+          username: { equals: dto.username, mode: "insensitive" },
+          userId: { not: userId },
+        },
       });
       if (clash) throw new ConflictException("Username is already taken");
     }
@@ -148,10 +154,14 @@ export class IndividualSettingsService {
 
     return {
       email: user.email,
-      twoFactorEnabled: user.totpEnabled || user.emailOtpEnabled,
+      twoFactorEnabled:
+        user.totpEnabled ||
+        user.emailOtpEnabled ||
+        (await this.security.enabledMethods(userId)).enabled.HARDWARE_KEY,
       totpEnabled: user.totpEnabled,
       emailOtpEnabled: user.emailOtpEnabled,
       loginAlerts: settings.loginAlerts,
+      ...(await this.security.methodsOverview(userId)),
     };
   }
 
@@ -198,6 +208,7 @@ export class IndividualSettingsService {
       where: { id: userId },
       data: { totpSecret: pendingSecret, totpEnabled: true },
     });
+    await this.security.recomputePreferred(userId);
     await this.redisService.del(`mfa:pending:${userId}`);
 
     return { message: "Two-factor authentication enabled" };
@@ -220,6 +231,7 @@ export class IndividualSettingsService {
       where: { id: userId },
       data: { totpSecret: null, totpEnabled: false },
     });
+    await this.security.recomputePreferred(userId);
 
     return { message: "Two-factor authentication disabled" };
   }
@@ -297,6 +309,7 @@ export class IndividualSettingsService {
       where: { id: userId },
       data: { emailOtpEnabled: true },
     });
+    await this.security.recomputePreferred(userId);
     await this.redisService.del(`mfa:email:pending:${userId}`);
 
     return { message: "Email two-factor authentication enabled" };
@@ -319,6 +332,7 @@ export class IndividualSettingsService {
       where: { id: userId },
       data: { emailOtpEnabled: false },
     });
+    await this.security.recomputePreferred(userId);
 
     return { message: "Email two-factor authentication disabled" };
   }
@@ -370,7 +384,12 @@ export class IndividualSettingsService {
   }
 
   async connectWallet(userId: string, dto: ConnectWalletDto) {
-    const address = dto.walletAddress.toLowerCase();
+    const solana =
+      isSolanaAddress(dto.walletAddress) && !/^0x/i.test(dto.walletAddress);
+    // EVM addresses are case-insensitive; Solana addresses are not.
+    const address = solana
+      ? dto.walletAddress
+      : dto.walletAddress.toLowerCase();
 
     const existing = await this.prisma.walletConnection.findUnique({
       where: { userId_walletAddress: { userId, walletAddress: address } },
@@ -389,16 +408,30 @@ export class IndividualSettingsService {
       dto.walletAddress,
       nonce,
     );
-    let recoveredAddress: string;
-    try {
-      recoveredAddress = verifyMessage(expectedMessage, dto.signature);
-    } catch {
-      throw new BadRequestException("Invalid signature");
-    }
-    if (recoveredAddress.toLowerCase() !== address) {
-      throw new BadRequestException(
-        "Signature does not match the wallet address",
-      );
+    if (solana) {
+      if (
+        !verifySolanaSignature(
+          dto.walletAddress,
+          expectedMessage,
+          dto.signature,
+        )
+      ) {
+        throw new BadRequestException(
+          "Signature does not match the wallet address",
+        );
+      }
+    } else {
+      let recoveredAddress: string;
+      try {
+        recoveredAddress = verifyMessage(expectedMessage, dto.signature);
+      } catch {
+        throw new BadRequestException("Invalid signature");
+      }
+      if (recoveredAddress.toLowerCase() !== address) {
+        throw new BadRequestException(
+          "Signature does not match the wallet address",
+        );
+      }
     }
     await this.redisService.del(nonceKey);
 
@@ -410,7 +443,7 @@ export class IndividualSettingsService {
       data: {
         userId,
         walletAddress: address,
-        walletType: dto.walletType ?? "METAMASK",
+        walletType: dto.walletType ?? (solana ? "PHANTOM" : "METAMASK"),
         chainId: dto.chainId,
         isPrimary: walletCount === 0,
       },
@@ -472,6 +505,78 @@ export class IndividualSettingsService {
   // sections. Legacy types (kept for backward compatibility with existing
   // rows / other modules that already reference them) are grouped under the
   // closest matching category.
+  /** Titles and descriptions for the settings screen, with the screen section each belongs to. */
+  static readonly NOTIFICATION_LABELS: Record<
+    string,
+    { label: string; description: string; section: string }
+  > = {
+    NEW_EVENT_REGISTRATION: {
+      label: "New event registration",
+      description: "Someone registers for your event",
+      section: "EVENT_ACTIVITY",
+    },
+    EVENT_REMINDER: {
+      label: "Event reminder",
+      description: "24h before your event starts",
+      section: "EVENT_ACTIVITY",
+    },
+    EVENT_GOING_LIVE: {
+      label: "Event going live",
+      description: "Your event starts in 15 minutes",
+      section: "EVENT_ACTIVITY",
+    },
+    NEW_JOB_APPLICATION: {
+      label: "New job application",
+      description: "Someone applies for a job listing",
+      section: "APPLICATIONS",
+    },
+    APPLICATION_SUBMITTED: {
+      label: "New ambassador application",
+      description: "Program application received",
+      section: "APPLICATIONS",
+    },
+    APPLICATION_UPDATES: {
+      label: "Application status update",
+      description: "An applicant accepts or declines",
+      section: "APPLICATIONS",
+    },
+    NEW_INTERNAL_MESSAGES: {
+      label: "New direct message",
+      description: "Someone sends you a message",
+      section: "MESSAGES",
+    },
+    MESSAGE_REACTION: {
+      label: "Message reaction",
+      description: "Someone reacts to your message",
+      section: "MESSAGES",
+    },
+    NEW_FOLLOWER: {
+      label: "New follower",
+      description: "Someone follows your project",
+      section: "COMMUNITY",
+    },
+    NEW_COMMENT_RECEIVED: {
+      label: "Comment on article",
+      description: "Comment on your published content",
+      section: "COMMUNITY",
+    },
+    PROJECT_MENTION: {
+      label: "Project mention",
+      description: "Your project is mentioned",
+      section: "COMMUNITY",
+    },
+    NEW_LOGIN_ALERTS: {
+      label: "New login detected",
+      description: "Login from a new device or location",
+      section: "SECURITY",
+    },
+    PASSWORD_CHANGES: {
+      label: "Password changed",
+      description: "Your account password was changed",
+      section: "SECURITY",
+    },
+  };
+
   static readonly NOTIFICATION_TYPE_CATALOG: Array<{
     type: string;
     category: string;
@@ -509,6 +614,14 @@ export class IndividualSettingsService {
     { type: "PROFILE_CHANGES", category: "PROFILE_ACCOUNT" },
     { type: "PASSWORD_CHANGES", category: "PROFILE_ACCOUNT" },
     { type: "NEW_LOGIN_ALERTS", category: "PROFILE_ACCOUNT" },
+    // Project owner activity
+    { type: "NEW_EVENT_REGISTRATION", category: "EVENT_ACTIVITY" },
+    { type: "EVENT_REMINDER", category: "EVENT_ACTIVITY" },
+    { type: "EVENT_GOING_LIVE", category: "EVENT_ACTIVITY" },
+    { type: "NEW_JOB_APPLICATION", category: "APPLICATIONS" },
+    { type: "MESSAGE_REACTION", category: "INTERNAL_MESSAGES" },
+    { type: "NEW_FOLLOWER", category: "COMMUNITY" },
+    { type: "PROJECT_MENTION", category: "COMMUNITY" },
     // System
     { type: "PLATFORM_MAINTENANCE", category: "SYSTEM" },
     { type: "PLATFORM_UPDATES", category: "SYSTEM" },
@@ -529,6 +642,8 @@ export class IndividualSettingsService {
         category,
         inApp: prefMap[type]?.inApp ?? true,
         email: prefMap[type]?.email ?? true,
+        push: prefMap[type]?.push ?? true,
+        ...(IndividualSettingsService.NOTIFICATION_LABELS[type] ?? {}),
       }),
     );
   }
@@ -578,8 +693,18 @@ export class IndividualSettingsService {
   ) {
     return this.prisma.notificationPreference.upsert({
       where: { userId_type: { userId, type: dto.type } },
-      update: { inApp: dto.inApp, email: dto.email },
-      create: { userId, type: dto.type, inApp: dto.inApp, email: dto.email },
+      update: {
+        inApp: dto.inApp,
+        email: dto.email,
+        ...(dto.push !== undefined && { push: dto.push }),
+      },
+      create: {
+        userId,
+        type: dto.type,
+        inApp: dto.inApp,
+        email: dto.email,
+        push: dto.push ?? true,
+      },
     });
   }
 
@@ -604,14 +729,30 @@ export class IndividualSettingsService {
 
   // ─── Privacy & Visibility ────────────────────────────────────────────────────
 
-  async getPrivacy(userId: string) {
-    const settings = await this._getOrCreateSettings(userId);
+  private privacyView(x: {
+    publicProfile: boolean;
+    showActivityHistory: boolean;
+    displayWallet: boolean;
+    showMetrics: boolean;
+    shareContactDetails: boolean;
+    showLocation: boolean;
+    allowDirectMessages: boolean;
+    showOnlineStatus: boolean;
+  }) {
     return {
-      publicProfile: settings.publicProfile,
-      showActivityHistory: settings.showActivityHistory,
-      displayWallet: settings.displayWallet,
-      showMetrics: settings.showMetrics,
+      publicProfile: x.publicProfile,
+      showActivityHistory: x.showActivityHistory,
+      displayWallet: x.displayWallet,
+      showMetrics: x.showMetrics,
+      showEmail: x.shareContactDetails,
+      showLocation: x.showLocation,
+      allowDirectMessages: x.allowDirectMessages,
+      showActivityStatus: x.showOnlineStatus,
     };
+  }
+
+  async getPrivacy(userId: string) {
+    return this.privacyView(await this._getOrCreateSettings(userId));
   }
 
   async updatePrivacy(userId: string, dto: UpdatePrivacyDto) {
@@ -629,14 +770,21 @@ export class IndividualSettingsService {
           displayWallet: dto.displayWallet,
         }),
         ...(dto.showMetrics !== undefined && { showMetrics: dto.showMetrics }),
+        ...(dto.showEmail !== undefined && {
+          shareContactDetails: dto.showEmail,
+        }),
+        ...(dto.showLocation !== undefined && {
+          showLocation: dto.showLocation,
+        }),
+        ...(dto.allowDirectMessages !== undefined && {
+          allowDirectMessages: dto.allowDirectMessages,
+        }),
+        ...(dto.showActivityStatus !== undefined && {
+          showOnlineStatus: dto.showActivityStatus,
+        }),
       },
     });
-    return {
-      publicProfile: updated.publicProfile,
-      showActivityHistory: updated.showActivityHistory,
-      displayWallet: updated.displayWallet,
-      showMetrics: updated.showMetrics,
-    };
+    return this.privacyView(updated);
   }
 
   // ─── Publishing References ────────────────────────────────────────────────────
@@ -750,69 +898,28 @@ export class IndividualSettingsService {
   // ─── Appearance ────────────────────────────────────────────────────────────────
 
   async getAppearance(userId: string) {
-    const settings = await this._getOrCreateSettings(userId);
-    return { theme: settings.theme };
+    const s = await this._getOrCreateSettings(userId);
+    return { theme: s.theme, fontSize: s.fontSize, density: s.density };
   }
 
   async updateAppearance(userId: string, dto: UpdateAppearanceDto) {
     const settings = await this._getOrCreateSettings(userId);
-    await this.prisma.userSettings.update({
+    const updated = await this.prisma.userSettings.update({
       where: { id: settings.id },
-      data: { theme: dto.theme },
+      data: {
+        ...(dto.theme !== undefined && { theme: dto.theme }),
+        ...(dto.fontSize !== undefined && { fontSize: dto.fontSize }),
+        ...(dto.density !== undefined && { density: dto.density }),
+      },
     });
-    return { theme: dto.theme };
-  }
-
-  // ─── Danger Zone ──────────────────────────────────────────────────────────────
-
-  async logoutAllDevices(userId: string, currentJti: string) {
-    // Delete all sessions except the current one (already handled in JWT blacklist)
-    await this.prisma.session.deleteMany({
-      where: { userId, jti: { not: currentJti } },
-    });
-    return { message: "Logged out from all other devices" };
-  }
-
-  async deleteAccount(userId: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId, deletedAt: null },
-      include: { profile: true },
-    });
-    if (!user) throw new NotFoundException("User not found");
-
-    const now = new Date();
-    const anonymizedEmail = `deleted_${userId}@deleted.invalid`;
-
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: userId },
-        data: {
-          email: anonymizedEmail,
-          originalEmail: user.email,
-          deletedAt: now,
-          status: "DEACTIVATED" as any,
-        },
-      });
-      // Revoke all active sessions
-      await tx.session.deleteMany({ where: { userId } });
-    });
-
-    const supportEmail =
-      this.configService.get<string>("SUPPORT_EMAIL") ??
-      "support@web3broadcast.com";
-    const name = user.profile?.firstName ?? user.email.split("@")[0];
-
-    this.emailService
-      .sendAccountDeletionEmail(user.email, name, now, supportEmail)
-      .catch(() => {});
-
     return {
-      message:
-        "Account deletion scheduled. Your data will be retained for 10 years and can be recovered by contacting support.",
+      theme: updated.theme,
+      fontSize: updated.fontSize,
+      density: updated.density,
     };
   }
 
-  // ─── Private helpers ─────────────────────────────────────────────────────────
+  // ─── Danger Zone ──────────────────────────────────────────────────────────────
 
   private async _getOrCreateSettings(userId: string) {
     const existing = await this.prisma.userSettings.findUnique({

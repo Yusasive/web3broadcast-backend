@@ -35,6 +35,8 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
 | Project Owner | /project-owner | Project owner dashboard — KPIs (articles, airdrop participants, ambassador applicants, job applications), recent activity, active listings, last applicants, program progress, article management, and unified application management |
 | Startup Hub | /startup-hub | Startup listings and contributor discovery — listings CRUD, roles, team management, contributor profiles, and interest/connection requests |
+| Multi Token Sender | /multi-token-sender | Bulk token/NFT distribution — wallet session, create-distribution wizard, upload wallets, history, failed transactions & retries, analytics |
+| Forms & Quizzes | /forms, /form-responses, /saved-questions, /quiz-leaderboard, /publish-winners, /form-analytics, /public/quizzes, /public/forms | Forms, quizzes, governance votes and bounties — builder, public participation, responses, leaderboard, winners & payouts, question bank, analytics |
 
 ## Authentication
 
@@ -42,7 +44,7 @@ Authentication uses Bearer JWT tokens in the Authorization header. Refresh token
 
 ## Rate Limiting
 
-Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-password: 5/min, resend-verification: 3/min).
+Default: 300 requests/minute per client (set `THROTTLE_LIMIT` / `THROTTLE_TTL` in the environment to change it). Sensitive routes are stricter: login/register 10/min, forgot-password 5/min, resend-verification 3/min, contact form 5/hour.
 
 ## Common Error Codes
 
@@ -90,3 +92,5 @@ Most endpoints: 10 requests/minute. Stricter limits on auth endpoints (forgot-pa
 - [PUBLISHER.md](./PUBLISHER.md) — Publisher dashboard (KPIs, analytics, articles, followers, comments, participations, public profile, settings)
 - [PROJECT_OWNER.md](./PROJECT_OWNER.md) — Project owner dashboard (KPIs, recent activity, active listings, applicants, program progress, articles, applications)
 - [STARTUP_HUB.md](./STARTUP_HUB.md) — Startup Hub (listings, roles, team management, contributor profiles, interest/connections)
+- [MULTI_TOKEN_SENDER.md](./MULTI_TOKEN_SENDER.md) — Multi Token Sender module
+- [FORMS_QUIZZES.md](./FORMS_QUIZZES.md) — Forms & Quizzes module

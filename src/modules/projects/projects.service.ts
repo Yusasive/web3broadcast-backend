@@ -140,12 +140,15 @@ export class ProjectsService {
     const cached = await this.redisService.getJson(cacheKey);
     if (cached) return cached;
 
+    // The public directory only lists published, public profiles.
     const where: any = {
       deletedAt: null,
-      ...(query.status ? { status: query.status } : { status: "PUBLISHED" }),
+      status: "PUBLISHED",
+      visibility: "PUBLIC",
     };
     if (query.search) {
       where.OR = [
+        { tags: { has: query.search } },
         { name: { contains: query.search, mode: "insensitive" } },
         { description: { contains: query.search, mode: "insensitive" } },
         { tokenTicker: { contains: query.search, mode: "insensitive" } },

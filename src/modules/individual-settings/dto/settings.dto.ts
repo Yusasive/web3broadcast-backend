@@ -1,9 +1,13 @@
+import { Transform } from "class-transformer";
 import {
   IsString,
   IsOptional,
   IsBoolean,
   IsEnum,
   IsIn,
+  IsInt,
+  Max,
+  Min,
   MinLength,
   MaxLength,
   Matches,
@@ -36,14 +40,19 @@ export class UpdateProfileInfoDto {
   displayName?: string;
 
   @ApiPropertyOptional({
-    description: "Unique username (alphanumeric + underscores)",
+    description:
+      "Unique public handle: lowercase letters, numbers, hyphens and underscores",
   })
   @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === "string" ? value.trim().toLowerCase() : value,
+  )
   @IsString()
   @MinLength(3)
   @MaxLength(30)
-  @Matches(/^[a-zA-Z0-9_]+$/, {
-    message: "Username may only contain letters, numbers, and underscores",
+  @Matches(/^[a-z0-9][a-z0-9_-]*$/, {
+    message:
+      "Username may only contain lowercase letters, numbers, hyphens and underscores",
   })
   username?: string;
 
@@ -191,13 +200,15 @@ export class DisableEmailOtpDto {
 // ─── Wallet ───────────────────────────────────────────────────────────────────
 
 export class ConnectWalletDto {
-  @ApiProperty({ description: "Wallet address (EVM-compatible)" })
+  @ApiProperty({
+    description: "Wallet address (EVM, or a Solana address such as Phantom)",
+  })
   @IsString()
   walletAddress: string;
 
   @ApiProperty({
     description:
-      "Signature of the nonce message obtained from GET /settings/wallet/nonce, proving ownership of walletAddress",
+      "Signature of the nonce message obtained from GET /settings/wallet/nonce, proving ownership of walletAddress. Solana: the base64 or base58 signature from signMessage",
   })
   @IsString()
   signature: string;
@@ -228,6 +239,14 @@ export class UpdateNotificationPreferenceDto {
   @ApiProperty()
   @IsBoolean()
   email: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "Push notifications (stored now; delivery needs a push provider)",
+  })
+  @IsOptional()
+  @IsBoolean()
+  push?: boolean;
 }
 
 // ─── Preferences ──────────────────────────────────────────────────────────────
@@ -277,6 +296,35 @@ export class UpdatePrivacyDto {
   @IsOptional()
   @IsBoolean()
   showMetrics?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "Show your email address to people you message and on your public profile",
+  })
+  @IsOptional()
+  @IsBoolean()
+  showEmail?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Show your city and country on your profile",
+  })
+  @IsOptional()
+  @IsBoolean()
+  showLocation?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Let other users start conversations with you",
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowDirectMessages?: boolean;
+
+  @ApiPropertyOptional({
+    description: "Let others see when you are online or were last active",
+  })
+  @IsOptional()
+  @IsBoolean()
+  showActivityStatus?: boolean;
 }
 
 // ─── Publishing References ────────────────────────────────────────────────────
@@ -321,9 +369,26 @@ export class ConnectIntegrationDto {
 // ─── Appearance ───────────────────────────────────────────────────────────────
 
 export class UpdateAppearanceDto {
-  @ApiProperty({ enum: Theme })
+  @ApiPropertyOptional({ enum: Theme })
+  @IsOptional()
   @IsEnum(Theme)
-  theme: Theme;
+  theme?: Theme;
+
+  @ApiPropertyOptional({
+    minimum: 12,
+    maximum: 20,
+    description: "Base font size in px",
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(12)
+  @Max(20)
+  fontSize?: number;
+
+  @ApiPropertyOptional({ enum: ["COMFORTABLE", "COMPACT"] })
+  @IsOptional()
+  @IsIn(["COMFORTABLE", "COMPACT"])
+  density?: "COMFORTABLE" | "COMPACT";
 }
 
 // ─── Danger Zone ─────────────────────────────────────────────────────────────

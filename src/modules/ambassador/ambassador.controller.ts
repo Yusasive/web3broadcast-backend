@@ -176,8 +176,9 @@ export class AmbassadorController {
     @Param("id") id: string,
     @CurrentUser("sub") userId: string,
     @Body("formResponses") formResponses: any,
+    @Body("profile") profile?: any,
   ) {
-    return this.ambassadorService.apply(id, userId, formResponses);
+    return this.ambassadorService.apply(id, userId, formResponses, profile);
   }
 
   @Get(":id/applications")

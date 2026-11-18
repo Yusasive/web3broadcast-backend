@@ -8,6 +8,8 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
 import { JSDOM } from "jsdom";
+import { MessagingSafetyService } from "./messaging-safety.service";
+import { plainText, renderMessageHtml } from "./rich-text.util";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const createDOMPurify = require("dompurify");
@@ -35,6 +37,7 @@ export class MessagingService {
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
+    private safety: MessagingSafetyService,
   ) {}
 
   private async _ensureSystemUser(): Promise<string> {
@@ -239,7 +242,7 @@ export class MessagingService {
 
   async getConversations(userId: string) {
     const participations = await this.prisma.conversationParticipant.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null, archivedAt: null },
       include: {
         conversation: {
           include: {
@@ -288,11 +291,20 @@ export class MessagingService {
     });
     if (!participant) throw new ForbiddenException("Not a participant");
 
+    const cleared = participant.clearedAt ?? undefined;
+    const visible = {
+      conversationId,
+      ...(cleared && { createdAt: { gt: cleared } }),
+      // Messages the reader deleted "for me" stay hidden.
+      hiddenFor: { none: { userId } },
+    };
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       select: {
         subject: true,
         category: true,
+        pinnedMessageId: true,
+        pinnedAt: true,
         article: { select: { id: true, title: true, slug: true } },
         verificationRequest: { select: { id: true, status: true } },
       },
@@ -300,19 +312,34 @@ export class MessagingService {
 
     const [items, total] = await Promise.all([
       this.prisma.message.findMany({
-        where: { conversationId },
-        include: { sender: { include: { profile: true } } },
+        where: visible,
+        include: {
+          sender: { include: { profile: true } },
+          reactions: { select: { emoji: true, userId: true } },
+        },
         orderBy: { createdAt: "desc" },
         skip: query.skip,
         take: query.limit,
       }),
-      this.prisma.message.count({ where: { conversationId } }),
+      this.prisma.message.count({ where: visible }),
     ]);
 
+    const pinned = conversation?.pinnedMessageId
+      ? await this.prisma.message.findFirst({
+          where: { id: conversation.pinnedMessageId, conversationId },
+          select: { id: true, body: true, senderId: true, createdAt: true },
+        })
+      : null;
+
     // Mark messages as read
+    const readAt = new Date();
     await this.prisma.message.updateMany({
       where: { conversationId, senderId: { not: userId }, isRead: false },
-      data: { isRead: true, readAt: new Date() },
+      data: { isRead: true, readAt },
+    });
+    await this.prisma.conversationParticipant.updateMany({
+      where: { conversationId, userId },
+      data: { lastReadAt: readAt },
     });
 
     return {
@@ -321,8 +348,27 @@ export class MessagingService {
         category: conversation?.category ?? null,
         linkedArticle: conversation?.article ?? null,
         verificationStatus: conversation?.verificationRequest?.status ?? null,
+        pinned,
       },
-      data: items.reverse(),
+      data: items.reverse().map((m) => {
+        // Reactions grouped by emoji, with whether the reader used each one.
+        const byEmoji = new Map<string, { count: number; reacted: boolean }>();
+        for (const r of m.reactions) {
+          const cur = byEmoji.get(r.emoji) ?? { count: 0, reacted: false };
+          cur.count++;
+          if (r.userId === userId) cur.reacted = true;
+          byEmoji.set(r.emoji, cur);
+        }
+        const { reactions: _raw, ...rest } = m;
+        void _raw;
+        return {
+          ...rest,
+          reactions: [...byEmoji.entries()].map(([emoji, v]) => ({
+            emoji,
+            ...v,
+          })),
+        };
+      }),
       meta: {
         page: query.page,
         limit: query.limit,
@@ -337,18 +383,35 @@ export class MessagingService {
     senderId: string,
     body: string,
     attachments?: MessageAttachment[],
+    opts: {
+      kind?: string;
+      metadata?: Record<string, unknown>;
+      /** Automatic messages (call logs, group events): no sending limits and no notification. */
+      system?: boolean;
+    } = {},
   ) {
     const participant = await this.prisma.conversationParticipant.findFirst({
       where: { conversationId, userId: senderId },
     });
     if (!participant) throw new ForbiddenException("Not a participant");
+    if (!opts.system) await this.safety.assertCanSend(senderId, conversationId);
+
+    const clean = sanitize(body ?? "");
+    if (!opts.system && !clean.trim() && !(attachments && attachments.length)) {
+      throw new BadRequestException("A message needs text or an attachment");
+    }
+    if (attachments && attachments.length > 10) {
+      throw new BadRequestException("At most 10 attachments per message");
+    }
 
     const message = await this.prisma.message.create({
       data: {
         conversationId,
         senderId,
-        body: sanitize(body),
+        body: clean,
         attachments: (attachments ?? []) as any,
+        kind: opts.kind ?? "TEXT",
+        metadata: (opts.metadata ?? undefined) as any,
       },
       include: { sender: { include: { profile: true } } },
     });
@@ -358,12 +421,29 @@ export class MessagingService {
       where: { id: conversationId },
       data: { updatedAt: new Date() },
     });
+    // A new message brings a deleted or archived conversation back for the other people.
+    await this.prisma.conversationParticipant.updateMany({
+      where: {
+        conversationId,
+        userId: { not: senderId },
+        OR: [{ deletedAt: { not: null } }, { archivedAt: { not: null } }],
+      },
+      data: { deletedAt: null, archivedAt: null },
+    });
 
-    this._notifyOtherParticipants(conversationId, senderId, message).catch(
-      () => {},
-    );
+    // The sender has now seen everything up to this message.
+    await this.prisma.conversationParticipant.updateMany({
+      where: { conversationId, userId: senderId },
+      data: { lastReadAt: message.createdAt },
+    });
 
-    return message;
+    if (!opts.system) {
+      this._notifyOtherParticipants(conversationId, senderId, message).catch(
+        () => {},
+      );
+    }
+
+    return { ...message, bodyHtml: renderMessageHtml(message.body) };
   }
 
   // Notifies every other participant of a new message, choosing
@@ -381,7 +461,7 @@ export class MessagingService {
     const [otherParticipants, priorMessageCount] = await Promise.all([
       this.prisma.conversationParticipant.findMany({
         where: { conversationId, userId: { not: senderId } },
-        select: { userId: true },
+        select: { userId: true, mutedUntil: true },
       }),
       this.prisma.message.count({
         where: { conversationId, id: { not: message.id } },
@@ -391,37 +471,181 @@ export class MessagingService {
     const type =
       priorMessageCount === 0 ? "NEW_INTERNAL_MESSAGES" : "MESSAGE_REPLIES";
     const senderName = message.sender.profile?.displayName ?? "Someone";
-    const preview =
-      message.body.length > 140
-        ? `${message.body.slice(0, 140)}…`
-        : message.body;
+    const text = plainText(message.body);
+    const preview = text.length > 140 ? `${text.slice(0, 140)}…` : text;
 
+    const now = new Date();
     await Promise.all(
-      otherParticipants.map((p) =>
-        this.notificationsService
-          .notify(
-            p.userId,
-            type,
-            type === "NEW_INTERNAL_MESSAGES" ? "New message" : "New reply",
-            `${senderName}: ${preview}`,
-            { conversationId },
-          )
-          .catch(() => {}),
-      ),
+      // People who muted the conversation are not notified (they still see it unread).
+      otherParticipants
+        .filter((p) => !p.mutedUntil || p.mutedUntil < now)
+        .map((p) =>
+          this.notificationsService
+            .notify(
+              p.userId,
+              type,
+              type === "NEW_INTERNAL_MESSAGES" ? "New message" : "New reply",
+              `${senderName}: ${preview}`,
+              { conversationId },
+            )
+            .catch(() => {}),
+        ),
     );
   }
 
-  async getUnreadCount(userId: string) {
-    const count = await this.prisma.message.count({
-      where: {
-        isRead: false,
-        senderId: { not: userId },
-        conversation: {
-          participants: { some: { userId } },
-        },
-      },
+  // ─── Edit and delete ───────────────────────────────────────────────────────
+
+  private static readonly EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+  /** Edit your own text message within 24 hours. Earlier versions are kept for moderation. */
+  async editMessage(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+    body: string,
+  ) {
+    await this.assertParticipant(conversationId, userId);
+    const m = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId },
     });
-    return { unreadCount: count };
+    if (!m) throw new NotFoundException("Message not found");
+    if (m.senderId !== userId)
+      throw new ForbiddenException("You can only edit your own messages");
+    if (m.kind !== "TEXT" || m.deletedAt)
+      throw new BadRequestException("This message can't be edited");
+    if (Date.now() - m.createdAt.getTime() > MessagingService.EDIT_WINDOW_MS) {
+      throw new BadRequestException(
+        "Messages can only be edited within 24 hours",
+      );
+    }
+    const clean = sanitize(body ?? "");
+    const hasFiles =
+      Array.isArray(m.attachments) && (m.attachments as unknown[]).length > 0;
+    if (!clean.trim() && !hasFiles)
+      throw new BadRequestException("A message needs text or an attachment");
+    if (clean === m.body)
+      return {
+        ...m,
+        bodyHtml: renderMessageHtml(m.body),
+        edited: !!m.editedAt,
+      };
+
+    const [, updated] = await this.prisma.$transaction([
+      this.prisma.messageEdit.create({
+        data: {
+          messageId,
+          body: m.body,
+          attachments: m.attachments as any,
+          reason: "EDIT",
+        },
+      }),
+      this.prisma.message.update({
+        where: { id: messageId },
+        data: { body: clean, editedAt: new Date() },
+      }),
+    ]);
+    return {
+      ...updated,
+      bodyHtml: renderMessageHtml(updated.body),
+      edited: true,
+    };
+  }
+
+  /**
+   * scope "me" hides it for you only. scope "everyone" removes the content for all (your own messages,
+   * or anyone's if you run the group). The removed text is kept briefly for moderation.
+   */
+  async deleteMessage(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+    scope: "me" | "everyone",
+  ) {
+    const me = await this.prisma.conversationParticipant.findFirst({
+      where: { conversationId, userId },
+    });
+    if (!me) throw new ForbiddenException("Not a participant");
+    const m = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId },
+    });
+    if (!m) throw new NotFoundException("Message not found");
+
+    if (scope === "me") {
+      await this.prisma.messageHidden.upsert({
+        where: { messageId_userId: { messageId, userId } },
+        update: {},
+        create: { messageId, userId },
+      });
+      return { deleted: true, scope };
+    }
+
+    const conv = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { isGroup: true, pinnedMessageId: true },
+    });
+    const moderates =
+      !!conv?.isGroup && (me.role === "OWNER" || me.role === "ADMIN");
+    if (m.senderId !== userId && !moderates)
+      throw new ForbiddenException("You can only delete your own messages");
+    if (m.deletedAt) return { deleted: true, scope };
+
+    await this.prisma.$transaction([
+      this.prisma.messageEdit.create({
+        data: {
+          messageId,
+          body: m.body,
+          attachments: m.attachments as any,
+          reason: "DELETE",
+        },
+      }),
+      this.prisma.message.update({
+        where: { id: messageId },
+        data: { deletedAt: new Date(), body: "", attachments: [] },
+      }),
+      this.prisma.messageReaction.deleteMany({ where: { messageId } }),
+      ...(conv?.pinnedMessageId === messageId
+        ? [
+            this.prisma.conversation.update({
+              where: { id: conversationId },
+              data: { pinnedMessageId: null, pinnedById: null, pinnedAt: null },
+            }),
+          ]
+        : []),
+    ]);
+    return { deleted: true, scope };
+  }
+
+  /**
+   * Unread messages per conversation, from each person's read position (works for group chats).
+   * Messages from people you've blocked don't count.
+   */
+  async unreadByConversation(userId: string, conversationIds?: string[]) {
+    const rows = await this.prisma.$queryRaw<
+      { conversation_id: string; n: bigint }[]
+    >`
+      SELECT m.conversation_id, COUNT(*)::bigint AS n
+      FROM messages m
+      JOIN conversation_participants p
+        ON p.conversation_id = m.conversation_id AND p.user_id = ${userId}::uuid
+      WHERE m.sender_id <> ${userId}::uuid
+        AND m.deleted_at IS NULL
+        AND m.kind NOT IN ('SYSTEM')
+        AND m.created_at > COALESCE(p.last_read_at, p.joined_at)
+        AND (p.cleared_at IS NULL OR m.created_at > p.cleared_at)
+        AND (${conversationIds ?? null}::uuid[] IS NULL OR m.conversation_id = ANY(${conversationIds ?? []}::uuid[]))
+        AND NOT EXISTS (
+          SELECT 1 FROM user_blocks b
+          WHERE (b.blocker_id = ${userId}::uuid AND b.blocked_id = m.sender_id)
+        )
+      GROUP BY m.conversation_id`;
+    return new Map(rows.map((r) => [r.conversation_id, Number(r.n)]));
+  }
+
+  async getUnreadCount(userId: string) {
+    const per = await this.unreadByConversation(userId);
+    let total = 0;
+    for (const n of per.values()) total += n;
+    return { unreadCount: total, unreadConversations: per.size };
   }
 
   // ─── Compose: search recipient contexts ─────────────────────────────────────
@@ -577,6 +801,7 @@ export class MessagingService {
     if (!conversationId) {
       const existing = await this.prisma.conversation.findFirst({
         where: {
+          isGroup: false,
           participants: {
             every: { userId: { in: [senderId, recipientId] } },
           },

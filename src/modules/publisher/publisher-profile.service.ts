@@ -4,10 +4,14 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { NotificationsService } from "../notifications/notifications.service";
 
 @Injectable()
 export class PublisherProfileService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notifications: NotificationsService,
+  ) {}
 
   // ─── Public Profile ──────────────────────────────────────────────────────────
 
@@ -259,6 +263,15 @@ export class PublisherProfileService {
     await this.prisma.publisherFollower.create({
       data: { publisherId, followerId },
     });
+    this.notifications
+      .notify(
+        publisherId,
+        "NEW_FOLLOWER",
+        "New follower",
+        "Someone started following you",
+        { followerId },
+      )
+      .catch(() => {});
 
     const newCount = await this.prisma.publisherFollower.count({
       where: { publisherId },

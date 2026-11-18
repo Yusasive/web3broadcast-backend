@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EmailService } from "../email/email.service";
+import { PushService } from "./push.service";
 import { PaginationQueryDto } from "../../common/dto";
 
 @Injectable()
@@ -10,6 +11,7 @@ export class NotificationsService {
   constructor(
     private prisma: PrismaService,
     private emailService: EmailService,
+    private push: PushService,
   ) {}
 
   async create(
@@ -36,6 +38,7 @@ export class NotificationsService {
     title: string,
     body?: string,
     data?: { link?: string; [key: string]: any },
+    channels?: { email?: boolean; inApp?: boolean },
   ) {
     const settings = await this.prisma.userSettings.findUnique({
       where: { userId },
@@ -45,8 +48,8 @@ export class NotificationsService {
     const pref = await this.prisma.notificationPreference.findUnique({
       where: { userId_type: { userId, type } },
     });
-    const inAppAllowed = pref?.inApp ?? true;
-    const emailAllowed = pref?.email ?? true;
+    const inAppAllowed = (pref?.inApp ?? true) && channels?.inApp !== false;
+    const emailAllowed = (pref?.email ?? true) && channels?.email !== false;
 
     // Digest mode defers this notification's email to the next daily digest
     // run instead of sending it immediately. This only works when an in-app
@@ -70,6 +73,11 @@ export class NotificationsService {
 
     const inQuietHours =
       settings?.quietHoursEnabled && this._isQuietHours(settings.timezone);
+
+    const pushAllowed = (pref?.push ?? true) && !inQuietHours;
+    if (pushAllowed) {
+      this.push.send(userId, { title, body, link: data?.link }).catch(() => {});
+    }
 
     if (emailAllowed && !useDigest && !inQuietHours) {
       const user = await this.prisma.user.findUnique({

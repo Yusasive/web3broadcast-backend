@@ -10,7 +10,7 @@ import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import * as bcrypt from "bcrypt";
 import { v4 as uuidv4 } from "uuid";
-import { randomBytes, createHash } from "crypto";
+import { randomBytes, createHash, randomInt } from "crypto";
 import * as OTPAuth from "otpauth";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
@@ -24,6 +24,32 @@ import {
   ResetPasswordDto,
 } from "./dto";
 import { Role, AccountStatus, Prisma, User } from "@prisma/client";
+import { GeoIpService, GeoPlace } from "../../common/geoip/geoip.service";
+import { WebAuthnService } from "../../common/webauthn/webauthn.service";
+
+export type MfaMethod = "AUTHENTICATOR" | "EMAIL" | "HARDWARE_KEY";
+const MFA_TTL_S = 300;
+
+export interface LoginContext {
+  ip?: string;
+  userAgent?: string;
+  headers?: Record<string, string | string[] | undefined>;
+  geo?: GeoPlace;
+}
+
+export interface LoginResult {
+  accessToken: string;
+  refreshToken: string;
+  user: Record<string, unknown>;
+}
+
+export interface MfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  methods: MfaMethod[];
+  preferred: MfaMethod;
+  expiresInSeconds: number;
+}
 
 @Injectable()
 export class AuthService {
@@ -36,6 +62,8 @@ export class AuthService {
     private redisService: RedisService,
     private emailService: EmailService,
     private notificationsService: NotificationsService,
+    private geo: GeoIpService,
+    private webauthn: WebAuthnService,
   ) {}
 
   // ═══════════════════════════════════════════════════════════════
@@ -318,7 +346,11 @@ export class AuthService {
   // LOGIN
   // ═══════════════════════════════════════════════════════════════
 
-  async login(dto: LoginDto) {
+  async login(
+    dto: LoginDto,
+    ctx: LoginContext = {},
+  ): Promise<LoginResult | MfaChallenge> {
+    ctx = { ...ctx, geo: ctx.geo ?? this.geo.lookup(ctx.ip, ctx.headers) };
     const email = dto.email.toLowerCase().trim();
 
     // Check brute-force lockout
@@ -350,10 +382,23 @@ export class AuthService {
     if (user.status === AccountStatus.FROZEN) {
       throw new ForbiddenException("Your account has been suspended");
     }
-    if (user.status === AccountStatus.DEACTIVATED) {
+    // Accounts the owner deactivated, or deleted less than 30 days ago, come back when they sign in.
+    const selfDeactivated =
+      user.status === AccountStatus.DEACTIVATED &&
+      !user.deletedAt &&
+      !!user.deactivatedAt;
+    const inDeletionWindow =
+      !!user.deletedAt &&
+      !user.purgedAt &&
+      Date.now() - user.deletedAt.getTime() < 30 * 24 * 3_600_000;
+    if (
+      user.status === AccountStatus.DEACTIVATED &&
+      !selfDeactivated &&
+      !inDeletionWindow
+    ) {
       throw new ForbiddenException("Your account has been deactivated");
     }
-    if (user.deletedAt) {
+    if (user.deletedAt && !inDeletionWindow) {
       throw new UnauthorizedException("Invalid email or password");
     }
 
@@ -374,6 +419,8 @@ export class AuthService {
     // Clear fail counter on success
     await this.redisService.del(failKey);
 
+    const needsRestore = selfDeactivated || inDeletionWindow;
+
     // Admin accounts must always use TOTP — no exceptions
     if (user.role === Role.ADMIN) {
       if (!user.totpEnabled) {
@@ -384,14 +431,55 @@ export class AuthService {
       if (!dto.totpCode) {
         throw new BadRequestException("TOTP code is required for admin login");
       }
-      const isValidTotp = this.verifyTotp(user.totpSecret!, dto.totpCode);
-      if (!isValidTotp) {
+      if (!(await this.checkTotp(user.id, user.totpSecret!, dto.totpCode))) {
         throw new UnauthorizedException("Invalid TOTP code");
       }
+      return this.finishLogin(user, ctx, needsRestore);
     }
 
-    // Generate tokens
-    const { accessToken, refreshToken } = await this.generateTokens(user);
+    // Everyone else: if they turned on a second factor, ask for it before issuing any tokens.
+    const methods = await this.mfaMethods(user);
+    if (methods.length) {
+      if (dto.totpCode && methods.includes("AUTHENTICATOR")) {
+        if (!(await this.checkTotp(user.id, user.totpSecret!, dto.totpCode))) {
+          throw new UnauthorizedException("Invalid TOTP code");
+        }
+        return this.finishLogin(user, ctx, needsRestore);
+      }
+      return this.startMfaChallenge(user, methods, ctx, needsRestore);
+    }
+    return this.finishLogin(user, ctx, needsRestore);
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // SECOND FACTOR AT SIGN-IN
+  // ═══════════════════════════════════════════════════════════════
+
+  private async mfaMethods(
+    user: Pick<User, "id" | "totpEnabled" | "emailOtpEnabled">,
+  ) {
+    const methods: MfaMethod[] = [];
+    if (user.totpEnabled) methods.push("AUTHENTICATOR");
+    if (await this.webauthn.hasKeys(user.id)) methods.push("HARDWARE_KEY");
+    if (user.emailOtpEnabled) methods.push("EMAIL");
+    return methods;
+  }
+
+  private sha(v: string) {
+    return createHash("sha256").update(v).digest("hex");
+  }
+
+  /** Issues tokens after every check has passed. Brings back a deactivated or recently deleted account. */
+  private async finishLogin(
+    user: Awaited<ReturnType<AuthService["findForLogin"]>>,
+    ctx: LoginContext,
+    needsRestore: boolean,
+  ): Promise<LoginResult> {
+    if (needsRestore) {
+      await this.restoreAccount(user.id);
+      user.status = AccountStatus.ACTIVE;
+    }
+    const { accessToken, refreshToken } = await this.generateTokens(user, ctx);
 
     // Fire login alert if user has it enabled (non-blocking)
     this._maybeFireLoginAlert(user).catch((err: unknown) => {
@@ -415,11 +503,175 @@ export class AuthService {
     };
   }
 
+  private findForLogin(userId: string) {
+    return this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { profile: true },
+      omit: { passwordHash: false, totpSecret: false },
+    });
+  }
+
+  private async startMfaChallenge(
+    user: User & { profile?: { firstName?: string | null } | null },
+    methods: MfaMethod[],
+    ctx: LoginContext,
+    needsRestore: boolean,
+  ): Promise<MfaChallenge> {
+    const mfaToken = randomBytes(24).toString("hex");
+    await this.redisService.set(
+      `mfa:login:${this.sha(mfaToken)}`,
+      JSON.stringify({
+        userId: user.id,
+        needsRestore,
+        ctx: { ip: ctx.ip, userAgent: ctx.userAgent, geo: ctx.geo },
+        attempts: 0,
+      }),
+      MFA_TTL_S,
+    );
+    const preferred = (
+      methods.includes(user.preferredMfaMethod as MfaMethod)
+        ? user.preferredMfaMethod
+        : methods[0]
+    ) as MfaMethod;
+    if (preferred === "EMAIL")
+      await this.sendLoginEmailCode(mfaToken).catch(() => {});
+    return {
+      mfaRequired: true,
+      mfaToken,
+      methods,
+      preferred,
+      expiresInSeconds: MFA_TTL_S,
+    };
+  }
+
+  private async pending(mfaToken: string) {
+    const raw = await this.redisService.get(`mfa:login:${this.sha(mfaToken)}`);
+    if (!raw)
+      throw new UnauthorizedException(
+        "This sign-in expired. Please sign in again.",
+      );
+    return JSON.parse(raw) as {
+      userId: string;
+      needsRestore: boolean;
+      ctx: LoginContext;
+      attempts: number;
+    };
+  }
+
+  /** Emails a one-time code for the sign-in in progress (30 seconds between sends). */
+  async sendLoginEmailCode(mfaToken: string) {
+    const p = await this.pending(mfaToken);
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: p.userId },
+      include: { profile: true },
+    });
+    if (!user.emailOtpEnabled)
+      throw new BadRequestException(
+        "Email codes aren't turned on for this account",
+      );
+    const cool = `mfa:login:cooldown:${this.sha(mfaToken)}`;
+    if (await this.redisService.get(cool))
+      throw new BadRequestException(
+        "Wait a moment before asking for another code",
+      );
+    await this.redisService.set(cool, "1", 30);
+
+    const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
+    await this.redisService.set(
+      `mfa:login:email:${this.sha(mfaToken)}`,
+      this.sha(code),
+      600,
+    );
+    this.emailService
+      .sendTwoFactorEmailCode(
+        user.email,
+        user.profile?.firstName ?? "there",
+        code,
+      )
+      .catch(() => {});
+    return { sent: true };
+  }
+
+  async loginWebauthnOptions(mfaToken: string) {
+    const p = await this.pending(mfaToken);
+    return this.webauthn.authenticationOptions(p.userId, this.sha(mfaToken));
+  }
+
+  /** Completes a sign-in with a code from the authenticator app, an emailed code, or a security key. */
+  async completeMfaLogin(
+    mfaToken: string,
+    method: MfaMethod,
+    proof: { code?: string; response?: any },
+  ): Promise<LoginResult> {
+    const key = `mfa:login:${this.sha(mfaToken)}`;
+    const p = await this.pending(mfaToken);
+    if (p.attempts >= 5) {
+      await this.redisService.del(key);
+      throw new UnauthorizedException(
+        "Too many attempts. Please sign in again.",
+      );
+    }
+    await this.redisService.set(
+      key,
+      JSON.stringify({ ...p, attempts: p.attempts + 1 }),
+      MFA_TTL_S,
+    );
+
+    const user = await this.findForLogin(p.userId);
+    if (
+      !p.needsRestore &&
+      (user.status !== AccountStatus.ACTIVE || user.deletedAt)
+    ) {
+      throw new ForbiddenException("Account is not active");
+    }
+    const available = await this.mfaMethods(user);
+    if (!available.includes(method))
+      throw new BadRequestException(
+        "That method isn't set up for this account",
+      );
+
+    let ok = false;
+    if (method === "AUTHENTICATOR") {
+      ok =
+        !!proof.code &&
+        (await this.checkTotp(user.id, user.totpSecret!, proof.code));
+    } else if (method === "EMAIL") {
+      const stored = await this.redisService.get(
+        `mfa:login:email:${this.sha(mfaToken)}`,
+      );
+      ok = !!stored && !!proof.code && stored === this.sha(proof.code.trim());
+      if (ok)
+        await this.redisService.del(`mfa:login:email:${this.sha(mfaToken)}`);
+    } else if (method === "HARDWARE_KEY") {
+      ok =
+        !!proof.response &&
+        (await this.webauthn.verifyAuthentication(
+          user.id,
+          this.sha(mfaToken),
+          proof.response,
+        ));
+    }
+    if (!ok) throw new UnauthorizedException("That didn't work. Try again.");
+
+    await this.redisService.del(key);
+    return this.finishLogin(user, p.ctx, p.needsRestore);
+  }
+
+  /** A TOTP code is valid once: reusing it within its window is refused. */
+  private async checkTotp(userId: string, secret: string, code: string) {
+    if (!/^\d{6}$/.test(code.trim())) return false;
+    if (!this.verifyTotp(secret, code.trim())) return false;
+    const used = `totp:used:${userId}:${code.trim()}`;
+    if (await this.redisService.get(used)) return false;
+    await this.redisService.set(used, "1", 90);
+    return true;
+  }
+
   // ═══════════════════════════════════════════════════════════════
   // TOKEN MANAGEMENT
   // ═══════════════════════════════════════════════════════════════
 
-  async refreshAccessToken(refreshTokenValue: string) {
+  async refreshAccessToken(refreshTokenValue: string, ctx: LoginContext = {}) {
     if (!refreshTokenValue) {
       throw new UnauthorizedException("Refresh token is required");
     }
@@ -453,8 +705,20 @@ export class AuthService {
     await this.prisma.session.delete({ where: { id: session.id } });
 
     // Generate new tokens
+    // The device keeps its identity across token rotation.
     const { accessToken, refreshToken } = await this.generateTokens(
       session.user,
+      {
+        ip: ctx.ip ?? session.ipAddress ?? undefined,
+        userAgent: ctx.userAgent ?? session.userAgent ?? undefined,
+        // Where they are now; if that can't be told, where the session was before.
+        geo: (() => {
+          const now = this.geo.lookup(ctx.ip, ctx.headers);
+          return now.country || now.city
+            ? now
+            : { country: session.country, city: session.city };
+        })(),
+      },
     );
 
     return {
@@ -616,7 +880,69 @@ export class AuthService {
   // HELPERS
   // ═══════════════════════════════════════════════════════════════
 
-  private async generateTokens(user: Pick<User, "id" | "email" | "role">) {
+  /**
+   * Brings back an account that was deactivated, or deleted within the last 30 days:
+   * the account, its projects and the content that was removed with it.
+   */
+  private async restoreAccount(userId: string) {
+    const u = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { deletedAt: true, deactivationSnapshot: true },
+    });
+    const batch = u.deletedAt;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          status: AccountStatus.ACTIVE,
+          deletedAt: null,
+          deactivatedAt: null,
+        },
+      });
+      if (batch) {
+        await tx.project.updateMany({
+          where: { ownerId: userId, deletedAt: batch },
+          data: { deletedAt: null },
+        });
+        await tx.article.updateMany({
+          where: { authorId: userId, deletedAt: batch },
+          data: { deletedAt: null },
+        });
+        await tx.airdrop.updateMany({
+          where: { ownerId: userId, deletedAt: batch },
+          data: { deletedAt: null },
+        });
+        await tx.jobPost.updateMany({
+          where: { ownerId: userId, deletedAt: batch },
+          data: { deletedAt: null },
+        });
+        await tx.ambassadorProgram.updateMany({
+          where: { ownerId: userId, deletedAt: batch },
+          data: { deletedAt: null },
+        });
+      }
+      // Projects hidden by a deactivation go back to how they were.
+      const snap = (u.deactivationSnapshot ?? {}) as Record<
+        string,
+        "PUBLIC" | "UNLISTED" | "PRIVATE"
+      >;
+      for (const [projectId, visibility] of Object.entries(snap)) {
+        await tx.project.updateMany({
+          where: { id: projectId, ownerId: userId },
+          data: { visibility },
+        });
+      }
+      await tx.user.update({
+        where: { id: userId },
+        data: { deactivationSnapshot: Prisma.DbNull },
+      });
+    });
+  }
+
+  private async generateTokens(
+    user: Pick<User, "id" | "email" | "role">,
+    ctx: LoginContext = {},
+  ) {
     const jti = uuidv4();
 
     // Access token
@@ -644,6 +970,10 @@ export class AuthService {
         userId: user.id,
         jti,
         refreshTokenHash,
+        ipAddress: ctx.ip?.slice(0, 64),
+        userAgent: ctx.userAgent?.slice(0, 400),
+        country: ctx.geo?.country ?? undefined,
+        city: ctx.geo?.city ?? undefined,
         expiresAt: new Date(Date.now() + refreshExpiryMs),
       },
     });

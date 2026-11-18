@@ -27,6 +27,8 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
   SetupMfaDto,
+  MfaChallengeDto,
+  MfaTokenDto,
   AuthResponseDto,
   RegisterResponseDto,
   MessageResponseDto,
@@ -89,10 +91,23 @@ export class AuthController {
   @ApiTooManyRequestsResponse({ description: "Too many requests" })
   async login(
     @Body() dto: LoginDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.authService.login(dto);
+    const result = await this.authService.login(dto, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+      headers: req.headers,
+    });
+    // A second factor is needed first: no tokens or cookies yet.
+    if ("mfaRequired" in result) return result;
+    return this.sendTokens(res, result);
+  }
 
+  private sendTokens(
+    res: Response,
+    result: { accessToken: string; refreshToken: string; user: unknown },
+  ) {
     // Set refresh token as httpOnly cookie
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,
@@ -101,11 +116,55 @@ export class AuthController {
       maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
       path: "/",
     });
+    return { accessToken: result.accessToken, user: result.user };
+  }
 
-    return {
-      accessToken: result.accessToken,
-      user: result.user,
-    };
+  @Post("mfa/challenge")
+  @Public()
+  @Throttle({ default: { ttl: 60000, limit: 15 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Finish sign-in with a second factor",
+    description:
+      "After POST /auth/login answers { mfaRequired: true, mfaToken, methods, preferred }. Send method AUTHENTICATOR or EMAIL with `code`, " +
+      "or HARDWARE_KEY with `response` (the WebAuthn assertion). Five wrong tries end the attempt.",
+  })
+  async mfaChallenge(
+    @Body() dto: MfaChallengeDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.authService.completeMfaLogin(
+      dto.mfaToken,
+      dto.method,
+      {
+        code: dto.code,
+        response: dto.response,
+      },
+    );
+    return this.sendTokens(res, result);
+  }
+
+  @Post("mfa/email/send")
+  @Public()
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      "Email a sign-in code (when the person chose email as their method)",
+  })
+  async mfaEmailSend(@Body() dto: MfaTokenDto) {
+    return this.authService.sendLoginEmailCode(dto.mfaToken);
+  }
+
+  @Post("mfa/webauthn/options")
+  @Public()
+  @Throttle({ default: { ttl: 60000, limit: 15 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Security-key challenge for the sign-in in progress",
+  })
+  async mfaWebauthnOptions(@Body() dto: MfaTokenDto) {
+    return this.authService.loginWebauthnOptions(dto.mfaToken);
   }
 
   @Post("refresh")
@@ -119,7 +178,11 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const refreshToken = req.cookies?.refreshToken;
-    const result = await this.authService.refreshAccessToken(refreshToken);
+    const result = await this.authService.refreshAccessToken(refreshToken, {
+      ip: req.ip,
+      userAgent: req.headers["user-agent"],
+      headers: req.headers,
+    });
 
     res.cookie("refreshToken", result.refreshToken, {
       httpOnly: true,

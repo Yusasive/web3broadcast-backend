@@ -103,6 +103,30 @@ async function main() {
   });
   console.log(`✅ Individual: ${individual.email}`);
 
+  // ── Sample Researcher ──
+  const researcherHash = await bcrypt.hash("Researcher@1234", 12);
+  const researcher = await prisma.user.upsert({
+    where: { email: "researcher@web3broadcast.com" },
+    update: {},
+    create: {
+      email: "researcher@web3broadcast.com",
+      passwordHash: researcherHash,
+      role: Role.RESEARCHER,
+      status: AccountStatus.ACTIVE,
+      isVerified: true,
+      badgeType: "researcher",
+      profile: {
+        create: {
+          firstName: "Sam",
+          lastName: "Researcher",
+          displayName: "Sam Researcher",
+          bio: "On-chain analyst researching Web3 protocols and ecosystems",
+        },
+      },
+    },
+  });
+  console.log(`✅ Researcher: ${researcher.email}`);
+
   // ── Article Categories ──
   const categories = [
     { name: "DeFi", slug: "defi" },
@@ -119,6 +143,8 @@ async function main() {
     { name: "Community", slug: "community" },
     { name: "Announcement", slug: "announcement" },
     { name: "Tutorial", slug: "tutorial" },
+    { name: "Blockchain", slug: "blockchain" },
+    { name: "AI", slug: "ai" },
   ];
 
   for (const cat of categories) {
@@ -287,7 +313,10 @@ async function main() {
   );
   console.log("   Project Owner:  owner@myproject.com / ProjectOwner@1234");
   console.log(
-    "   Individual:     individual@web3broadcast.com / Individual@1234\n",
+    "   Individual:     individual@web3broadcast.com / Individual@1234",
+  );
+  console.log(
+    "   Researcher:     researcher@web3broadcast.com / Researcher@1234\n",
   );
 }
 

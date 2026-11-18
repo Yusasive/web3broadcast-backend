@@ -3,6 +3,7 @@ import {
   IsEmail,
   IsEnum,
   IsNotEmpty,
+  IsIn,
   IsOptional,
   IsString,
   MinLength,
@@ -318,4 +319,30 @@ export class MfaSetupResponseDto {
 export class MfaVerifyResponseDto {
   @ApiProperty({ example: "MFA enabled successfully" })
   message: string;
+}
+
+export class MfaTokenDto {
+  @ApiProperty({ description: "mfaToken from the login response" })
+  @IsString()
+  @MaxLength(100)
+  mfaToken: string;
+}
+
+export class MfaChallengeDto extends MfaTokenDto {
+  @ApiProperty({ enum: ["AUTHENTICATOR", "EMAIL", "HARDWARE_KEY"] })
+  @IsIn(["AUTHENTICATOR", "EMAIL", "HARDWARE_KEY"])
+  method: "AUTHENTICATOR" | "EMAIL" | "HARDWARE_KEY";
+
+  @ApiPropertyOptional({ description: "6-digit code (AUTHENTICATOR or EMAIL)" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(12)
+  code?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "WebAuthn assertion from navigator.credentials.get (HARDWARE_KEY)",
+  })
+  @IsOptional()
+  response?: any;
 }

@@ -10,6 +10,9 @@ import { ScheduleModule } from "@nestjs/schedule";
 import { APP_GUARD } from "@nestjs/core";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
+import { WorkspaceModule } from "./common/workspace/workspace.module";
+import { GeoIpModule } from "./common/geoip/geoip.module";
+import { WebAuthnModule } from "./common/webauthn/webauthn.module";
 import { RedisService } from "./redis/redis.service";
 import { RedisThrottlerStorage } from "./common/rate-limit/redis-throttler.storage";
 import { CircuitBreakerModule } from "./common/circuit-breaker/circuit-breaker.module";
@@ -42,6 +45,10 @@ import { IndividualSettingsModule } from "./modules/individual-settings/individu
 import { StartupHubModule } from "./modules/startup-hub/startup-hub.module";
 import { PublisherModule } from "./modules/publisher/publisher.module";
 import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module";
+import { EventsModule } from "./modules/events/events.module";
+import { CommentSettingsModule } from "./modules/comment-settings/comment-settings.module";
+import { FormsModule } from "./modules/forms/forms.module";
+import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token-sender.module";
 
 @Module({
   controllers: [HealthController],
@@ -72,9 +79,17 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
     // ── Rate Limiting (Redis-backed, distributed) ──
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],
-      inject: [RedisService],
-      useFactory: (redis: RedisService) => ({
-        throttlers: [{ name: "default", ttl: 60_000, limit: 300 }],
+      inject: [RedisService, ConfigService],
+      useFactory: (redis: RedisService, config: ConfigService) => ({
+        // Global default per client; override with THROTTLE_TTL (ms) / THROTTLE_LIMIT.
+        // Individual routes (login, register, ...) set stricter limits with @Throttle().
+        throttlers: [
+          {
+            name: "default",
+            ttl: Number(config.get("THROTTLE_TTL")) || 60_000,
+            limit: Number(config.get("THROTTLE_LIMIT")) || 300,
+          },
+        ],
         storage: new RedisThrottlerStorage(redis),
       }),
     }),
@@ -90,6 +105,9 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
     // ── Infrastructure ──
     PrismaModule,
     RedisModule,
+    WorkspaceModule,
+    GeoIpModule,
+    WebAuthnModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],
@@ -128,6 +146,10 @@ import { ProjectOwnerModule } from "./modules/project-owner/project-owner.module
     IndividualSettingsModule,
     PublisherModule,
     ProjectOwnerModule,
+    CommentSettingsModule,
+    MultiTokenSenderModule,
+    FormsModule,
+    EventsModule,
     StartupHubModule,
   ],
   providers: [

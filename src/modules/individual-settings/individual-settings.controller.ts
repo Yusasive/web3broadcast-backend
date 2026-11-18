@@ -24,7 +24,6 @@ import {
   ApiBody,
 } from "@nestjs/swagger";
 import { IndividualSettingsService } from "./individual-settings.service";
-import { JwtPayload } from "../../common/guards";
 import { CurrentUser, Auth } from "../../common/decorators";
 import {
   UpdateProfileInfoDto,
@@ -681,54 +680,5 @@ export class IndividualSettingsController {
     @Body() dto: UpdatePublishingReferencesDto,
   ) {
     return this.settingsService.updatePublishingReferences(userId, dto);
-  }
-
-  // ─── Danger Zone ──────────────────────────────────────────────────────────────
-
-  @Post("danger/logout-all")
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: "Logout from all other devices",
-    description: "Invalidates all sessions except the current one.",
-  })
-  @ApiOkResponse({ description: "All other sessions terminated" })
-  async logoutAllDevices(@CurrentUser() user: JwtPayload) {
-    return this.settingsService.logoutAllDevices(user.sub, user.jti);
-  }
-
-  @Delete("danger/account")
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: "Delete account",
-    description:
-      "Initiates a soft account deletion. The account is immediately deactivated and all active sessions are revoked. " +
-      "All data is retained for 10 years and can be recovered by contacting support. " +
-      "A deletion confirmation email is sent to the registered address. " +
-      "This action cannot be undone by the user.",
-  })
-  @ApiBody({
-    schema: {
-      type: "object",
-      properties: {
-        reason: {
-          type: "string",
-          example: "I no longer need this account.",
-          maxLength: 500,
-          description: "Optional reason for account deletion",
-        },
-      },
-    },
-  })
-  @ApiOkResponse({
-    description: "Account deletion scheduled",
-    schema: {
-      example: {
-        message:
-          "Account deletion scheduled. Your data will be retained for 10 years and can be recovered by contacting support.",
-      },
-    },
-  })
-  async deleteAccount(@CurrentUser("sub") userId: string) {
-    return this.settingsService.deleteAccount(userId);
   }
 }

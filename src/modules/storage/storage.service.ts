@@ -9,6 +9,7 @@ import {
   S3Client,
   GetObjectCommand,
   DeleteObjectCommand,
+  PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -117,6 +118,22 @@ export class StorageService {
       Key: key,
     });
     return getSignedUrl(this.getClient(), command, { expiresIn });
+  }
+
+  /** Stores a file the server built itself (for example a data export). */
+  async uploadBuffer(
+    key: string,
+    body: Buffer,
+    contentType: string,
+  ): Promise<void> {
+    await this.getClient().send(
+      new PutObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+      }),
+    );
   }
 
   async deleteFile(key: string): Promise<void> {

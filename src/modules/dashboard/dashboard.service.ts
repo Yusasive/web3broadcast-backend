@@ -1,11 +1,15 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { MessagingService } from "../messaging/messaging.service";
 
 const STAGE_ORDER = ["APPLIED", "SCREENING", "INTERVIEW", "OFFER", "DECISION"];
 
 @Injectable()
 export class DashboardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private messaging: MessagingService,
+  ) {}
 
   async getOverview(userId: string) {
     const now = new Date();
@@ -28,13 +32,9 @@ export class DashboardService {
         where: { applicantId: userId, withdrawnAt: null },
       }),
       this.prisma.savedItem.count({ where: { userId } }),
-      this.prisma.message.count({
-        where: {
-          isRead: false,
-          senderId: { not: userId },
-          conversation: { participants: { some: { userId } } },
-        },
-      }),
+      this.messaging
+        .unreadByConversation(userId)
+        .then((m) => [...m.values()].reduce((n, v) => n + v, 0)),
       this.prisma.eventRegistration.count({
         where: {
           userId,

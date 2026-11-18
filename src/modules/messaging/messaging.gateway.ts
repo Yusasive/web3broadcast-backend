@@ -5,10 +5,14 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from "@nestjs/websockets";
+import { OnModuleInit } from "@nestjs/common";
 import { Server, Socket } from "socket.io";
 import { JwtService } from "@nestjs/jwt";
 import { ConfigService } from "@nestjs/config";
 import { MessagingService, MessageAttachment } from "./messaging.service";
+import { PresenceService } from "./presence.service";
+import { RealtimeService } from "./realtime.service";
+import { PrismaService } from "../../prisma/prisma.service";
 
 @WebSocketGateway({
   cors: {
@@ -20,18 +24,31 @@ import { MessagingService, MessageAttachment } from "./messaging.service";
   namespace: "/messages",
 })
 export class MessagingGateway
-  implements OnGatewayConnection, OnGatewayDisconnect
+  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit
 {
   @WebSocketServer()
   server: Server;
-
-  private userSockets = new Map<string, string[]>();
 
   constructor(
     private messagingService: MessagingService,
     private jwtService: JwtService,
     private configService: ConfigService,
+    private presence: PresenceService,
+    private prisma: PrismaService,
+    private realtime: RealtimeService,
   ) {}
+
+  onModuleInit() {
+    // Events published by any instance are delivered to the sockets connected here.
+    this.realtime.register((e) => {
+      if (e.room) this.server?.to(e.room).emit(e.event, e.data);
+      if (e.user) {
+        for (const id of this.presence.localSocketIds(e.user)) {
+          this.server?.to(id).emit(e.event, e.data);
+        }
+      }
+    });
+  }
 
   handleConnection(client: Socket) {
     try {
@@ -40,10 +57,12 @@ export class MessagingGateway
         secret: this.configService.get<string>("JWT_ACCESS_SECRET"),
       });
       const userId = payload.sub;
-      const existing = this.userSockets.get(userId) || [];
-      existing.push(client.id);
-      this.userSockets.set(userId, existing);
       client.data.userId = userId;
+      this.presence.connect(userId, client.id).catch(() => {});
+      // Keep the connection marked alive; stale ones expire on their own.
+      client.data.heartbeat = setInterval(() => {
+        this.presence.touch(userId, client.id).catch(() => {});
+      }, 30_000);
     } catch {
       client.disconnect();
     }
@@ -51,12 +70,20 @@ export class MessagingGateway
 
   handleDisconnect(client: Socket) {
     const userId = client.data.userId;
+    if (client.data.heartbeat) clearInterval(client.data.heartbeat);
     if (userId) {
-      const sockets = this.userSockets.get(userId) || [];
-      this.userSockets.set(
-        userId,
-        sockets.filter((id) => id !== client.id),
-      );
+      this.presence
+        .disconnect(userId, client.id)
+        .then((last) => {
+          // Last connection closed anywhere: remember when they were last around.
+          if (last) {
+            return this.prisma.user.update({
+              where: { id: userId },
+              data: { lastSeenAt: new Date() },
+            });
+          }
+        })
+        .catch(() => {});
     }
   }
 
@@ -110,10 +137,37 @@ export class MessagingGateway
     client.leave(payload.conversationId);
   }
 
+  /** Relays "is typing" to the other people in the conversation. */
+  @SubscribeMessage("typing")
+  async handleTyping(
+    client: Socket,
+    payload: { conversationId: string; typing?: boolean },
+  ) {
+    const userId = client.data.userId;
+    if (!userId || !payload?.conversationId) return;
+    try {
+      await this.messagingService.assertParticipant(
+        payload.conversationId,
+        userId,
+      );
+    } catch {
+      return;
+    }
+    this.realtime
+      .toRoom(payload.conversationId, "typing", {
+        conversationId: payload.conversationId,
+        userId,
+        typing: payload.typing !== false,
+      })
+      .catch(() => {});
+  }
+
+  /** Pushes an event to everyone in a conversation room. */
+  emitToConversation(conversationId: string, event: string, data: unknown) {
+    this.realtime.toRoom(conversationId, event, data).catch(() => {});
+  }
+
   notifyUser(userId: string, event: string, data: unknown) {
-    const socketIds = this.userSockets.get(userId) || [];
-    socketIds.forEach((socketId) => {
-      this.server.to(socketId).emit(event, data);
-    });
+    this.realtime.toUser(userId, event, data).catch(() => {});
   }
 }

@@ -7,7 +7,9 @@ import {
   Body,
   Param,
   Query,
+  Req,
 } from "@nestjs/common";
+import { Request } from "express";
 import {
   ApiTags,
   ApiOperation,
@@ -20,6 +22,7 @@ import {
   ApiParam,
 } from "@nestjs/swagger";
 import { ProjectsService } from "./projects.service";
+import { ProjectProfileService } from "./project-profile.service";
 import { JwtPayload } from "../../common/guards";
 import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
@@ -35,7 +38,10 @@ import {
 @ApiTags("Projects")
 @Controller("projects")
 export class ProjectsController {
-  constructor(private readonly projectsService: ProjectsService) {}
+  constructor(
+    private readonly projectsService: ProjectsService,
+    private readonly profileService: ProjectProfileService,
+  ) {}
 
   @Post()
   @Auth(UserRole.PROJECT_OWNER, UserRole.ADMIN)
@@ -69,6 +75,97 @@ export class ProjectsController {
   @ApiOkResponse({ description: "Paginated list of projects" })
   async findAll(@Query() query: ProjectQueryDto) {
     return this.projectsService.findAll(query);
+  }
+
+  @Get("profile/:slug")
+  @Public()
+  @ApiOperation({
+    summary: "Public project profile (full page)",
+    description:
+      "About, key facts, metrics (with weekly/24h change), tokenomics, roadmap, team, investors, links, " +
+      "audits and viewer state. Published public/unlisted profiles are visible to everyone; drafts and " +
+      "private profiles only to the owner. Counts a (de-duplicated) profile view.",
+  })
+  @ApiNotFoundResponse({ description: "Project not found" })
+  async profile(@Param("slug") slug: string, @Req() req: Request) {
+    const user = (req as any).user;
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    return this.profileService.publicProfile(
+      slug,
+      user ? { id: user.sub, role: user.role } : undefined,
+      ip,
+    );
+  }
+
+  @Get("profile/:slug/feed")
+  @Public()
+  @ApiOperation({
+    summary: "Recent updates feed",
+    description:
+      "Latest published articles, airdrops, jobs, programs and events from the project owner.",
+  })
+  async profileFeed(@Param("slug") slug: string, @Req() req: Request) {
+    const user = (req as any).user;
+    return this.profileService.feed(
+      slug,
+      user ? { id: user.sub, role: user.role } : undefined,
+    );
+  }
+
+  @Get("profile/:slug/latest")
+  @Public()
+  @ApiOperation({
+    summary: "Latest from the project (tab cards)",
+    description: "type = articles, airdrops, jobs, programs or events.",
+  })
+  async profileLatest(
+    @Param("slug") slug: string,
+    @Query("type") type: string,
+    @Req() req: Request,
+  ) {
+    const user = (req as any).user;
+    return this.profileService.latest(
+      slug,
+      type,
+      user ? { id: user.sub, role: user.role } : undefined,
+    );
+  }
+
+  @Get("profile/:slug/similar")
+  @Public()
+  @ApiOperation({ summary: "Similar projects (same category)" })
+  async profileSimilar(@Param("slug") slug: string, @Req() req: Request) {
+    const user = (req as any).user;
+    return this.profileService.similar(
+      slug,
+      user ? { id: user.sub, role: user.role } : undefined,
+    );
+  }
+
+  @Post(":id/watchlist")
+  @Auth()
+  @ApiOperation({
+    summary: "Add / remove a project from your watchlist (toggle)",
+  })
+  async toggleWatchlist(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.profileService.toggleWatchlist(id, userId);
+  }
+
+  @Post(":id/follow")
+  @Auth()
+  @ApiOperation({
+    summary: "Follow / unfollow a project (toggle)",
+    description:
+      "Follows the project owner, so new airdrops, jobs, programs and articles notify you.",
+  })
+  async toggleFollow(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.profileService.toggleFollow(id, userId);
   }
 
   @Get(":id")

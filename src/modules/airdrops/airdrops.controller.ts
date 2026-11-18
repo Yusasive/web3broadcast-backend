@@ -8,6 +8,7 @@ import {
   Param,
   Query,
   HttpCode,
+  Req,
   HttpStatus,
 } from "@nestjs/common";
 import {
@@ -22,6 +23,7 @@ import {
   ApiParam,
   ApiBody,
 } from "@nestjs/swagger";
+import { Request } from "express";
 import { AirdropsService } from "./airdrops.service";
 import { JwtPayload } from "../../common/guards";
 import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
@@ -162,8 +164,43 @@ export class AirdropsController {
     @Param("id") id: string,
     @CurrentUser("sub") userId: string,
     @Body("walletAddress") walletAddress?: string,
+    @Body("referralCode") referralCode?: string,
+    @Req() req?: Request,
   ) {
-    return this.airdropsService.participate(id, userId, walletAddress);
+    return this.airdropsService.participate(id, userId, walletAddress, {
+      referralCode,
+      ip: req?.ip || req?.socket?.remoteAddress,
+    });
+  }
+
+  @Post(":id/tasks/:taskId/complete")
+  @Auth(UserRole.INDIVIDUAL, UserRole.PUBLISHER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: "Report a task as completed",
+    description:
+      "Marks the task as awaiting verification by the organiser. Optional body: { proof } (a link or note). " +
+      "Wallet-connection tasks are verified automatically when you join with a wallet.",
+  })
+  async submitTask(
+    @Param("id") id: string,
+    @Param("taskId") taskId: string,
+    @CurrentUser("sub") userId: string,
+    @Body("proof") proof?: string,
+  ) {
+    return this.airdropsService.submitTask(id, taskId, userId, proof);
+  }
+
+  @Get(":id/my-progress")
+  @Auth()
+  @ApiOperation({
+    summary: "My task progress, score and status in this airdrop",
+  })
+  async myProgress(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.airdropsService.myProgress(id, userId);
   }
 
   @Get(":id/participants")

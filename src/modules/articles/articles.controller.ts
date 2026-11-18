@@ -23,6 +23,7 @@ import {
 } from "@nestjs/swagger";
 import { Request } from "express";
 import { ArticlesService } from "./articles.service";
+import { RegisterEventDto } from "../events/dto/event.dto";
 import { JwtPayload } from "../../common/guards";
 import { UserRole, Public, CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
@@ -153,7 +154,7 @@ export class ArticlesController {
   @ApiOperation({
     summary: "Toggle event registration",
     description:
-      "Registers or unregisters the authenticated user for an EVENT-type article. Returns { registered: true/false }.",
+      "Registers or unregisters the authenticated user for a published EVENT-type article. Optional body: { tierId, walletAddress }. Returns { registered, status } where status is CONFIRMED, PENDING (approval required) or WAITLISTED. Paid and gated tickets are not supported yet.",
   })
   @ApiOkResponse({ schema: { example: { registered: true } } })
   @ApiNotFoundResponse({ description: "Article not found" })
@@ -162,8 +163,9 @@ export class ArticlesController {
   async toggleEventRegistration(
     @Param("id") id: string,
     @CurrentUser("sub") userId: string,
+    @Body() dto: RegisterEventDto,
   ) {
-    return this.articlesService.toggleEventRegistration(id, userId);
+    return this.articlesService.toggleEventRegistration(id, userId, dto);
   }
 
   @Post(":id/view")
@@ -210,6 +212,74 @@ export class ArticlesController {
       userId,
       dto.body,
       dto.parentId,
+      dto.isAnonymous,
+    );
+  }
+
+  @Post(":id/comments/:commentId/like")
+  @Auth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Like / unlike a comment (toggle)" })
+  @ApiOkResponse({ description: "Returns { liked, likesCount }" })
+  @ApiForbiddenResponse({ description: "Reactions are disabled" })
+  async toggleCommentLike(
+    @Param("id") id: string,
+    @Param("commentId") commentId: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.articlesService.toggleCommentLike(id, commentId, userId);
+  }
+
+  @Get(":id/preview")
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({
+    summary: "Preview an article (author/admin, any status including drafts)",
+  })
+  @ApiOkResponse({ type: ArticleResponseDto })
+  async preview(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
+    return this.articlesService.getPreview(id, user.sub, user.role);
+  }
+
+  @Get(":id/history")
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({
+    summary:
+      "Revision history (explicit saves, schedules and publishes; last 50)",
+  })
+  async history(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
+    return this.articlesService.getHistory(id, user.sub, user.role);
+  }
+
+  @Get(":id/history/:revisionId")
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @ApiOperation({ summary: "Get a full revision snapshot" })
+  async revision(
+    @Param("id") id: string,
+    @Param("revisionId") revisionId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.articlesService.getRevision(
+      id,
+      revisionId,
+      user.sub,
+      user.role,
+    );
+  }
+
+  @Post(":id/history/:revisionId/restore")
+  @Auth(UserRole.PUBLISHER, UserRole.PROJECT_OWNER, UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: "Restore a revision (article becomes a draft)" })
+  async restore(
+    @Param("id") id: string,
+    @Param("revisionId") revisionId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.articlesService.restoreRevision(
+      id,
+      revisionId,
+      user.sub,
+      user.role,
     );
   }
 

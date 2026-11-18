@@ -1,5 +1,9 @@
 import {
   Controller,
+  Delete,
+  Headers,
+  HttpCode,
+  Post,
   Get,
   Patch,
   Body,
@@ -15,10 +19,32 @@ import {
   ApiUnauthorizedResponse,
   ApiParam,
 } from "@nestjs/swagger";
+import { IsString, IsUrl, MaxLength } from "class-validator";
+import { PushService } from "./push.service";
 import { NotificationsService } from "./notifications.service";
 import { CurrentUser, Auth } from "../../common/decorators";
 import { PaginationQueryDto } from "../../common/dto";
 import { UpdatePreferenceDto } from "./dto";
+
+class PushSubscribeDto {
+  @IsUrl({ protocols: ["https"], require_protocol: true })
+  @MaxLength(1000)
+  endpoint!: string;
+
+  @IsString()
+  @MaxLength(200)
+  p256dh!: string;
+
+  @IsString()
+  @MaxLength(100)
+  auth!: string;
+}
+
+class PushUnsubscribeDto {
+  @IsString()
+  @MaxLength(1000)
+  endpoint!: string;
+}
 
 @ApiTags("Notifications")
 @Controller("notifications")
@@ -27,7 +53,36 @@ import { UpdatePreferenceDto } from "./dto";
   description: "Unauthorized — access token required",
 })
 export class NotificationsController {
-  constructor(private readonly notificationsService: NotificationsService) {}
+  constructor(
+    private readonly notificationsService: NotificationsService,
+    private readonly push: PushService,
+  ) {}
+
+  @Get("push/public-key")
+  @ApiOperation({ summary: "VAPID public key for browser push" })
+  pushKey() {
+    return this.push.publicKey();
+  }
+
+  @Post("push/subscribe")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Register this browser for push notifications" })
+  pushSubscribe(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: PushSubscribeDto,
+    @Headers("user-agent") ua?: string,
+  ) {
+    return this.push.subscribe(userId, dto, ua);
+  }
+
+  @Delete("push/subscribe")
+  @ApiOperation({ summary: "Stop push notifications on this browser" })
+  pushUnsubscribe(
+    @CurrentUser("sub") userId: string,
+    @Body() dto: PushUnsubscribeDto,
+  ) {
+    return this.push.unsubscribe(userId, dto.endpoint);
+  }
 
   @Get()
   @ApiOperation({

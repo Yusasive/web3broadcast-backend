@@ -1,9 +1,13 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
+import { MessagingService } from "../messaging/messaging.service";
 
 @Injectable()
 export class ProjectOwnerDashboardService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private messaging: MessagingService,
+  ) {}
 
   async getOverview(userId: string) {
     const now = new Date();
@@ -129,7 +133,12 @@ export class ProjectOwnerDashboardService {
       }),
       // Active job listings
       this.prisma.jobPost.findMany({
-        where: { ownerId: userId, status: "PUBLISHED", deletedAt: null },
+        where: {
+          ownerId: userId,
+          status: "PUBLISHED",
+          deletedAt: null,
+          pausedAt: null,
+        },
         select: {
           id: true,
           title: true,
@@ -146,7 +155,12 @@ export class ProjectOwnerDashboardService {
       }),
       // Active airdrops
       this.prisma.airdrop.findMany({
-        where: { ownerId: userId, status: "PUBLISHED", deletedAt: null },
+        where: {
+          ownerId: userId,
+          status: "PUBLISHED",
+          deletedAt: null,
+          pausedAt: null,
+        },
         select: {
           id: true,
           title: true,
@@ -234,21 +248,14 @@ export class ProjectOwnerDashboardService {
       }),
     ]);
 
+    const extras = await this._loadExtras(userId);
+
     // ─── Recent Messages ──────────────────────────────────────────────────────
     const conversationIds = recentConversations.map((c) => c.conversationId);
-    const unreadCounts = conversationIds.length
-      ? await this.prisma.message.groupBy({
-          by: ["conversationId"],
-          where: {
-            conversationId: { in: conversationIds },
-            senderId: { not: userId },
-            isRead: false,
-          },
-          _count: { _all: true },
-        })
-      : [];
-    const unreadByConversation = new Map(
-      unreadCounts.map((u) => [u.conversationId, u._count._all]),
+    // Unread counts come from each person's read position, so group chats are included.
+    const unreadByConversation = await this.messaging.unreadByConversation(
+      userId,
+      conversationIds,
     );
 
     const recentMessages = recentConversations.map((c) => {
@@ -323,6 +330,32 @@ export class ProjectOwnerDashboardService {
         stage: null,
         occurredAt: p.createdAt,
       })),
+      ...extras.recentComments.map((c) => ({
+        id: c.id,
+        type: "ARTICLE_COMMENT" as const,
+        programTitle: c.article.title,
+        programSlug: c.article.slug,
+        programId: c.article.id,
+        applicant: c.isAnonymous
+          ? { id: null, name: "Anonymous", username: null, avatarKey: null }
+          : this._formatApplicant(c.user),
+        status: c.status.toLowerCase(),
+        stage: null,
+        occurredAt: c.createdAt,
+      })),
+      ...recentPosts
+        .filter((a) => a.status === "PUBLISHED" && a.publishedAt)
+        .map((a) => ({
+          id: a.id,
+          type: "ARTICLE_PUBLISHED" as const,
+          programTitle: a.title,
+          programSlug: a.slug,
+          programId: a.id,
+          applicant: null,
+          status: "published",
+          stage: null,
+          occurredAt: a.publishedAt as Date,
+        })),
     ]
       .sort(
         (a, b) =>
@@ -342,6 +375,7 @@ export class ProjectOwnerDashboardService {
           jobType: j.jobType,
           locationType: j.locationType,
         },
+        status: "OPEN" as const,
         deadline: j.deadline,
         publishedAt: j.publishedAt,
         applicationsCount: j._count.applications,
@@ -357,6 +391,7 @@ export class ProjectOwnerDashboardService {
           endDate: a.endDate,
           maxParticipants: a.maxParticipants,
         },
+        status: "LIVE" as const,
         deadline: a.endDate,
         publishedAt: a.publishedAt,
         applicationsCount: null,
@@ -373,11 +408,27 @@ export class ProjectOwnerDashboardService {
           maxParticipants: p.maxParticipants,
           openSpots: p.openSpots,
         },
+        status: "OPEN" as const,
         deadline: p.applicationDeadline,
         publishedAt: p.publishedAt,
         applicationsCount: p._count.applications,
         participantsCount: null,
       })),
+      ...recentPosts
+        .filter((a) => a.status === "PUBLISHED" || a.status === "DRAFT")
+        .map((a) => ({
+          id: a.id,
+          type: "ARTICLE" as const,
+          title: a.title,
+          slug: a.slug,
+          meta: { articleType: a.type },
+          status:
+            a.status === "PUBLISHED" ? ("LIVE" as const) : ("DRAFT" as const),
+          deadline: null,
+          publishedAt: a.publishedAt ?? a.updatedAt,
+          applicationsCount: null,
+          participantsCount: null,
+        })),
     ].sort(
       (a, b) =>
         new Date(b.publishedAt ?? 0).getTime() -
@@ -406,6 +457,16 @@ export class ProjectOwnerDashboardService {
         stage: null,
         appliedAt: a.createdAt,
       })),
+      ...recentAirdropParts.map((p) => ({
+        id: p.id,
+        type: "AIRDROP" as const,
+        programTitle: p.airdrop.title,
+        programId: p.airdrop.id,
+        applicant: this._formatApplicant(p.user),
+        status: "participated",
+        stage: null,
+        appliedAt: p.createdAt,
+      })),
     ]
       .sort(
         (a, b) =>
@@ -415,6 +476,7 @@ export class ProjectOwnerDashboardService {
 
     // ─── Program Progress ─────────────────────────────────────────────────────
     const programProgressFormatted = programProgress.map((p) => ({
+      type: "AMBASSADOR" as const,
       id: p.id,
       title: p.title,
       slug: p.slug,
@@ -430,7 +492,49 @@ export class ProjectOwnerDashboardService {
         : null,
     }));
 
+    programProgressFormatted.push(
+      ...(activeAirdrops.map((a) => ({
+        type: "AIRDROP" as const,
+        id: a.id,
+        title: a.title,
+        slug: a.slug,
+        maxParticipants: a.maxParticipants,
+        openSpots: a.maxParticipants
+          ? Math.max(0, a.maxParticipants - a._count.participants)
+          : null,
+        endDate: a.endDate,
+        applicationsCount: a._count.participants,
+        progressPct: a.maxParticipants
+          ? Math.min(
+              100,
+              Math.round((a._count.participants / a.maxParticipants) * 100),
+            )
+          : null,
+      })) as any[]),
+      ...(activeJobs.map((j) => ({
+        type: "JOB" as const,
+        id: j.id,
+        title: j.title,
+        slug: j.slug,
+        maxParticipants: null,
+        openSpots: null,
+        endDate: j.deadline,
+        applicationsCount: j._count.applications,
+        progressPct: null,
+      })) as any[]),
+    );
+
     return {
+      verification: extras.verification,
+      alerts: extras.alerts,
+      project: extras.project,
+      kpiTrends: extras.kpiTrends,
+      totals: {
+        totalApplicants:
+          airdropParticipants + ambassadorApplicants + jobApplications,
+        activeListings: extras.activeListingsCount,
+        unreadMessages: extras.unreadMessages,
+      },
       kpis: {
         articles: {
           thisMonth: articlesThisMonth,
@@ -448,6 +552,185 @@ export class ProjectOwnerDashboardService {
       recentMessages,
       recentPosts: recentPostsFormatted,
     };
+  }
+
+  private async _loadExtras(userId: string) {
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const [
+      verification,
+      airdropsThisWeek,
+      ambassadorNew,
+      jobsPendingReview,
+      liveJobs,
+      livePrograms,
+      liveAirdropsCount,
+      unreadMessages,
+      recentComments,
+      newAirdrops,
+      project,
+    ] = await Promise.all([
+      this.getVerificationStatus(userId),
+      this.prisma.airdropParticipant.count({
+        where: {
+          airdrop: { ownerId: userId, deletedAt: null },
+          createdAt: { gte: weekAgo },
+        },
+      }),
+      this.prisma.ambassadorApplication.count({
+        where: {
+          program: { ownerId: userId, deletedAt: null },
+          withdrawnAt: null,
+          createdAt: { gte: weekAgo },
+        },
+      }),
+      this.prisma.jobApplication.count({
+        where: {
+          job: { ownerId: userId, deletedAt: null },
+          withdrawnAt: null,
+          status: "pending",
+          currentStage: "APPLIED",
+        },
+      }),
+      this.prisma.jobPost.count({
+        where: {
+          ownerId: userId,
+          status: "PUBLISHED",
+          deletedAt: null,
+          pausedAt: null,
+        },
+      }),
+      this.prisma.ambassadorProgram.count({
+        where: { ownerId: userId, status: "PUBLISHED", deletedAt: null },
+      }),
+      this.prisma.airdrop.count({
+        where: {
+          ownerId: userId,
+          status: "PUBLISHED",
+          deletedAt: null,
+          pausedAt: null,
+        },
+      }),
+      this.messaging
+        .unreadByConversation(userId)
+        .then((m) => [...m.values()].reduce((n, v) => n + v, 0)),
+      this.prisma.articleComment.findMany({
+        where: {
+          deletedAt: null,
+          userId: { not: userId },
+          article: { authorId: userId, deletedAt: null },
+        },
+        include: {
+          article: { select: { id: true, title: true, slug: true } },
+          user: {
+            select: {
+              id: true,
+              profile: {
+                select: {
+                  firstName: true,
+                  lastName: true,
+                  username: true,
+                  avatarKey: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 6,
+      }),
+      // Airdrops that went live recently (drives the "airdrop is live" banner)
+      this.prisma.airdrop.findMany({
+        where: {
+          ownerId: userId,
+          status: "PUBLISHED",
+          deletedAt: null,
+          publishedAt: { gte: weekAgo },
+        },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          publishedAt: true,
+          _count: { select: { participants: true } },
+        },
+        orderBy: { publishedAt: "desc" },
+        take: 3,
+      }),
+      this.prisma.project.findFirst({
+        where: { ownerId: userId },
+        select: { id: true, name: true, slug: true, logoKey: true },
+        orderBy: { createdAt: "asc" },
+      }),
+    ]);
+
+    return {
+      verification,
+      project,
+      unreadMessages,
+      recentComments,
+      activeListingsCount: liveJobs + livePrograms + liveAirdropsCount,
+      kpiTrends: {
+        airdropParticipantsThisWeek: airdropsThisWeek,
+        ambassadorApplicantsNew: ambassadorNew,
+        jobApplicantsPendingReview: jobsPendingReview,
+      },
+      alerts: newAirdrops.map((a) => ({
+        type: "AIRDROP_LIVE" as const,
+        id: a.id,
+        title: `Your airdrop "${a.title}" is live!`,
+        message: `${a._count.participants} participants have registered so far. Review applicants or manage settings anytime.`,
+        link: `/airdrops/${a.slug}`,
+        occurredAt: a.publishedAt,
+      })),
+    };
+  }
+
+  // ─── Verification ────────────────────────────────────────────────────────
+
+  async getVerificationStatus(userId: string) {
+    const [user, latest] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { isVerified: true },
+      }),
+      this.prisma.verificationRequest.findFirst({
+        where: { userId },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+    if (user?.isVerified) {
+      return { status: "VERIFIED", appliedAt: null, reviewedAt: null };
+    }
+    if (!latest) {
+      return { status: "NOT_APPLIED", appliedAt: null, reviewedAt: null };
+    }
+    return {
+      status: latest.status,
+      appliedAt: latest.createdAt,
+      reviewedAt: latest.reviewedAt,
+      rejectReason: latest.rejectReason,
+    };
+  }
+
+  async applyForVerification(userId: string, note?: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isVerified: true },
+    });
+    if (user?.isVerified) {
+      throw new BadRequestException("You are already verified");
+    }
+    const pending = await this.prisma.verificationRequest.findFirst({
+      where: { userId, status: "PENDING" },
+    });
+    if (pending) {
+      throw new BadRequestException(
+        "You already have a verification request pending review",
+      );
+    }
+    return this.prisma.verificationRequest.create({
+      data: { userId, note: note ?? null },
+    });
   }
 
   private _formatApplicant(user: {
