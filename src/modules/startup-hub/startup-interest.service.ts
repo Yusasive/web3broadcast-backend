@@ -11,10 +11,12 @@ import {
   ConnectionsQueryDto,
   ExpressInterestDto,
   OwnerOutreachDto,
+  SendConnectionMessageDto,
 } from "./dto/startup-interest.dto";
 
 const userSelect = {
   id: true,
+  contributorProfile: { select: { id: true } },
   profile: {
     select: {
       firstName: true,
@@ -182,6 +184,20 @@ export class StartupInterestService {
         },
         role: { select: { id: true, title: true } },
         contributor: { select: userSelect },
+        conversation: {
+          select: {
+            messages: {
+              orderBy: { createdAt: "desc" },
+              take: 1,
+              select: {
+                id: true,
+                body: true,
+                createdAt: true,
+                senderId: true,
+              },
+            },
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -204,6 +220,7 @@ export class StartupInterestService {
       const q = query.search.toLowerCase();
       filtered = filtered.filter(
         (c) =>
+          c.title?.toLowerCase().includes(q) ||
           c.counterpart.name?.toLowerCase().includes(q) ||
           c.listing.name.toLowerCase().includes(q),
       );
@@ -215,7 +232,7 @@ export class StartupInterestService {
       );
     } else if (query.sortBy === "alphabetical") {
       filtered = [...filtered].sort((a, b) =>
-        (a.counterpart.name ?? "").localeCompare(b.counterpart.name ?? ""),
+        (a.title ?? "").localeCompare(b.title ?? ""),
       );
     }
     // "newest" (default) is already the query's natural order (createdAt desc).
@@ -226,6 +243,118 @@ export class StartupInterestService {
     const paged = filtered.slice(start, start + limit);
 
     return { ...paginate(paged, filtered.length, query), counts };
+  }
+
+  async getConnection(id: string, userId: string) {
+    const row = await this.prisma.startupInterest.findUnique({
+      where: { id },
+      include: {
+        listing: {
+          select: {
+            id: true,
+            name: true,
+            ownerId: true,
+            owner: { select: userSelect },
+          },
+        },
+        role: { select: { id: true, title: true } },
+        contributor: { select: userSelect },
+        conversation: {
+          include: {
+            messages: {
+              orderBy: { createdAt: "asc" },
+              include: {
+                sender: {
+                  select: {
+                    id: true,
+                    profile: {
+                      select: {
+                        firstName: true,
+                        lastName: true,
+                        displayName: true,
+                        username: true,
+                        avatarKey: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!row) throw new NotFoundException("Connection not found");
+    if (row.contributorId !== userId && row.listing.ownerId !== userId) {
+      throw new ForbiddenException("Insufficient permissions");
+    }
+
+    const formatted = this._formatConnection(row, userId);
+    const messages = (row.conversation?.messages ?? []).map((m) => ({
+      id: m.id,
+      senderId: m.senderId,
+      senderName: this._formatName(m.sender?.profile),
+      isMe: m.senderId === userId,
+      body: m.body,
+      createdAt: m.createdAt,
+    }));
+
+    return {
+      ...formatted,
+      messages,
+    };
+  }
+
+  async sendMessage(id: string, userId: string, dto: SendConnectionMessageDto) {
+    const interest = await this.prisma.startupInterest.findUnique({
+      where: { id },
+      include: { listing: true },
+    });
+    if (!interest) throw new NotFoundException("Connection not found");
+    if (
+      interest.contributorId !== userId &&
+      interest.listing.ownerId !== userId
+    ) {
+      throw new ForbiddenException("Insufficient permissions");
+    }
+
+    let conversationId = interest.conversationId;
+    if (!conversationId) {
+      const conv = await this.prisma.conversation.create({
+        data: {
+          participants: {
+            createMany: {
+              data: [
+                { userId: interest.listing.ownerId },
+                { userId: interest.contributorId },
+              ],
+            },
+          },
+        },
+      });
+      conversationId = conv.id;
+      await this.prisma.startupInterest.update({
+        where: { id },
+        data: { conversationId },
+      });
+    }
+
+    const message = await this.prisma.message.create({
+      data: {
+        conversationId,
+        senderId: userId,
+        body: dto.body,
+      },
+    });
+
+    return {
+      id: message.id,
+      conversationId: message.conversationId,
+      senderId: message.senderId,
+      body: message.body,
+      createdAt: message.createdAt,
+    };
   }
 
   private _formatName(
@@ -258,21 +387,62 @@ export class StartupInterestService {
       direction = row.initiatedBy === "OWNER" ? "pending" : "sent";
     }
 
+    const counterpartName = this._formatName(counterpartUser.profile) || "User";
+    const roleTitle = row.role?.title || "General Collaboration";
+
+    let title = counterpartName;
+    let subtitle = "";
+    let actionType:
+      | "PENDING_RECEIVED"
+      | "PENDING_SENT"
+      | "CONNECTED_MEMBER"
+      | "CONNECTED_OWNER";
+
+    if (direction === "connected" && !viewerIsOwner) {
+      title = row.listing.name;
+      subtitle = `You joined as ${roleTitle}`;
+      actionType = "CONNECTED_MEMBER";
+    } else if (direction === "connected" && viewerIsOwner) {
+      title = counterpartName;
+      subtitle = `Joined ${row.listing.name} as ${roleTitle}`;
+      actionType = "CONNECTED_OWNER";
+    } else if (direction === "pending") {
+      title = counterpartName;
+      subtitle = `Interested in ${row.listing.name} — ${roleTitle}`;
+      actionType = "PENDING_RECEIVED";
+    } else {
+      title = counterpartName;
+      subtitle = `You reached out about ${row.listing.name} — ${roleTitle}`;
+      actionType = "PENDING_SENT";
+    }
+
+    const latestMessage = row.conversation?.messages?.[0];
+    const snippet = latestMessage?.body || row.message || null;
+    const lastMessageAt = latestMessage?.createdAt || row.createdAt;
+
     return {
       id: row.id,
       status: row.status,
       direction,
       viewerIsOwner,
+      title,
+      subtitle,
+      snippet,
+      tag: direction.toUpperCase(),
+      actionType,
       counterpart: {
         id: counterpartUser.id,
-        name: this._formatName(counterpartUser.profile),
+        name: counterpartName,
         avatarKey: counterpartUser.profile?.avatarKey ?? null,
+        contributorProfileId: counterpartUser.contributorProfile?.id ?? null,
       },
       listing: { id: row.listing.id, name: row.listing.name },
       role: row.role ? { id: row.role.id, title: row.role.title } : null,
+      roleTitle,
       message: row.message,
       conversationId: row.conversationId,
       createdAt: row.createdAt,
+      lastMessageAt,
       respondedAt: row.respondedAt,
     };
   }
@@ -303,11 +473,11 @@ export class StartupInterestService {
             userId: interest.contributorId,
           },
         },
-        update: { role: role?.title },
+        update: { role: role?.title ?? "Collaborator" },
         create: {
           listingId: interest.listingId,
           userId: interest.contributorId,
-          role: role?.title,
+          role: role?.title ?? "Collaborator",
         },
       }),
     ]);

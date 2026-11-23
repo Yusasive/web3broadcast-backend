@@ -26,6 +26,7 @@ import {
   ConnectionsQueryDto,
   ExpressInterestDto,
   OwnerOutreachDto,
+  SendConnectionMessageDto,
 } from "./dto/startup-interest.dto";
 
 @ApiTags("Startup Hub")
@@ -92,6 +93,36 @@ export class StartupInterestController {
     @Query() query: ConnectionsQueryDto,
   ) {
     return this.startupInterestService.getConnections(userId, query);
+  }
+
+  @Get("connections/:id")
+  @ApiOperation({
+    summary: "Get connection details and conversation messages thread",
+  })
+  @ApiParam({ name: "id", description: "StartupInterest UUID" })
+  @ApiOkResponse({ description: "Connection and thread messages returned" })
+  @ApiNotFoundResponse({ description: "Connection not found" })
+  async getConnection(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+  ) {
+    return this.startupInterestService.getConnection(id, userId);
+  }
+
+  @Post("connections/:id/messages")
+  @ApiOperation({
+    summary: "Send a reply or message in the connection conversation thread",
+  })
+  @ApiParam({ name: "id", description: "StartupInterest UUID" })
+  @ApiBody({ type: SendConnectionMessageDto })
+  @ApiOkResponse({ description: "Message sent" })
+  @ApiNotFoundResponse({ description: "Connection not found" })
+  async sendMessage(
+    @Param("id") id: string,
+    @CurrentUser("sub") userId: string,
+    @Body() dto: SendConnectionMessageDto,
+  ) {
+    return this.startupInterestService.sendMessage(id, userId, dto);
   }
 
   @Patch("connections/:id/accept")

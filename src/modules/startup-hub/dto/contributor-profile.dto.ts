@@ -107,6 +107,16 @@ export class UpsertContributorProfileDto {
   @Min(0)
   availableHours?: number;
 
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      "Equity | Token allocation | Revenue share | Paid role | Volunteer",
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  compensationPreference?: string[];
+
   @ApiPropertyOptional({ description: "e.g. { twitter, linkedin }" })
   @IsOptional()
   socialLinks?: Record<string, string>;

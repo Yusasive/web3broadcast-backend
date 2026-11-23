@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { PostStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { paginate } from "../../common/utils";
@@ -38,6 +38,27 @@ export class ContributorProfileService {
         { displayName: { contains: query.search, mode: "insensitive" } },
         { jobTitle: { contains: query.search, mode: "insensitive" } },
         { skills: { has: query.search } },
+        {
+          user: {
+            profile: {
+              firstName: { contains: query.search, mode: "insensitive" },
+            },
+          },
+        },
+        {
+          user: {
+            profile: {
+              lastName: { contains: query.search, mode: "insensitive" },
+            },
+          },
+        },
+        {
+          user: {
+            profile: {
+              username: { contains: query.search, mode: "insensitive" },
+            },
+          },
+        },
       ];
     }
     if (query.coreCategory) {
@@ -76,10 +97,13 @@ export class ContributorProfileService {
               id: true,
               profile: {
                 select: {
-                  location: true,
-                  country: true,
+                  firstName: true,
+                  lastName: true,
+                  displayName: true,
                   username: true,
                   avatarKey: true,
+                  location: true,
+                  country: true,
                 },
               },
             },
@@ -92,7 +116,136 @@ export class ContributorProfileService {
       this.prisma.contributorProfile.count({ where }),
     ]);
 
-    return paginate(items, total, query);
+    return paginate(
+      items.map((item) => this._formatContributor(item)),
+      total,
+      query,
+    );
+  }
+
+  async findOne(id: string) {
+    const isIdUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        id,
+      );
+    const profile = await this.prisma.contributorProfile.findFirst({
+      where: {
+        ...(isIdUuid
+          ? { OR: [{ id }, { userId: id }] }
+          : { user: { profile: { username: id } } }),
+        status: PostStatus.PUBLISHED,
+      },
+      include: {
+        ...PROFILE_INCLUDE,
+        user: {
+          select: {
+            id: true,
+            createdAt: true,
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                displayName: true,
+                username: true,
+                avatarKey: true,
+                location: true,
+                country: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!profile) {
+      throw new NotFoundException("Contributor profile not found");
+    }
+
+    // Increment profile views in background
+    await this.prisma.contributorProfile
+      .update({
+        where: { id: profile.id },
+        data: { views: { increment: 1 } },
+      })
+      .catch(() => null);
+
+    // Active project membership if collaborating
+    const activeMembership = await this.prisma.startupTeamMember.findFirst({
+      where: { userId: profile.userId, listing: { deletedAt: null } },
+      include: {
+        listing: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
+      },
+      orderBy: { joinedAt: "desc" },
+    });
+
+    const currentCollaboration = activeMembership
+      ? {
+          listingId: activeMembership.listing.id,
+          listingName: activeMembership.listing.name,
+          listingSlug: activeMembership.listing.slug,
+          role: activeMembership.role || "Team Member",
+          joinedAt: activeMembership.joinedAt,
+        }
+      : null;
+
+    // Up to 3 similar contributors
+    const similar = await this.prisma.contributorProfile.findMany({
+      where: {
+        id: { not: profile.id },
+        status: PostStatus.PUBLISHED,
+        ...(profile.coreCategory ? { coreCategory: profile.coreCategory } : {}),
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            profile: {
+              select: {
+                firstName: true,
+                lastName: true,
+                displayName: true,
+                username: true,
+                avatarKey: true,
+                location: true,
+                country: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+    });
+
+    return {
+      ...this._formatContributor(profile),
+      views: profile.views + 1,
+      onPlatformSince: profile.user?.createdAt,
+      currentCollaboration,
+      similarContributors: similar.map((s) => this._formatContributor(s)),
+    };
+  }
+
+  private _formatContributor(item: any) {
+    const p = item.user?.profile;
+    const name =
+      item.displayName ||
+      `${p?.firstName ?? ""} ${p?.lastName ?? ""}`.trim() ||
+      p?.username ||
+      "Contributor";
+
+    return {
+      ...item,
+      name,
+      location: p?.location || p?.country || null,
+      avatarKey: p?.avatarKey ?? null,
+    };
   }
 
   async upsert(userId: string, dto: UpsertContributorProfileDto) {
@@ -112,6 +265,7 @@ export class ContributorProfileService {
       githubUrl: dto.githubUrl,
       availability: dto.availability,
       availableHours: dto.availableHours,
+      compensationPreference: dto.compensationPreference,
       socialLinks: dto.socialLinks,
       status: dto.status,
       publishedAt:

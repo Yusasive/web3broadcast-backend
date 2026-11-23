@@ -1490,10 +1490,12 @@ model ContributorProfile {
   school          String?
   portfolioUrl    String?                    @map("portfolio_url")
   githubUrl       String?                    @map("github_url")
-  availability    String?
-  availableHours  Int?                       @map("available_hours")
-  socialLinks     Json                       @default("{}") @map("social_links")
-  status          PostStatus                 @default(DRAFT)
+  availability           String?
+  availableHours         Int?                       @map("available_hours")
+  compensationPreference String[]                   @default([]) @map("compensation_preference")
+  socialLinks            Json                       @default("{}") @map("social_links")
+  views                  Int                        @default(0)
+  status                 PostStatus                 @default(DRAFT)
   publishedAt     DateTime?                  @map("published_at") @db.Timestamptz(6)
   createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1959,6 +1961,8 @@ enum SavedItemType {
   JOB
   AIRDROP
   RESEARCH
+  STARTUP
+  CONTRIBUTOR
 }
 
 enum Theme {

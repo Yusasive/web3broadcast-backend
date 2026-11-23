@@ -20,7 +20,7 @@ The Startup Hub module lets Web3 founders list their startups and the roles they
 8. [Contributor Profile](#8-contributor-profile)
 9. [Interest & Connections](#9-interest--connections)
 
-> **Messaging:** Every `StartupInterest` (interest/outreach/connection) carries a `conversationId`. Replying to that conversation uses the generic `POST /messages/:conversationId` endpoint — see [MESSAGING.md](./MESSAGING.md). There is no startup-hub-specific messaging endpoint.
+> **Messaging:** Every `StartupInterest` carries a `conversationId` for thread messaging. Clients can interact with the thread directly via `GET /startup-hub/connections/:id` and `POST /startup-hub/connections/:id/messages` or use the generic messaging endpoint `POST /messages/:conversationId` — see [MESSAGING.md](./MESSAGING.md).
 
 ---
 
@@ -61,10 +61,12 @@ Every listing response also includes computed fields:
 | `roles` | The listing's `StartupRole[]`, each with `interestedCount` (pending interests for that role) |
 | `openRolesCount` | Sum of `openings` across roles |
 | `openRoles` | Array of role titles |
-| `teamCount` | Number of team members |
-| `setupProgress` | `{ isComplete, missingFields }` — see below |
+| `interestedCount` | Total pending interests for this listing |
+| `teamCount` | Number of team members including founder |
+| `team` | Unified team list: founder first (`isOwner: true`), followed by accepted team members |
+| `setupProgress` | `{ isComplete, missingFields, message }` — see below |
 
-**`setupProgress`** is a checklist of what's still missing before a draft listing is considered complete. `missingFields` can include any of: `"Roles Needed"` (no roles added), `"Compensation Model"` (`compensationModel` empty), `"Demo Links"` (none of `websiteUrl`/`githubUrl`/`gitbookUrl`/`figmaUrl`/`testnetUrl`/`pitchVideoUrl` set), `"Short Description"` (`shortDescription` empty). `isComplete` is `true` when `missingFields` is empty.
+**`setupProgress`** is a checklist of what's still missing before a draft listing is considered complete. `missingFields` can include any of: `"Roles Needed"` (no roles added), `"Compensation Model"` (`compensationModel` empty), `"Demo Links"` (none of `websiteUrl`/`githubUrl`/`gitbookUrl`/`figmaUrl`/`testnetUrl`/`pitchVideoUrl`/`pitchVideoKey` set), `"Short Description"` (`shortDescription` empty). `isComplete` is `true` when `missingFields` is empty. `message` provides human-readable copy ready for toast/banner display.
 
 ### StartupRole
 
@@ -125,7 +127,9 @@ Represents a pending/accepted/declined/withdrawn connection between a listing ow
 | `portfolioUrl` / `githubUrl` | string? | |
 | `availability` | string? | `Open to Opportunities \| Currently Engaged \| Taking a Break \| Unavailable` |
 | `availableHours` | int? | Hours/week |
+| `compensationPreference` | string[] | `Equity \| Token allocation \| Revenue share \| Paid role \| Volunteer` |
 | `socialLinks` | json | e.g. `{ twitter, linkedin }` |
+| `views` | int | Auto-incremented on public profile view |
 | `status` | `PostStatus` | Default `DRAFT` |
 | `publishedAt` | datetime? | |
 | `createdAt` / `updatedAt` | datetime | |
@@ -247,9 +251,29 @@ Browse published startup listings. Supports search and multi-select filters.
 
 🌐 Public
 
-Get a published startup listing's detail. Same shape as one item above.
+Get a published startup listing's public detail. Supports lookup by either listing UUID or slug (e.g. `driftnet-protocol`). Returns the complete listing shape along with a `similarListings` array (up to 3 matching category).
 
-**Path params:** `id` — StartupListing UUID
+**Path params:** `id` — StartupListing UUID or slug
+
+**Response `200`:** Same shape as one item above, plus:
+```json
+{
+  "id": "uuid",
+  "name": "Driftnet Protocol",
+  "slug": "driftnet-protocol",
+  "...": "...",
+  "similarListings": [
+    {
+      "id": "uuid-2",
+      "name": "Ferrous Network",
+      "slug": "ferrous-network",
+      "category": "DePIN",
+      "stage": "MVP",
+      "shortDescription": "..."
+    }
+  ]
+}
+```
 
 **Error Responses:**
 - `404` — Listing not found (or not `PUBLISHED` / soft-deleted)
@@ -313,6 +337,68 @@ Browse published contributor profiles.
   "meta": { "page": 1, "limit": 12, "total": 40, "totalPages": 4 }
 }
 ```
+
+---
+
+### GET /startup-hub/contributors/:id
+
+🌐 Public
+
+Get a published contributor profile's public detail. Automatically increments the profile's `views` count in the background.
+
+Supports lookup by either `ContributorProfile.id`, `userId`, or the user's `username`.
+
+**Path params:** `id` — ContributorProfile UUID, User UUID, or username
+
+**Response `200`:**
+```json
+{
+  "id": "profile-uuid",
+  "userId": "user-uuid",
+  "displayName": "0xLena",
+  "name": "0xLena",
+  "jobTitle": "Smart contract engineer focused on cross-chain protocols",
+  "coreCategory": "Development",
+  "skills": ["Solidity", "Rust", "Smart Contract Architecture", "Backend Engineering"],
+  "experienceLevel": "Advanced",
+  "availableHours": 20,
+  "availability": "Open to Opportunities",
+  "location": "Lagos, NG",
+  "portfolioUrl": "https://0xlena.dev",
+  "githubUrl": "https://github.com/0xlena",
+  "views": 142,
+  "onPlatformSince": "2026-03-01T00:00:00.000Z",
+  "compensationPreference": ["Equity", "Token allocation"],
+  "socialLinks": { "twitter": "https://x.com/0xlena", "linkedin": "https://linkedin.com/in/0xlena" },
+  "currentCollaboration": {
+    "listingId": "listing-uuid",
+    "listingName": "Loombase",
+    "listingSlug": "loombase",
+    "role": "Backend Engineer",
+    "joinedAt": "2026-10-20T10:00:00.000Z"
+  },
+  "projects": [
+    { "id": "uuid", "projectName": "Solstice DAO", "role": "Smart Contract Engineer", "link": "https://..." }
+  ],
+  "achievements": [
+    { "id": "uuid", "text": "Won 1st place at ETHGlobal Hackathon 2025" }
+  ],
+  "certifications": [
+    { "id": "uuid", "title": "Certified Blockchain Developer", "institute": "Blockchain Council" }
+  ],
+  "similarContributors": [
+    {
+      "id": "profile-uuid-2",
+      "name": "Marcus O.",
+      "coreCategory": "Design",
+      "experienceLevel": "Intermediate"
+    }
+  ]
+}
+```
+
+**Error Responses:**
+- `404` — Contributor profile not found (or not `PUBLISHED`)
 
 ---
 
@@ -450,9 +536,10 @@ Create a startup listing. Defaults to `DRAFT` status.
 
 🔒 Bearer Token — owner only
 
-Update a startup listing. Accepts the same optional fields as create (minus `roles` — use the [Roles](#6-roles) sub-resource). Setting `status: PUBLISHED` for the first time sets `publishedAt`.
+Update a startup listing. Accepts the same optional fields as create, including `roles` (when provided, replaces the existing roles array for atomic multi-step draft autosaves). Setting `status: PUBLISHED` checks `setupProgress.isComplete` and returns `400 Bad Request` if mandatory setup fields are missing; upon successful publish, sets `publishedAt`.
 
 **Error Responses:**
+- `400` — Setup incomplete when publishing
 - `403` — Not the listing owner
 
 ---
@@ -784,16 +871,24 @@ Every interest you've sent or received, across your listings and your contributo
       "status": "PENDING",
       "direction": "pending",
       "viewerIsOwner": true,
+      "title": "0xLena",
+      "subtitle": "Interested in Driftnet Protocol — Smart Contract Engineer",
+      "snippet": "Hi Reo, I've shipped two DeFi mainnet launches and would love to help with...",
+      "tag": "PENDING",
+      "actionType": "PENDING_RECEIVED",
       "counterpart": {
         "id": "uuid",
-        "name": "0xJane",
-        "avatarKey": "avatars/jane.jpg"
+        "name": "0xLena",
+        "avatarKey": "avatars/lena.jpg",
+        "contributorProfileId": "profile-uuid"
       },
       "listing": { "id": "uuid", "name": "Driftnet Protocol" },
       "role": { "id": "uuid", "title": "Smart Contract Engineer" },
-      "message": "I'd love to help build out the audit pipeline.",
+      "roleTitle": "Smart Contract Engineer",
+      "message": "Hi Reo, I've shipped two DeFi mainnet launches...",
       "conversationId": "uuid",
       "createdAt": "2026-05-10T12:00:00.000Z",
+      "lastMessageAt": "2026-05-10T12:00:00.000Z",
       "respondedAt": null
     }
   ],
@@ -802,7 +897,66 @@ Every interest you've sent or received, across your listings and your contributo
 }
 ```
 
-> `direction` is computed relative to the viewer: `"pending"` means the connection is awaiting the viewer's response, `"sent"` means the viewer is waiting on the counterpart, `"connected"` means `status: ACCEPTED`. `counts` reflects your overall totals (not affected by `filter`/pagination).
+> `direction` is computed relative to the viewer: `"pending"` means the connection is awaiting the viewer's response, `"sent"` means the viewer is waiting on the counterpart, `"connected"` means `status: ACCEPTED`. `actionType` is one of `PENDING_RECEIVED` (actions: View Profile, Decline, Accept), `PENDING_SENT` (actions: View Profile, Withdraw Request), `CONNECTED_MEMBER` (action: View Listing), or `CONNECTED_OWNER` (action: View Profile). `counts` reflects your overall totals.
+
+---
+
+### GET /startup-hub/connections/:id
+
+🔒 Bearer Token
+
+Get detailed information for a single connection, including the complete conversation message thread for in-line card expansion.
+
+**Response `200`:** Same as connection item above, plus `messages`:
+```json
+{
+  "id": "uuid",
+  "title": "0xLena",
+  "subtitle": "Interested in Driftnet Protocol — Smart Contract Engineer",
+  "actionType": "PENDING_RECEIVED",
+  "...": "...",
+  "messages": [
+    {
+      "id": "msg-uuid-1",
+      "senderId": "user-uuid",
+      "senderName": "0xLena",
+      "isMe": false,
+      "body": "Hi Reo, I've shipped two DeFi mainnet launches and would love to help...",
+      "createdAt": "2026-05-10T12:00:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### POST /startup-hub/connections/:id/messages
+
+🔒 Bearer Token
+
+Send an in-line reply or message in the connection conversation thread.
+
+**Request Body:**
+```json
+{
+  "body": "Hi 0xLena, thanks for reaching out! We'd love to see your code samples."
+}
+```
+
+**Response `201`:**
+```json
+{
+  "id": "msg-uuid-2",
+  "conversationId": "uuid",
+  "senderId": "your-user-id",
+  "body": "Hi 0xLena, thanks for reaching out! We'd love to see your code samples.",
+  "createdAt": "2026-05-10T12:30:00.000Z"
+}
+```
+
+**Error Responses:**
+- `403` — You are not a participant in this connection
+- `404` — Connection not found
 
 ---
 

@@ -30,11 +30,11 @@ Swagger docs: `GET /api/docs` (non-production only)
 | I18N | /i18n | Internationalization |
 | Subscribers | /subscribers | Newsletter subscriptions |
 | Dashboard | /dashboard | Individual dashboard overview and activity feed |
-| Saved Items | /saved-items | Bookmark jobs, airdrops, and research papers |
+| Saved Items | /saved-items | Bookmark jobs, airdrops, research papers, startups, and contributors |
 | Settings | /settings | Individual user settings (profile, security, wallets, notifications, etc.) |
 | Publisher | /publisher | Publisher dashboard — KPIs, analytics, articles, followers, comments, participations, public profile, and publisher-specific settings |
 | Project Owner | /project-owner | Project owner dashboard — KPIs (articles, airdrop participants, ambassador applicants, job applications), recent activity, active listings, last applicants, program progress, article management, and unified application management |
-| Startup Hub | /startup-hub | Startup listings and contributor discovery — listings CRUD, roles, team management, contributor profiles, and interest/connection requests |
+| Startup Hub | /startup-hub | Startup listings, contributor discovery, public detail views (slug/id), multi-step draft autosaves, team management, and in-line connection chat threads |
 | Multi Token Sender | /multi-token-sender | Bulk token/NFT distribution — wallet session, create-distribution wizard, upload wallets, history, failed transactions & retries, analytics |
 | Forms & Quizzes | /forms, /form-responses, /saved-questions, /quiz-leaderboard, /publish-winners, /form-analytics, /public/quizzes, /public/forms | Forms, quizzes, governance votes and bounties — builder, public participation, responses, leaderboard, winners & payouts, question bank, analytics |
 

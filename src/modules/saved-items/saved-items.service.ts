@@ -96,6 +96,16 @@ export class SavedItemsService {
         where: { id, deletedAt: null },
         select: { id: true },
       }));
+    } else if (type === SavedItemType.STARTUP) {
+      exists = !!(await this.prisma.startupListing.findUnique({
+        where: { id, deletedAt: null },
+        select: { id: true },
+      }));
+    } else if (type === SavedItemType.CONTRIBUTOR) {
+      exists = !!(await this.prisma.contributorProfile.findUnique({
+        where: { id },
+        select: { id: true },
+      }));
     }
     if (!exists) throw new NotFoundException(`${type} not found`);
   }
@@ -105,10 +115,12 @@ export class SavedItemsService {
       JOB: [],
       AIRDROP: [],
       RESEARCH: [],
+      STARTUP: [],
+      CONTRIBUTOR: [],
     };
     items.forEach((i) => byType[i.itemType]?.push(i.itemId));
 
-    const [jobs, airdrops, papers] = await Promise.all([
+    const [jobs, airdrops, papers, startups, contributors] = await Promise.all([
       byType.JOB.length
         ? this.prisma.jobPost.findMany({
             where: { id: { in: byType.JOB }, deletedAt: null },
@@ -141,12 +153,41 @@ export class SavedItemsService {
             select: { id: true, title: true, abstract: true, keywords: true },
           })
         : [],
+      byType.STARTUP.length
+        ? this.prisma.startupListing.findMany({
+            where: { id: { in: byType.STARTUP }, deletedAt: null },
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              category: true,
+              stage: true,
+              shortDescription: true,
+            },
+          })
+        : [],
+      byType.CONTRIBUTOR.length
+        ? this.prisma.contributorProfile.findMany({
+            where: { id: { in: byType.CONTRIBUTOR } },
+            select: {
+              id: true,
+              displayName: true,
+              jobTitle: true,
+              coreCategory: true,
+              experienceLevel: true,
+            },
+          })
+        : [],
     ]);
 
     const lookup: Record<string, any> = {};
-    [...(jobs as any[]), ...(airdrops as any[]), ...(papers as any[])].forEach(
-      (r) => (lookup[r.id] = r),
-    );
+    [
+      ...(jobs as any[]),
+      ...(airdrops as any[]),
+      ...(papers as any[]),
+      ...(startups as any[]),
+      ...(contributors as any[]),
+    ].forEach((r) => (lookup[r.id] = r));
 
     return items.map((item) => ({
       id: item.id,

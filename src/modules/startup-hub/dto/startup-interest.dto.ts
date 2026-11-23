@@ -57,3 +57,13 @@ export class ConnectionsQueryDto extends PaginationQueryDto {
   @IsIn(["newest", "oldest", "alphabetical"])
   sortBy?: "newest" | "oldest" | "alphabetical";
 }
+
+export class SendConnectionMessageDto {
+  @ApiProperty({
+    example:
+      "Looking forward to working through the incentive model with you this sprint.",
+  })
+  @IsString()
+  @MaxLength(4000)
+  body: string;
+}

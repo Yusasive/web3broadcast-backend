@@ -74,6 +74,11 @@ export class StartupHubService {
       },
     },
     teamMembers: this.memberSelect,
+    _count: {
+      select: {
+        interests: { where: { status: "PENDING" as const } },
+      },
+    },
   } as const;
 
   private async assertOwner(listingId: string, userId: string) {
@@ -156,12 +161,36 @@ export class StartupHubService {
   }
 
   async findOne(id: string) {
+    const isIdUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        id,
+      );
     const listing = await this.prisma.startupListing.findFirst({
-      where: { id, deletedAt: null, status: PostStatus.PUBLISHED },
+      where: {
+        ...(isIdUuid ? { OR: [{ id }, { slug: id }] } : { slug: id }),
+        deletedAt: null,
+        status: PostStatus.PUBLISHED,
+      },
       include: this.listingInclude,
     });
     if (!listing) throw new NotFoundException("Startup listing not found");
-    return this._formatListing(listing);
+
+    const similar = await this.prisma.startupListing.findMany({
+      where: {
+        id: { not: listing.id },
+        deletedAt: null,
+        status: PostStatus.PUBLISHED,
+        ...(listing.category ? { category: listing.category } : {}),
+      },
+      include: this.listingInclude,
+      orderBy: { createdAt: "desc" },
+      take: 3,
+    });
+
+    return {
+      ...this._formatListing(listing),
+      similarListings: similar.map((s) => this._formatListing(s)),
+    };
   }
 
   // ─── My Listings ─────────────────────────────────────────────────────────
@@ -215,10 +244,22 @@ export class StartupHubService {
 
     return {
       ...paginate(
-        items.map((l) => ({
-          ...this._formatListing(l),
-          isOwner: l.ownerId === userId,
-        })),
+        items.map((l) => {
+          const myMembership = l.teamMembers.find(
+            (m: any) => m.user?.id === userId,
+          );
+          const isOwner = l.ownerId === userId;
+          return {
+            ...this._formatListing(l),
+            isOwner,
+            currentUserRole: isOwner
+              ? "OWNER"
+              : myMembership?.role
+                ? `TEAM MEMBER — ${myMembership.role.toUpperCase()}`
+                : "TEAM MEMBER",
+            joinedAt: myMembership?.joinedAt ?? (isOwner ? l.createdAt : null),
+          };
+        }),
         total,
         query,
       ),
@@ -250,6 +291,7 @@ export class StartupHubService {
             contributor: {
               select: {
                 id: true,
+                contributorProfile: { select: { id: true } },
                 profile: {
                   select: {
                     firstName: true,
@@ -267,13 +309,24 @@ export class StartupHubService {
         })
       : [];
 
+    const myMembership = listing.teamMembers.find(
+      (m: any) => m.user?.id === userId,
+    );
+
     return {
       ...this._formatListing(listing),
       isOwner,
+      currentUserRole: isOwner
+        ? "OWNER"
+        : myMembership?.role
+          ? `TEAM MEMBER — ${myMembership.role.toUpperCase()}`
+          : "TEAM MEMBER",
+      joinedAt: myMembership?.joinedAt ?? (isOwner ? listing.createdAt : null),
       pendingInterests: pendingInterests.map((i) => ({
         id: i.id,
         contributor: {
           id: i.contributor.id,
+          contributorProfileId: i.contributor.contributorProfile?.id ?? null,
           name:
             i.contributor.profile?.displayName ||
             `${i.contributor.profile?.firstName ?? ""} ${i.contributor.profile?.lastName ?? ""}`.trim() ||
@@ -282,6 +335,7 @@ export class StartupHubService {
           avatarKey: i.contributor.profile?.avatarKey ?? null,
         },
         role: i.role ? { id: i.role.id, title: i.role.title } : null,
+        roleTitle: i.role?.title ?? "General collaboration",
         message: i.message,
         createdAt: i.createdAt,
       })),
@@ -291,6 +345,15 @@ export class StartupHubService {
   // ─── Mutations ───────────────────────────────────────────────────────────
 
   async create(ownerId: string, dto: CreateListingDto) {
+    if (dto.status === PostStatus.PUBLISHED) {
+      const progress = this._setupProgress(dto, dto.roles ?? []);
+      if (!progress.isComplete) {
+        throw new BadRequestException(
+          `Cannot publish listing: ${progress.missingFields.join(", ")} are still incomplete`,
+        );
+      }
+    }
+
     const slug = await generateUniqueSlug(dto.name, (s) =>
       this.prisma.startupListing.findUnique({ where: { slug: s } }),
     );
@@ -346,14 +409,49 @@ export class StartupHubService {
 
     const existing = await this.prisma.startupListing.findUniqueOrThrow({
       where: { id },
+      include: { roles: true },
     });
+
+    const { roles, ...scalarData } = dto;
+
+    if (roles !== undefined) {
+      await this.prisma.startupRole.deleteMany({
+        where: { listingId: id },
+      });
+      if (roles.length > 0) {
+        await this.prisma.startupRole.createMany({
+          data: roles.map((r: StartupRoleInputDto) => ({
+            listingId: id,
+            title: r.title,
+            experienceLevel: r.experienceLevel,
+            employmentType: r.employmentType,
+            compensation: r.compensation,
+            openings: r.openings ?? 1,
+          })),
+        });
+      }
+    }
+
+    if (
+      scalarData.status === PostStatus.PUBLISHED &&
+      existing.status !== PostStatus.PUBLISHED
+    ) {
+      const currentRoles = roles !== undefined ? roles : existing.roles;
+      const mergedListing = { ...existing, ...scalarData };
+      const progress = this._setupProgress(mergedListing, currentRoles);
+      if (!progress.isComplete) {
+        throw new BadRequestException(
+          `Cannot publish listing: ${progress.missingFields.join(", ")} are still incomplete`,
+        );
+      }
+    }
 
     const updated = await this.prisma.startupListing.update({
       where: { id },
       data: {
-        ...dto,
+        ...scalarData,
         publishedAt:
-          dto.status === PostStatus.PUBLISHED &&
+          scalarData.status === PostStatus.PUBLISHED &&
           existing.status !== PostStatus.PUBLISHED
             ? new Date()
             : undefined,
@@ -492,6 +590,39 @@ export class StartupHubService {
       ...r,
       interestedCount: r._count?.interests ?? 0,
     }));
+
+    const founder = listing.owner
+      ? {
+          id: listing.owner.id,
+          name:
+            listing.owner.profile?.displayName ||
+            `${listing.owner.profile?.firstName ?? ""} ${listing.owner.profile?.lastName ?? ""}`.trim() ||
+            listing.owner.profile?.username ||
+            "Founder",
+          role: "Founder",
+          avatarKey: listing.owner.profile?.avatarKey ?? null,
+          isOwner: true,
+          joinedAt: listing.createdAt,
+        }
+      : null;
+
+    const team = [
+      ...(founder ? [founder] : []),
+      ...(listing.teamMembers ?? []).map((m: any) => ({
+        id: m.user?.id,
+        memberId: m.id,
+        name:
+          m.user?.profile?.displayName ||
+          `${m.user?.profile?.firstName ?? ""} ${m.user?.profile?.lastName ?? ""}`.trim() ||
+          m.user?.profile?.username ||
+          "Member",
+        role: m.role || "Team Member",
+        avatarKey: m.user?.profile?.avatarKey ?? null,
+        joinedAt: m.joinedAt,
+        isOwner: false,
+      })),
+    ];
+
     return {
       ...listing,
       roles,
@@ -500,7 +631,9 @@ export class StartupHubService {
         0,
       ),
       openRoles: roles.map((r: any) => r.title),
-      teamCount: (listing.teamMembers ?? []).length,
+      interestedCount: listing._count?.interests ?? 0,
+      teamCount: (listing.teamMembers ?? []).length + 1,
+      team,
       setupProgress: this._setupProgress(listing, roles),
     };
   }
@@ -511,19 +644,29 @@ export class StartupHubService {
   // Progress" copy shown on draft listings.
   private _setupProgress(listing: any, roles: any[]) {
     const missing: string[] = [];
-    if (!roles.length) missing.push("Roles Needed");
-    if (!listing.compensationModel?.length) missing.push("Compensation Model");
+    if (!roles || !roles.length) missing.push("Roles Needed");
+    if (!listing.compensationModel || !listing.compensationModel.length) {
+      missing.push("Compensation Model");
+    }
     const hasDemoLink = !!(
       listing.websiteUrl ||
       listing.githubUrl ||
       listing.gitbookUrl ||
       listing.figmaUrl ||
       listing.testnetUrl ||
-      listing.pitchVideoUrl
+      listing.pitchVideoUrl ||
+      listing.pitchVideoKey
     );
     if (!hasDemoLink) missing.push("Demo Links");
     if (!listing.shortDescription) missing.push("Short Description");
 
-    return { isComplete: missing.length === 0, missingFields: missing };
+    return {
+      isComplete: missing.length === 0,
+      missingFields: missing,
+      message:
+        missing.length === 0
+          ? "All setup steps complete."
+          : `${missing.join(", ")} are still incomplete. Finish setup to publish this listing.`,
+    };
   }
 }

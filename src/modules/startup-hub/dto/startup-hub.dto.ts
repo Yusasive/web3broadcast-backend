@@ -347,6 +347,16 @@ export class UpdateListingDto {
   @IsOptional()
   @IsEnum(PostStatus)
   status?: PostStatus;
+
+  @ApiPropertyOptional({
+    type: [StartupRoleInputDto],
+    description: "Roles needed, replaced when provided",
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => StartupRoleInputDto)
+  roles?: StartupRoleInputDto[];
 }
 
 export class SetTeamCompleteDto {

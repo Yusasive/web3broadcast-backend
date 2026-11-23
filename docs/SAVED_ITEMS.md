@@ -8,7 +8,7 @@ Authentication: Bearer Token required on all endpoints
 
 ## Overview
 
-Allows authenticated users to bookmark jobs, airdrops, and research papers for later access. Each saved item record is unique per user per item — attempting to save the same item twice returns `409 Conflict`.
+Allows authenticated users to bookmark jobs, airdrops, research papers, startups, and contributors for later access. Each saved item record is unique per user per item — attempting to save the same item twice returns `409 Conflict`.
 
 ---
 
@@ -39,7 +39,7 @@ Saves a job, airdrop, or research paper to the user's list.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `itemType` | `SavedItemType` | Yes | One of: `JOB`, `AIRDROP`, `RESEARCH` |
+| `itemType` | `SavedItemType` | Yes | One of: `JOB`, `AIRDROP`, `RESEARCH`, `STARTUP`, `CONTRIBUTOR` |
 | `itemId` | string (UUID) | Yes | UUID of the item to save |
 
 **Response `201`:**
@@ -211,3 +211,5 @@ Removes an item from the user's saved list. The `:id` refers to the `SavedItem` 
 | `JOB` | `JobPost` | `id`, `title`, `company`, `slug`, `jobType`, `locationType` |
 | `AIRDROP` | `Airdrop` | `id`, `title`, `type`, `slug`, `blockchain`, `endDate` |
 | `RESEARCH` | `ResearchPaper` | `id`, `title`, `abstract`, `keywords` |
+| `STARTUP` | `StartupListing` | `id`, `name`, `slug`, `category`, `stage`, `shortDescription` |
+| `CONTRIBUTOR` | `ContributorProfile` | `id`, `displayName`, `jobTitle`, `coreCategory`, `experienceLevel` |

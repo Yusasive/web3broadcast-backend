@@ -86,6 +86,16 @@ export class StartupHubController {
     return this.contributorProfileService.findAll(query);
   }
 
+  @Get("contributors/:id")
+  @Public()
+  @ApiOperation({ summary: "Get a published contributor profile's detail" })
+  @ApiParam({ name: "id", description: "ContributorProfile UUID or User UUID" })
+  @ApiOkResponse({ description: "Contributor profile returned" })
+  @ApiNotFoundResponse({ description: "Contributor profile not found" })
+  async findOneContributor(@Param("id") id: string) {
+    return this.contributorProfileService.findOne(id);
+  }
+
   // ─── My Listings ─────────────────────────────────────────────────────────
 
   @Get("my-listings")

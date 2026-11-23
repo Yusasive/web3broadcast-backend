@@ -146,7 +146,7 @@ export function setupSwagger(app: INestApplication) {
     )
     .addTag(
       "Saved Items",
-      "Save and manage jobs, airdrops, and research papers",
+      "Save and manage jobs, airdrops, research papers, startups, and contributors",
     )
     .addTag(
       "Individual Settings",
@@ -159,8 +159,13 @@ export function setupSwagger(app: INestApplication) {
     .addTag(
       "Project Owner",
       "Project owner dashboard — overview KPIs (articles, airdrop participants, ambassador applicants, job applications), " +
-        "recent activity, active listings, last applicants, program progress, " +
-        "article management, and unified application management (job pipeline + ambassador status)",
+        "recent activity, active listings, last applicants, program progress, project lifecycle, verification, " +
+        "article management, event ticketing, and unified application management",
+    )
+    .addTag(
+      "Startup Hub",
+      "Startup Hub & Talent Directory — browse startups & contributors, startup listing lifecycle (create/autosave draft/publish, roles, team), " +
+        "contributor profiles (skills, projects, achievements, availability, compensation), connection requests & threads (express interest, owner outreach, in-line reply, accept/decline), and saved items",
     )
     .addTag(
       "Multi Token Sender",
@@ -237,12 +242,185 @@ export function setupSwagger(app: INestApplication) {
       showCommonExtensions: true,
     },
     customCss: `
+      body, html {
+        background-color: #0b0f19 !important;
+        color: #f1f5f9 !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+      }
+      .swagger-ui {
+        background-color: #0b0f19 !important;
+        color: #cbd5e1 !important;
+      }
       .swagger-ui .topbar { display: none; }
-      .swagger-ui .info { margin: 24px 0; }
-      .swagger-ui .info .title { font-size: 30px; }
-      .swagger-ui .opblock-tag { font-size: 18px; border-bottom: 1px solid rgba(128,128,128,.25); }
-      .swagger-ui .opblock .opblock-summary-description { font-size: 13px; }
-      .swagger-ui .scheme-container { box-shadow: none; border-bottom: 1px solid rgba(128,128,128,.25); }
+      .swagger-ui .info { margin: 32px 0 24px; }
+      .swagger-ui .info .title {
+        color: #f8fafc !important;
+        font-size: 32px !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.5px;
+      }
+      .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .info table {
+        color: #94a3b8 !important;
+      }
+      .swagger-ui .info a { color: #3b82f6 !important; }
+      .swagger-ui .info code {
+        background: #1e293b !important;
+        color: #60a5fa !important;
+        border-radius: 4px;
+        padding: 2px 6px;
+      }
+      .swagger-ui .scheme-container {
+        background: #111827 !important;
+        box-shadow: none !important;
+        border-bottom: 1px solid #1e293b !important;
+        padding: 16px 0 !important;
+      }
+      .swagger-ui .schemes-title { color: #94a3b8 !important; }
+      .swagger-ui .btn.authorize {
+        color: #3b82f6 !important;
+        border-color: #3b82f6 !important;
+        background: transparent !important;
+        border-radius: 8px !important;
+        font-weight: 600 !important;
+      }
+      .swagger-ui .btn.authorize svg { fill: #3b82f6 !important; }
+      .swagger-ui .opblock-tag {
+        color: #f1f5f9 !important;
+        font-size: 20px !important;
+        font-weight: 600 !important;
+        border-bottom: 1px solid #1e293b !important;
+        padding: 16px 0 10px !important;
+      }
+      .swagger-ui .opblock-tag small {
+        color: #64748b !important;
+        font-size: 13px !important;
+      }
+      .swagger-ui .opblock-tag:hover { color: #60a5fa !important; }
+      .swagger-ui .opblock {
+        border-radius: 10px !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.3) !important;
+        margin: 0 0 12px 0 !important;
+        background: #111827 !important;
+        border: 1px solid #1e293b !important;
+      }
+      .swagger-ui .opblock .opblock-summary {
+        border-color: transparent !important;
+        padding: 8px 16px !important;
+      }
+      .swagger-ui .opblock .opblock-summary-method {
+        border-radius: 6px !important;
+        font-weight: 700 !important;
+        min-width: 70px !important;
+        text-shadow: none !important;
+      }
+      .swagger-ui .opblock .opblock-summary-path {
+        color: #f8fafc !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+      }
+      .swagger-ui .opblock .opblock-summary-description {
+        color: #94a3b8 !important;
+        font-size: 13px !important;
+      }
+      .swagger-ui .opblock-body {
+        background: #0b0f19 !important;
+        border-top: 1px solid #1e293b !important;
+        color: #cbd5e1 !important;
+      }
+      .swagger-ui .opblock.opblock-get {
+        border-color: rgba(59, 130, 246, 0.3) !important;
+        background: rgba(59, 130, 246, 0.05) !important;
+      }
+      .swagger-ui .opblock.opblock-get .opblock-summary-method { background: #2563eb !important; }
+      .swagger-ui .opblock.opblock-post {
+        border-color: rgba(16, 185, 129, 0.3) !important;
+        background: rgba(16, 185, 129, 0.05) !important;
+      }
+      .swagger-ui .opblock.opblock-post .opblock-summary-method { background: #059669 !important; }
+      .swagger-ui .opblock.opblock-patch {
+        border-color: rgba(245, 158, 11, 0.3) !important;
+        background: rgba(245, 158, 11, 0.05) !important;
+      }
+      .swagger-ui .opblock.opblock-patch .opblock-summary-method { background: #d97706 !important; }
+      .swagger-ui .opblock.opblock-put {
+        border-color: rgba(234, 88, 12, 0.3) !important;
+        background: rgba(234, 88, 12, 0.05) !important;
+      }
+      .swagger-ui .opblock.opblock-put .opblock-summary-method { background: #ea580c !important; }
+      .swagger-ui .opblock.opblock-delete {
+        border-color: rgba(239, 68, 68, 0.3) !important;
+        background: rgba(239, 68, 68, 0.05) !important;
+      }
+      .swagger-ui .opblock.opblock-delete .opblock-summary-method { background: #dc2626 !important; }
+      .swagger-ui table thead tr td, .swagger-ui table thead tr th {
+        color: #94a3b8 !important;
+        border-bottom: 1px solid #1e293b !important;
+        font-size: 13px !important;
+      }
+      .swagger-ui table tbody tr td {
+        border-bottom: 1px solid #1e293b !important;
+        color: #cbd5e1 !important;
+      }
+      .swagger-ui .parameter__name {
+        color: #f8fafc !important;
+        font-weight: 600 !important;
+      }
+      .swagger-ui .parameter__type { color: #60a5fa !important; }
+      .swagger-ui .tabli button { color: #94a3b8 !important; }
+      .swagger-ui .tabli.active button { color: #3b82f6 !important; }
+      .swagger-ui input[type=text], .swagger-ui input[type=password], .swagger-ui input[type=search], .swagger-ui select, .swagger-ui textarea {
+        background: #1e293b !important;
+        color: #f8fafc !important;
+        border: 1px solid #334155 !important;
+        border-radius: 6px !important;
+      }
+      .swagger-ui input:focus, .swagger-ui textarea:focus, .swagger-ui select:focus {
+        border-color: #3b82f6 !important;
+        outline: none !important;
+      }
+      .swagger-ui .highlight-code, .swagger-ui .microlight, .swagger-ui pre {
+        background: #0f172a !important;
+        color: #e2e8f0 !important;
+        border-radius: 6px !important;
+        border: 1px solid #1e293b !important;
+      }
+      .swagger-ui .response-col_status { color: #f8fafc !important; font-weight: 700 !important; }
+      .swagger-ui section.models {
+        border-color: #1e293b !important;
+        background: #111827 !important;
+        border-radius: 10px !important;
+      }
+      .swagger-ui section.models h4 { color: #f1f5f9 !important; }
+      .swagger-ui .model-box { background: #0b0f19 !important; color: #cbd5e1 !important; }
+      .swagger-ui .model-title { color: #f8fafc !important; }
+      .swagger-ui .model { color: #94a3b8 !important; }
+      .swagger-ui .btn.execute {
+        background: #2563eb !important;
+        border-color: #2563eb !important;
+        color: #fff !important;
+        border-radius: 6px !important;
+        font-weight: 600 !important;
+      }
+      .swagger-ui .btn.cancel {
+        background: #475569 !important;
+        border-color: #475569 !important;
+        color: #fff !important;
+        border-radius: 6px !important;
+      }
+      .swagger-ui .btn.try-out__btn {
+        color: #3b82f6 !important;
+        border-color: #3b82f6 !important;
+        border-radius: 6px !important;
+      }
+      .swagger-ui .dialog-ux .backdrop-ux { background: rgba(0, 0, 0, 0.75) !important; }
+      .swagger-ui .dialog-ux .modal-ux {
+        background: #111827 !important;
+        border: 1px solid #334155 !important;
+        border-radius: 12px !important;
+        color: #f8fafc !important;
+      }
+      .swagger-ui .dialog-ux .modal-ux-header { border-bottom: 1px solid #1e293b !important; }
+      .swagger-ui .dialog-ux .modal-ux-header h3 { color: #f8fafc !important; }
     `,
   });
 }

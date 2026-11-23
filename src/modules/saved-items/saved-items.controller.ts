@@ -48,8 +48,8 @@ export class SavedItemsController {
       properties: {
         itemType: {
           type: "string",
-          enum: ["JOB", "AIRDROP", "RESEARCH"],
-          example: "AIRDROP",
+          enum: ["JOB", "AIRDROP", "RESEARCH", "STARTUP", "CONTRIBUTOR"],
+          example: "STARTUP",
         },
         itemId: {
           type: "string",
