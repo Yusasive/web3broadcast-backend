@@ -20,6 +20,8 @@ interface PresignedUploadResult {
   fields: Record<string, string>;
   key: string;
   expiresIn: number;
+  /** Where the file will be readable once uploaded (needs CDN_BASE_URL for browser access). */
+  publicUrl: string;
 }
 
 @Injectable()
@@ -27,6 +29,7 @@ export class StorageService {
   private s3Client: S3Client | null = null;
   private bucketName: string;
   private endpoint: string;
+  private cdnBaseUrl: string;
   private readonly logger = new Logger(StorageService.name);
 
   constructor(private configService: ConfigService) {
@@ -34,11 +37,30 @@ export class StorageService {
     const secretAccessKey = this.configService.get<string>(
       "S3_SECRET_ACCESS_KEY",
     );
-    this.endpoint = this.configService.get<string>("S3_ENDPOINT", "");
     this.bucketName = this.configService.get<string>(
       "S3_BUCKET",
       "web3broadcast-media",
     );
+    // The client uses path-style addressing, which appends the bucket itself. If the configured
+    // endpoint already ends with the bucket (e.g. .../web3broadcast-media), strip it, otherwise
+    // requests go to .../bucket/bucket/... and fail with 400.
+    this.endpoint = this.normalizeEndpoint(
+      this.configService.get<string>("S3_ENDPOINT", ""),
+      this.bucketName,
+    );
+    this.cdnBaseUrl = this.configService
+      .get<string>("CDN_BASE_URL", "")
+      .trim()
+      .replace(/\/+$/, "");
+
+    if (
+      this.configService.get<string>("NODE_ENV") === "production" &&
+      !this.cdnBaseUrl
+    ) {
+      this.logger.warn(
+        "CDN_BASE_URL is not set — uploaded files will not be publicly viewable (R2's S3 API address is private). Set it to the bucket's public domain.",
+      );
+    }
 
     if (!accessKeyId || !secretAccessKey) {
       this.logger.warn(
@@ -56,6 +78,14 @@ export class StorageService {
         secretAccessKey,
       },
     });
+  }
+
+  private normalizeEndpoint(raw: string, bucket: string): string {
+    let e = raw.trim().replace(/\/+$/, "");
+    const suffix = `/${bucket}`;
+    while (e.endsWith(suffix))
+      e = e.slice(0, -suffix.length).replace(/\/+$/, "");
+    return e;
   }
 
   private getClient(): S3Client {
@@ -106,7 +136,13 @@ export class StorageService {
       Expires: expiresIn,
     });
 
-    return { uploadUrl: url, fields, key, expiresIn };
+    return {
+      uploadUrl: url,
+      fields,
+      key,
+      expiresIn,
+      publicUrl: this.getPublicUrl(key),
+    };
   }
 
   async getPresignedDownloadUrl(
@@ -144,7 +180,18 @@ export class StorageService {
     await this.getClient().send(command);
   }
 
+  /**
+   * Public URL of a stored file. With CDN_BASE_URL set (the bucket's public r2.dev address or a
+   * custom domain, which already points at the bucket root) it is `<CDN_BASE_URL>/<key>`.
+   * Otherwise it falls back to the S3 API address, which is NOT publicly readable on R2.
+   */
+  /** Base that stored keys are served from, or null when no public domain is configured. */
+  getPublicBaseUrl(): string | null {
+    return this.cdnBaseUrl || null;
+  }
+
   getPublicUrl(key: string): string {
+    if (this.cdnBaseUrl) return `${this.cdnBaseUrl}/${key}`;
     return `${this.endpoint}/${this.bucketName}/${key}`;
   }
 }

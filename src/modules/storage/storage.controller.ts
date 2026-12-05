@@ -7,7 +7,7 @@ import {
   ApiBadRequestResponse,
 } from "@nestjs/swagger";
 import { StorageService } from "./storage.service";
-import { Auth } from "../../common/decorators";
+import { Auth, Public } from "../../common/decorators";
 import { PresignedUploadDto, PresignedDownloadDto, DeleteFileDto } from "./dto";
 
 @ApiTags("Storage")
@@ -18,6 +18,21 @@ import { PresignedUploadDto, PresignedDownloadDto, DeleteFileDto } from "./dto";
 })
 export class StorageController {
   constructor(private readonly storageService: StorageService) {}
+
+  @Get("config")
+  @Public()
+  @ApiOperation({
+    summary: "Public base URL for stored files",
+    description:
+      "Stored files are referenced by key (e.g. `avatars/abc.png`). Render them at `${publicBaseUrl}/${key}`. " +
+      "`publicBaseUrl` is null when no public domain is configured (CDN_BASE_URL), in which case files are not publicly viewable.",
+  })
+  @ApiOkResponse({
+    schema: { example: { publicBaseUrl: "https://media.example.com" } },
+  })
+  getConfig() {
+    return { publicBaseUrl: this.storageService.getPublicBaseUrl() };
+  }
 
   @Post("presigned-upload")
   @ApiOperation({
