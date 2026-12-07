@@ -89,6 +89,11 @@ export class CreateAirdropDto {
   @IsOptional()
   blockchain?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "Reward token symbol, e.g. ARB (required to launch when rewardType is Token). Send the contract address in `tokenContract`.",
+    example: "ARB",
+  })
   @IsString()
   @IsOptional()
   tokenName?: string;
@@ -323,6 +328,11 @@ export class UpdateAirdropDto {
   @IsOptional()
   blockchain?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "Reward token symbol, e.g. ARB (required to launch when rewardType is Token). Send the contract address in `tokenContract`.",
+    example: "ARB",
+  })
   @IsString()
   @IsOptional()
   tokenName?: string;
