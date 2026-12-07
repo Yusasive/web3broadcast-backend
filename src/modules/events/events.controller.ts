@@ -112,6 +112,105 @@ export class EventsController {
     };
   }
 
+  @Get(":slugOrId")
+  @Public()
+  @ApiOperation({
+    summary: "Get a published event (public)",
+    description:
+      "Public event page data, looked up by slug or id. Only published, non-private events are returned. " +
+      "Private fields (internal notes, invite-link settings, stream URL) are never included. " +
+      "`attendeeCount` is null when the host hides the count.",
+  })
+  @ApiOkResponse({ description: "Event details" })
+  async findPublic(@Param("slugOrId") slugOrId: string) {
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        slugOrId,
+      );
+    const article = await this.prisma.article.findFirst({
+      where: {
+        ...(isUuid
+          ? { OR: [{ id: slugOrId }, { slug: slugOrId }] }
+          : { slug: slugOrId }),
+        type: "EVENT",
+        deletedAt: null,
+        status: PostStatus.PUBLISHED,
+        visibility: { not: "PRIVATE" },
+      },
+      include: {
+        eventProfile: true,
+        ticketTiers: { orderBy: { sortOrder: "asc" } },
+      },
+    });
+    if (!article) throw new NotFoundException("Event not found");
+    const p = article.eventProfile;
+
+    const [confirmed, perTier] = await Promise.all([
+      this.prisma.eventRegistration.count({
+        where: { articleId: article.id, status: "CONFIRMED" },
+      }),
+      this.prisma.eventRegistration.groupBy({
+        by: ["tierId"],
+        where: { articleId: article.id, status: "CONFIRMED" },
+        _count: { _all: true },
+      }),
+    ]);
+    const taken = new Map(perTier.map((r) => [r.tierId, r._count._all]));
+    const capacity = article.capacity ?? null;
+
+    return {
+      id: article.id,
+      slug: article.slug,
+      title: article.title,
+      summary: article.summary,
+      description: article.content,
+      coverImageKey: article.coverImageKey,
+      tags: article.tags,
+      status: this.events.eventStatus(article, p),
+      cancelled: !!p?.cancelledAt,
+      cancelReason: p?.cancelledAt ? p.cancelReason : null,
+      startAt: article.eventDate,
+      endAt: this.events.eventEnd(article, p),
+      timezone: p?.timezone ?? null,
+      multiDay: p?.multiDay ?? false,
+      kind: p?.eventKind ?? null,
+      format: p?.format ?? null,
+      icon: p?.icon ?? null,
+      venueType: article.venueType,
+      venue: article.venue,
+      venueAddress: p?.venueAddress ?? null,
+      platform: p?.platform ?? null,
+      registrationUrl: p?.registrationUrl ?? null,
+      agenda: p?.agenda ?? [],
+      speakers: p?.speakers ?? [],
+      perks: p?.perks ?? [],
+      registration: {
+        capacity,
+        spotsLeft: capacity === null ? null : Math.max(0, capacity - confirmed),
+        requireApproval: p?.requireApproval ?? false,
+        enableWaitlist: p?.enableWaitlist ?? false,
+        requireWallet: p?.requireWallet ?? false,
+        minAge: p?.minAge ?? null,
+        registerPath: `/articles/${article.id}/register`,
+      },
+      attendeeCount: p?.showAttendeeCount === false ? null : confirmed,
+      tiers: article.ticketTiers.map((t) => ({
+        id: t.id,
+        name: t.name,
+        type: t.type,
+        description: t.description,
+        price: t.price?.toString() ?? null,
+        currency: t.currency,
+        quantity: t.quantity,
+        remaining:
+          t.quantity === null
+            ? null
+            : Math.max(0, t.quantity - (taken.get(t.id) ?? 0)),
+      })),
+      calendarUrl: `/events/${article.id}/calendar.ics`,
+    };
+  }
+
   @Get(":id/calendar.ics")
   @Public()
   @ApiOperation({ summary: "Add-to-calendar file for a published event" })
