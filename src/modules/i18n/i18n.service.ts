@@ -25,13 +25,6 @@ for (const locale of SUPPORTED_LOCALES) {
 export class I18nService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Resolve locale using TRD §11 priority order:
-   * 1. User account preference (if authenticated)
-   * 2. Accept-Language header
-   * 3. suggestedLocale from GeoIP (passed in from controller)
-   * 4. Default: 'en'
-   */
   resolveLocale(
     acceptLanguage?: string,
     geoLocale?: string,

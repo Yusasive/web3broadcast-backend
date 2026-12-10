@@ -76,8 +76,6 @@ export class AccountDangerService {
     );
   }
 
-  // ─── Deactivate ───────────────────────────────────────────────────────────
-
   /** Hides the account and the project, and keeps all data. Signing in again brings everything back. */
   async deactivate(userId: string, dto: { confirm: string; password: string }) {
     const u = await this.verify(
@@ -124,12 +122,6 @@ export class AccountDangerService {
     };
   }
 
-  // ─── Delete ───────────────────────────────────────────────────────────────
-
-  /**
-   * Schedules permanent deletion. For 30 days the account and its content are hidden and signing in
-   * cancels the deletion; after that the account is anonymised and the content is erased.
-   */
   async deleteAccount(
     userId: string,
     dto: { confirm: string; password: string; reason?: string },
@@ -286,8 +278,6 @@ export class AccountDangerService {
     });
     this.log.log(`Account ${userId} anonymised`);
   }
-
-  // ─── Export ───────────────────────────────────────────────────────────────
 
   async requestExport(userId: string) {
     const recent = await this.prisma.dataExport.findFirst({

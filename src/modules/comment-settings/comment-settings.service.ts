@@ -47,8 +47,6 @@ type ArticleForComment = {
 export class CommentSettingsService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── Settings CRUD ────────────────────────────────────────────────────────
-
   /** Returns the owner's settings, creating the defaults row on first use. */
   async getOrCreate(userId: string): Promise<CommentSettings> {
     return this.prisma.commentSettings.upsert({
@@ -156,16 +154,6 @@ export class CommentSettingsService {
     };
   }
 
-  // ─── Policy engine ────────────────────────────────────────────────────────
-
-  /**
-   * Applies the article owner's comment settings to a new comment. Throws if
-   * the comment must be rejected outright; otherwise returns the status the
-   * comment should be stored with.
-   *
-   * Precedence: the owner's global switch beats everything; an article that is
-   * switched off stays closed even when the global switch is on.
-   */
   async evaluate(
     article: ArticleForComment,
     userId: string,
@@ -386,8 +374,6 @@ export class CommentSettingsService {
       return false;
     }
   }
-
-  // ─── Auto-delete of old flagged comments ──────────────────────────────────
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: "comment-flagged-cleanup" })
   async purgeOldFlaggedComments() {

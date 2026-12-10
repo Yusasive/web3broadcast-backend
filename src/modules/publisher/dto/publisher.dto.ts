@@ -10,8 +10,6 @@ import {
 import { Type } from "class-transformer";
 import { ApiPropertyOptional, ApiProperty } from "@nestjs/swagger";
 
-// ─── Query DTOs ───────────────────────────────────────────────────────────────
-
 export class ArticlesQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -133,8 +131,6 @@ export class FollowersQueryDto {
   @Max(50)
   limit?: number = 20;
 }
-
-// ─── Mutation DTOs ────────────────────────────────────────────────────────────
 
 export class RecordReadSessionDto {
   @ApiProperty({ description: "Browser-generated session fingerprint" })

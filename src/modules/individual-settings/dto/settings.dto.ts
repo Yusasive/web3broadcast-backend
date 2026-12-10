@@ -15,8 +15,6 @@ import {
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Theme } from "@prisma/client";
 
-// ─── Profile ──────────────────────────────────────────────────────────────────
-
 export class UpdateProfileInfoDto {
   @ApiPropertyOptional()
   @IsOptional()
@@ -163,8 +161,6 @@ export class UpdateProfileInfoDto {
   avatarColor?: string;
 }
 
-// ─── 2FA ─────────────────────────────────────────────────────────────────────
-
 export class VerifyTotpDto {
   @ApiProperty({ description: "6-digit TOTP code from authenticator app" })
   @IsString()
@@ -197,8 +193,6 @@ export class DisableEmailOtpDto {
   password: string;
 }
 
-// ─── Wallet ───────────────────────────────────────────────────────────────────
-
 export class ConnectWalletDto {
   @ApiProperty({
     description: "Wallet address (EVM, or a Solana address such as Phantom)",
@@ -225,8 +219,6 @@ export class ConnectWalletDto {
   chainId?: number;
 }
 
-// ─── Notification preferences ─────────────────────────────────────────────────
-
 export class UpdateNotificationPreferenceDto {
   @ApiProperty({ description: "Notification type key" })
   @IsString()
@@ -249,8 +241,6 @@ export class UpdateNotificationPreferenceDto {
   push?: boolean;
 }
 
-// ─── Preferences ──────────────────────────────────────────────────────────────
-
 export class UpdatePreferencesDto {
   @ApiPropertyOptional({ example: "Africa/Lagos" })
   @IsOptional()
@@ -263,8 +253,6 @@ export class UpdatePreferencesDto {
   @MaxLength(10)
   language?: string;
 }
-
-// ─── Privacy ──────────────────────────────────────────────────────────────────
 
 export class UpdatePrivacyDto {
   @ApiPropertyOptional({
@@ -327,8 +315,6 @@ export class UpdatePrivacyDto {
   showActivityStatus?: boolean;
 }
 
-// ─── Publishing References ────────────────────────────────────────────────────
-
 export class UpdatePublishingReferencesDto {
   @ApiPropertyOptional({
     description: "Display verified publisher badge on your profile",
@@ -352,8 +338,6 @@ export class UpdatePublishingReferencesDto {
   autoPublishArticles?: boolean;
 }
 
-// ─── Integrations ─────────────────────────────────────────────────────────────
-
 export class ConnectIntegrationDto {
   @ApiProperty({ enum: ["twitter", "discord", "github", "linkedin"] })
   @IsIn(["twitter", "discord", "github", "linkedin"])
@@ -365,8 +349,6 @@ export class ConnectIntegrationDto {
   @MaxLength(100)
   username: string;
 }
-
-// ─── Appearance ───────────────────────────────────────────────────────────────
 
 export class UpdateAppearanceDto {
   @ApiPropertyOptional({ enum: Theme })
@@ -390,8 +372,6 @@ export class UpdateAppearanceDto {
   @IsIn(["COMFORTABLE", "COMPACT"])
   density?: "COMFORTABLE" | "COMPACT";
 }
-
-// ─── Danger Zone ─────────────────────────────────────────────────────────────
 
 export class DeleteAccountDto {
   @ApiPropertyOptional({ description: "Optional reason for account deletion" })

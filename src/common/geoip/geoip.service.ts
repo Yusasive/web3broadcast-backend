@@ -4,11 +4,6 @@ import { CityResponse, Reader, open } from "maxmind";
 
 export type GeoPlace = { country: string | null; city: string | null };
 
-/**
- * Where a request came from. Uses a MaxMind GeoLite2 / GeoIP2 City database file (GEOIP_DB_PATH) when
- * one is configured, and otherwise the country and city headers a CDN such as Cloudflare adds.
- * Returns nothing for private addresses.
- */
 @Injectable()
 export class GeoIpService implements OnModuleInit {
   private readonly log = new Logger(GeoIpService.name);

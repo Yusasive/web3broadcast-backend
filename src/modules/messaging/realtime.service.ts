@@ -7,11 +7,6 @@ const CHANNEL = "messaging:events";
 type Envelope = { room?: string; user?: string; event: string; data: unknown };
 type Deliver = (e: Envelope) => void;
 
-/**
- * Delivers socket events across several server instances through Redis pub/sub.
- * Each instance publishes here and re-emits to its own connected sockets. If Redis
- * is unavailable it falls back to delivering on this instance only.
- */
 @Injectable()
 export class RealtimeService implements OnModuleDestroy {
   private readonly log = new Logger(RealtimeService.name);

@@ -24,10 +24,6 @@ export class PrismaService
     await this.$disconnect();
   }
 
-  /**
-   * Soft-delete extension: applies `deletedAt IS NULL` filter
-   * for common queries when needed.
-   */
   excludeSoftDeleted() {
     return { deletedAt: null };
   }

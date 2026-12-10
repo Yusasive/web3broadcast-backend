@@ -50,8 +50,6 @@ export class ProjectOwnerEventsService {
     ticketTiers: { orderBy: { sortOrder: "asc" as const } },
   };
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private async counts(ids: string[]) {
     const map = new Map<
       string,
@@ -208,8 +206,6 @@ export class ProjectOwnerEventsService {
     };
   }
 
-  // ─── My Events page ───────────────────────────────────────────────────────
-
   async list(userId: string, q: MyEventsQueryDto) {
     const { search, status, type, month, page = 1, limit = 12 } = q;
 
@@ -299,8 +295,6 @@ export class ProjectOwnerEventsService {
     };
   }
 
-  // ─── Details drawer ───────────────────────────────────────────────────────
-
   async details(id: string, userId: string, role: string) {
     const e = await this.events.requireOrganiser(id, userId, role);
     const c = (await this.counts([id])).get(id)!;
@@ -381,8 +375,6 @@ export class ProjectOwnerEventsService {
     const e = await this.events.requireOrganiser(id, userId, role);
     return this.analyticsFor(e, (await this.counts([id])).get(id)!);
   }
-
-  // ─── Attendees ────────────────────────────────────────────────────────────
 
   private attendeeWhere(id: string, q: EventAttendeesQueryDto) {
     const where: Prisma.EventRegistrationWhereInput = { articleId: id };
@@ -539,8 +531,6 @@ export class ProjectOwnerEventsService {
     const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
     return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }
-
-  // ─── Notes, announcements, messages, cancel, duplicate ────────────────────
 
   async saveNotes(id: string, userId: string, role: string, notes: string) {
     await this.events.requireOrganiser(id, userId, role);
@@ -739,8 +729,6 @@ export class ProjectOwnerEventsService {
     await this.redis.delPattern("articles:*");
     return { id: copy.id, slug: copy.slug, title: copy.title, status: "DRAFT" };
   }
-
-  // ─── Create / update (wizard) ─────────────────────────────────────────────
 
   private venueTypeOf(format?: string | null): VenueType | undefined {
     if (!format) return undefined;

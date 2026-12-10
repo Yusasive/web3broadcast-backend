@@ -66,12 +66,6 @@ export class AirdropEligibilityService {
     });
   }
 
-  // ─── Automatic task checks ────────────────────────────────────────────────
-
-  /**
-   * Tasks the platform can check by itself: holding a minimum balance (from on-chain data) and
-   * referring N qualified people. Automatic completions are also withdrawn if the condition stops holding.
-   */
   async evaluateAutoTasks(participantId: string) {
     const p = await this.prisma.airdropParticipant.findUnique({
       where: { id: participantId },
@@ -122,12 +116,6 @@ export class AirdropEligibilityService {
     }
   }
 
-  // ─── Status rules ─────────────────────────────────────────────────────────
-
-  /**
-   * Re-evaluates a participant. Eligible once every required task is verified
-   * (and identity is verified when the campaign asks for it). Manual overrides are kept.
-   */
   async recompute(
     participantId: string,
   ): Promise<AirdropParticipantStatus | null> {
@@ -222,12 +210,6 @@ export class AirdropEligibilityService {
     }
   }
 
-  // ─── Sybil risk ───────────────────────────────────────────────────────────
-
-  /**
-   * Scores how likely an entry is to be a duplicate or throwaway account, from signals the
-   * platform already has. High scores move the entry to Under Review for the organiser to decide.
-   */
   async assessRisk(participantId: string) {
     const p = await this.prisma.airdropParticipant.findUnique({
       where: { id: participantId },
@@ -314,8 +296,6 @@ export class AirdropEligibilityService {
     }
   }
 
-  // ─── On-chain refresh ─────────────────────────────────────────────────────
-
   async refreshOnchain(participantId: string, force = false) {
     const p = await this.prisma.airdropParticipant.findUnique({
       where: { id: participantId },
@@ -356,8 +336,6 @@ export class AirdropEligibilityService {
     }
     return { updated: gotAny, errors };
   }
-
-  // ─── Scheduled jobs ───────────────────────────────────────────────────────
 
   /** Accounts verified on the platform after joining become eligible without any action. */
   @Cron(CronExpression.EVERY_HOUR, { name: "airdrop-kyc-sync" })

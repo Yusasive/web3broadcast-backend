@@ -125,8 +125,6 @@ export class SavedQuestionsService {
     };
   }
 
-  // ─── page ────────────────────────────────────────────────────────────────────
-
   async summary(userId: string) {
     const [total, usages, never] = await Promise.all([
       this.prisma.savedQuestion.count({ where: { ownerId: userId } }),
@@ -244,8 +242,6 @@ export class SavedQuestionsService {
     };
   }
 
-  // ─── write ───────────────────────────────────────────────────────────────────
-
   async create(userId: string, dto: SavedQuestionDto) {
     return this.card(
       await this.prisma.savedQuestion.create({
@@ -315,8 +311,6 @@ export class SavedQuestionsService {
       0,
     );
   }
-
-  // ─── add to quiz ─────────────────────────────────────────────────────────────
 
   /** Draft quizzes the owner can add to ("Add to Quiz" dropdown). */
   async targets(userId: string) {

@@ -47,8 +47,6 @@ export class StartupHubController {
     private readonly contributorProfileService: ContributorProfileService,
   ) {}
 
-  // ─── Discover ────────────────────────────────────────────────────────────
-
   @Get("listings")
   @Public()
   @ApiOperation({
@@ -96,8 +94,6 @@ export class StartupHubController {
     return this.contributorProfileService.findOne(id);
   }
 
-  // ─── My Listings ─────────────────────────────────────────────────────────
-
   @Get("my-listings")
   @Auth()
   @ApiOperation({
@@ -130,8 +126,6 @@ export class StartupHubController {
   ) {
     return this.startupHubService.getMyListingDetail(id, userId);
   }
-
-  // ─── Mutations ───────────────────────────────────────────────────────────
 
   @Post("listings")
   @Auth()
@@ -192,8 +186,6 @@ export class StartupHubController {
     return this.startupHubService.setTeamComplete(id, userId, dto);
   }
 
-  // ─── Roles ───────────────────────────────────────────────────────────────
-
   @Post("listings/:id/roles")
   @Auth()
   @ApiOperation({ summary: "Add a role needed to a listing (owner only)" })
@@ -239,8 +231,6 @@ export class StartupHubController {
   ) {
     return this.startupHubService.removeRole(id, roleId, userId);
   }
-
-  // ─── Team ────────────────────────────────────────────────────────────────
 
   @Post("listings/:id/team")
   @Auth()

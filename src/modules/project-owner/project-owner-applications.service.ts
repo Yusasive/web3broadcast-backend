@@ -22,7 +22,6 @@ export class ProjectOwnerApplicationsService {
     const fetchJobs = !type || type === "JOB";
     const fetchAmbassador = !type || type === "AMBASSADOR";
 
-    // ── Job application filter conditions ──
     const jobConditions: any[] = [
       { job: { ownerId: userId, deletedAt: null } },
     ];
@@ -69,7 +68,6 @@ export class ProjectOwnerApplicationsService {
       });
     }
 
-    // ── Ambassador application filter conditions ──
     const ambassadorConditions: any[] = [
       { program: { ownerId: userId, deletedAt: null } },
     ];

@@ -94,8 +94,6 @@ export class StartupHubService {
     return listing;
   }
 
-  // ─── Discover ────────────────────────────────────────────────────────────
-
   async findAll(query: ListingQueryDto) {
     const where: Prisma.StartupListingWhereInput = {
       deletedAt: null,
@@ -192,8 +190,6 @@ export class StartupHubService {
       similarListings: similar.map((s) => this._formatListing(s)),
     };
   }
-
-  // ─── My Listings ─────────────────────────────────────────────────────────
 
   async getMyListings(userId: string, query: MyListingsQueryDto) {
     const ownedWhere: Prisma.StartupListingWhereInput = {
@@ -342,8 +338,6 @@ export class StartupHubService {
     };
   }
 
-  // ─── Mutations ───────────────────────────────────────────────────────────
-
   async create(ownerId: string, dto: CreateListingDto) {
     if (dto.status === PostStatus.PUBLISHED) {
       const progress = this._setupProgress(dto, dto.roles ?? []);
@@ -480,8 +474,6 @@ export class StartupHubService {
     return { teamComplete: updated.teamComplete };
   }
 
-  // ─── Roles ───────────────────────────────────────────────────────────────
-
   async addRole(id: string, userId: string, dto: StartupRoleInputDto) {
     await this.assertOwner(id, userId);
     return this.prisma.startupRole.create({
@@ -524,8 +516,6 @@ export class StartupHubService {
     await this.prisma.startupRole.delete({ where: { id: roleId } });
     return { message: "Role removed" };
   }
-
-  // ─── Team ────────────────────────────────────────────────────────────────
 
   async addTeamMember(
     id: string,
@@ -583,8 +573,6 @@ export class StartupHubService {
     return { message: "You have left the project" };
   }
 
-  // ─── Private helpers ─────────────────────────────────────────────────────
-
   private _formatListing(listing: any) {
     const roles = (listing.roles ?? []).map((r: any) => ({
       ...r,
@@ -638,10 +626,6 @@ export class StartupHubService {
     };
   }
 
-  // Checklist of what's still missing before a draft listing can be
-  // published. Mirrors ContributorProfileService's _completion() but as a
-  // pass/fail checklist rather than a percentage, matching the "Setup
-  // Progress" copy shown on draft listings.
   private _setupProgress(listing: any, roles: any[]) {
     const missing: string[] = [];
     if (!roles || !roles.length) missing.push("Roles Needed");

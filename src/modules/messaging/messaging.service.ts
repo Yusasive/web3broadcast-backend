@@ -27,8 +27,6 @@ export interface MessageAttachment {
   size: number;
 }
 
-// Fixed UUID for the platform's automated "System" sender — never a real
-// registrant, so conversations with it can be reliably identified and reused.
 const SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000001";
 const SYSTEM_USER_EMAIL = "system@web3broadcast.internal";
 
@@ -59,8 +57,6 @@ export class MessagingService {
     return SYSTEM_USER_ID;
   }
 
-  // Sends an automated one-way notification from the platform's "System"
-  // sender, reusing a single persistent thread per recipient.
   async sendSystemMessage(recipientId: string, subject: string, body: string) {
     const systemUserId = await this._ensureSystemUser();
 
@@ -111,8 +107,6 @@ export class MessagingService {
 
     return message;
   }
-
-  // ─── Editorial review (article-linked conversation) ─────────────────────────
 
   async postArticleReviewMessage(
     articleId: string,
@@ -170,8 +164,6 @@ export class MessagingService {
 
     return { conversationId, message };
   }
-
-  // ─── Account support (verification-request-linked conversation) ─────────────
 
   async postVerificationMessage(
     verificationRequestId: string,
@@ -446,9 +438,6 @@ export class MessagingService {
     return { ...message, bodyHtml: renderMessageHtml(message.body) };
   }
 
-  // Notifies every other participant of a new message, choosing
-  // NEW_INTERNAL_MESSAGES for the conversation's first message and
-  // MESSAGE_REPLIES for every message after that.
   private async _notifyOtherParticipants(
     conversationId: string,
     senderId: string,
@@ -492,8 +481,6 @@ export class MessagingService {
         ),
     );
   }
-
-  // ─── Edit and delete ───────────────────────────────────────────────────────
 
   private static readonly EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -551,10 +538,6 @@ export class MessagingService {
     };
   }
 
-  /**
-   * scope "me" hides it for you only. scope "everyone" removes the content for all (your own messages,
-   * or anyone's if you run the group). The removed text is kept briefly for moderation.
-   */
   async deleteMessage(
     conversationId: string,
     messageId: string,
@@ -615,10 +598,6 @@ export class MessagingService {
     return { deleted: true, scope };
   }
 
-  /**
-   * Unread messages per conversation, from each person's read position (works for group chats).
-   * Messages from people you've blocked don't count.
-   */
   async unreadByConversation(userId: string, conversationIds?: string[]) {
     const rows = await this.prisma.$queryRaw<
       { conversation_id: string; n: bigint }[]
@@ -647,10 +626,6 @@ export class MessagingService {
     for (const n of per.values()) total += n;
     return { unreadCount: total, unreadConversations: per.size };
   }
-
-  // ─── Compose: search recipient contexts ─────────────────────────────────────
-  // Returns activities (jobs, airdrops, ambassador programs) the user participated
-  // in, so they can pick one as the context/recipient for a new message.
 
   async searchRecipientContexts(userId: string, search?: string) {
     const [jobApps, airdropParts, ambassadorApps] = await Promise.all([
@@ -734,8 +709,6 @@ export class MessagingService {
 
     return results;
   }
-
-  // ─── Compose and send a new contextual message ───────────────────────────────
 
   async composeAndSend(
     senderId: string,
@@ -850,8 +823,6 @@ export class MessagingService {
 
     return { conversationId, message };
   }
-
-  // ─── Drafts ──────────────────────────────────────────────────────────────────
 
   async saveDraft(
     senderId: string,

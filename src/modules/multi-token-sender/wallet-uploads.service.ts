@@ -86,8 +86,6 @@ export class WalletUploadsService {
     return u;
   }
 
-  // ─── lists ───────────────────────────────────────────────────────────────────
-
   create(userId: string, name?: string) {
     return this.prisma.walletUpload.create({
       data: { ownerId: userId, name: name?.trim() ?? "" },
@@ -173,8 +171,6 @@ export class WalletUploadsService {
       ready: n("VALID") > 0,
     };
   }
-
-  // ─── adding wallets ──────────────────────────────────────────────────────────
 
   private async ingest(
     userId: string,
@@ -270,8 +266,6 @@ export class WalletUploadsService {
     });
   }
 
-  // ─── table ───────────────────────────────────────────────────────────────────
-
   async listEntries(userId: string, id: string, q: WalletEntriesQueryDto) {
     await this.owned(userId, id);
     const page = q.page ?? 1;
@@ -324,8 +318,6 @@ export class WalletUploadsService {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
-
-  // ─── edit / remove / revalidate ──────────────────────────────────────────────
 
   /** Re-runs duplicate/invalid detection over the whole list; only changed rows are written. */
   async revalidate(userId: string, id: string) {
@@ -441,8 +433,6 @@ export class WalletUploadsService {
     return { removed: count, ...(await this.revalidate(userId, id)) };
   }
 
-  // ─── export / use ────────────────────────────────────────────────────────────
-
   async exportCsv(
     userId: string,
     id: string,
@@ -465,10 +455,6 @@ export class WalletUploadsService {
     );
   }
 
-  /**
-   * "Use in Distribution": valid wallets go into a draft (new, or an existing one).
-   * Duplicates and invalid rows are excluded; wallets invalid on the draft's network are reported as skipped.
-   */
   async use(userId: string, id: string, dto: UseUploadDto) {
     await this.owned(userId, id);
     if (!dto.distributionId && !dto.chain) {

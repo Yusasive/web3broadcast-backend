@@ -22,11 +22,6 @@ const RING_SECONDS = 45;
 const MAX_CALL_HOURS = 4;
 const TOKEN_TTL = "2h";
 
-/**
- * One-to-one audio and video calls on LiveKit (hosted or self-run). This server only creates the
- * call, signals the other person and hands out short-lived join tokens; the media goes through LiveKit.
- * Needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET.
- */
 @Injectable()
 export class MessagingCallsService {
   private readonly log = new Logger(MessagingCallsService.name);
@@ -142,8 +137,6 @@ export class MessagingCallsService {
       throw new NotFoundException("Call not found");
     return call;
   }
-
-  // ─── Lifecycle ────────────────────────────────────────────────────────────
 
   getConfig() {
     return {
@@ -355,8 +348,6 @@ export class MessagingCallsService {
       token: this.token(call.roomName, userId, me.name, call.kind),
     };
   }
-
-  // ─── Timeouts ─────────────────────────────────────────────────────────────
 
   private async expireOne(callId: string) {
     const call = await this.prisma.conversationCall.findUnique({

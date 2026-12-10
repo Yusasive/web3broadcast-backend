@@ -96,7 +96,6 @@ export class TokenDistributionItemDto {
 }
 
 export class UpsertProjectDto {
-  // ── Basic info ──
   @ApiProperty({ description: "Project name (max 60)" })
   @IsString()
   @MaxLength(60)
@@ -144,7 +143,6 @@ export class UpsertProjectDto {
   @MaxLength(40, { each: true })
   networks?: string[];
 
-  // ── Logo & cover ──
   @IsOptional() @IsString() logoKey?: string;
 
   @ApiPropertyOptional({ description: "Shown when no logo is uploaded" })
@@ -180,7 +178,6 @@ export class UpsertProjectDto {
 
   @IsOptional() @IsString() bannerKey?: string;
 
-  // ── Category & tags ──
   @ApiPropertyOptional({ example: "DeFi" })
   @IsOptional()
   @IsString()
@@ -203,7 +200,6 @@ export class UpsertProjectDto {
   @MaxLength(30, { each: true })
   tags?: string[];
 
-  // ── About + key facts ──
   @ApiPropertyOptional({ description: "Card description (max 220)" })
   @IsOptional()
   @IsString()
@@ -229,7 +225,6 @@ export class UpsertProjectDto {
   @IsIn(TEAM_SIZES as unknown as string[])
   teamSize?: string;
 
-  // ── Tokenomics ──
   @ApiPropertyOptional({ example: "Nova Krest Labs Token" })
   @IsOptional()
   @IsString()
@@ -261,7 +256,6 @@ export class UpsertProjectDto {
   @Type(() => TokenDistributionItemDto)
   tokenDistribution?: TokenDistributionItemDto[];
 
-  // ── Links, documents ──
   @ApiPropertyOptional({ type: ProjectSocialLinksDto })
   @IsOptional()
   @ValidateNested()
@@ -274,7 +268,6 @@ export class UpsertProjectDto {
   @IsOptional() @IsString() pitchDeckUrl?: string;
   @IsOptional() @IsString() introVideoUrl?: string;
 
-  // ── Visibility & SEO ──
   @ApiPropertyOptional({ enum: ["PUBLIC", "UNLISTED", "PRIVATE"] })
   @IsOptional()
   @IsIn(["PUBLIC", "UNLISTED", "PRIVATE"])
@@ -311,8 +304,6 @@ export class UpsertProjectDto {
 }
 
 export class UpdateProjectProfileDto extends PartialType(UpsertProjectDto) {}
-
-// ── List sections (PUT replaces the whole list) ──
 
 export class PersonLinksDto {
   @IsOptional() @Matches(LINK_PATTERN) twitter?: string;

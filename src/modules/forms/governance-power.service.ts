@@ -15,11 +15,6 @@ export interface VotingToken {
   address: string;
 }
 
-/**
- * Reads voting power from an ERC-20 / ERC-721 / staking contract (all expose balanceOf).
- * A snapshot block is pinned when the proposal goes live, so buying tokens afterwards doesn't add weight.
- * Historical reads need an archive-capable RPC; if the node refuses, the live balance is used and flagged.
- */
 @Injectable()
 export class GovernancePowerService {
   private readonly log = new Logger(GovernancePowerService.name);

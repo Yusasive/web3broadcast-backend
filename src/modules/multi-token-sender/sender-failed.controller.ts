@@ -83,7 +83,6 @@ export class SenderFailedController {
     return this.failed.exportCsv(userId, q);
   }
 
-  // ── Retry queue ──
   @Get("queue")
   @ApiOperation({ summary: "Retry Queue panel" })
   queue(@CurrentUser("sub") userId: string) {
@@ -117,7 +116,6 @@ export class SenderFailedController {
     return this.failed.queueClear(userId);
   }
 
-  // ── Manual states ──
   @Post("resolve")
   @ApiOperation({ summary: "Mark as resolved (drawer's Resolved button)" })
   resolve(@CurrentUser("sub") userId: string, @Body() scope: FailedScopeDto) {
@@ -133,7 +131,6 @@ export class SenderFailedController {
     return this.failed.dismiss(userId, scope);
   }
 
-  // ── Retry ──
   @Post("retry/preview")
   @ApiOperation({
     summary:
@@ -187,7 +184,6 @@ export class SenderFailedController {
     return this.failed.scheduleRetry(userId, dto.scope, dto.scheduledAt);
   }
 
-  // ── Table & drawer ──
   @Get()
   @ApiOperation({
     summary: "Failed Wallets table",

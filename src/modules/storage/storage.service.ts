@@ -41,9 +41,6 @@ export class StorageService {
       "S3_BUCKET",
       "web3broadcast-media",
     );
-    // The client uses path-style addressing, which appends the bucket itself. If the configured
-    // endpoint already ends with the bucket (e.g. .../web3broadcast-media), strip it, otherwise
-    // requests go to .../bucket/bucket/... and fail with 400.
     this.endpoint = this.normalizeEndpoint(
       this.configService.get<string>("S3_ENDPOINT", ""),
       this.bucketName,
@@ -180,11 +177,6 @@ export class StorageService {
     await this.getClient().send(command);
   }
 
-  /**
-   * Public URL of a stored file. With CDN_BASE_URL set (the bucket's public r2.dev address or a
-   * custom domain, which already points at the bucket root) it is `<CDN_BASE_URL>/<key>`.
-   * Otherwise it falls back to the S3 API address, which is NOT publicly readable on R2.
-   */
   /** Base that stored keys are served from, or null when no public domain is configured. */
   getPublicBaseUrl(): string | null {
     return this.cdnBaseUrl || null;

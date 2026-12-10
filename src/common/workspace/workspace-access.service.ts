@@ -39,11 +39,6 @@ const ADMIN_ONLY = [
   "project-owner/project/online",
 ];
 
-/**
- * Lets a team member act inside the project owner's workspace. Roles:
- * VIEWER reads only; EDITOR can also create and edit, but not delete or publish the project profile;
- * ADMIN can do everything for content. Ownership, team and transfer actions stay with the owner.
- */
 @Injectable()
 export class WorkspaceAccessService {
   constructor(private prisma: PrismaService) {}
@@ -68,10 +63,6 @@ export class WorkspaceAccessService {
     return route === prefix || route.startsWith(`${prefix}/`);
   }
 
-  /**
-   * Resolves a workspace request. Returns null when the route isn't workspace-aware (the caller then
-   * acts as themselves), throws when the person has no access or the role doesn't allow the action.
-   */
   async resolve(
     userId: string,
     ownerId: string,

@@ -1,12 +1,3 @@
-/**
- * Message formatting. People type a small markdown subset; the server turns it into safe HTML
- * so every client renders it the same way.
- *
- *   **bold**   _italic_ / *italic*   `code`   [label](https://link)   https://bare.link   line breaks
- *
- * Everything is HTML-escaped first, so there is no way to inject markup. Links must be http(s) or
- * mailto and are opened with rel="noopener noreferrer nofollow".
- */
 const ESC: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",

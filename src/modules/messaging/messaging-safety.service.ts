@@ -31,8 +31,6 @@ export class MessagingSafetyService {
     private notifications: NotificationsService,
   ) {}
 
-  // ─── Blocks ───────────────────────────────────────────────────────────────
-
   async isBlockedEitherWay(a: string, b: string): Promise<boolean> {
     const row = await this.prisma.userBlock.findFirst({
       where: {
@@ -116,8 +114,6 @@ export class MessagingSafetyService {
     }));
   }
 
-  // ─── Who may be messaged ──────────────────────────────────────────────────
-
   /** True when the viewer owns something the other person took part in (applicant, attendee, ...). */
   async isMyContact(viewerId: string, targetId: string): Promise<boolean> {
     const [job, amb, air, ev] = await Promise.all([
@@ -141,10 +137,6 @@ export class MessagingSafetyService {
     return !!(job || amb || air || ev);
   }
 
-  /**
-   * Of these people, who the sender may start a conversation with: active accounts with a public profile,
-   * people they already talk to, and their own applicants / attendees / participants. Blocks apply both ways.
-   */
   async messageable(senderId: string, ids: string[]): Promise<string[]> {
     const blocked = await this.blockedEitherWay(senderId);
     const users = await this.prisma.user.findMany({
@@ -182,8 +174,6 @@ export class MessagingSafetyService {
     }
     return out;
   }
-
-  // ─── Sending rules ────────────────────────────────────────────────────────
 
   async assertNotRestricted(userId: string) {
     const u = await this.prisma.user.findUnique({
@@ -230,8 +220,6 @@ export class MessagingSafetyService {
       }
     }
   }
-
-  // ─── Reports ──────────────────────────────────────────────────────────────
 
   async report(reporterId: string, dto: ReportUserDto) {
     if (dto.userId === reporterId)
@@ -478,8 +466,6 @@ export class MessagingSafetyService {
       restrictedUntil,
     };
   }
-
-  // ─── Retention ────────────────────────────────────────────────────────────
 
   /** Old versions of edited or deleted messages are only kept for a limited time. */
   @Cron(CronExpression.EVERY_DAY_AT_4AM, { name: "message-edit-retention" })

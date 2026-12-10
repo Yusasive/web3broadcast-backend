@@ -27,8 +27,6 @@ export class MessagingGroupsService {
     private notifications: NotificationsService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private async groupFor(conversationId: string, userId: string) {
     const conv = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
@@ -74,8 +72,6 @@ export class MessagingGroupsService {
       system: true,
     });
   }
-
-  // ─── Create ───────────────────────────────────────────────────────────────
 
   async create(userId: string, dto: CreateGroupDto) {
     await this.safety.assertNotRestricted(userId);
@@ -143,8 +139,6 @@ export class MessagingGroupsService {
       skipped: ids.filter((i) => !allowed.includes(i)),
     };
   }
-
-  // ─── Members ──────────────────────────────────────────────────────────────
 
   async members(conversationId: string, userId: string) {
     const { conv } = await this.groupFor(conversationId, userId);

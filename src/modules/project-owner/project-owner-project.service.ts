@@ -35,8 +35,6 @@ export class ProjectOwnerProjectService {
     private profiles: ProjectProfileService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private async load(userId: string, role: string, projectId?: string) {
     const project = await this.prisma.project.findFirst({
       where: projectId
@@ -193,13 +191,9 @@ export class ProjectOwnerProjectService {
     });
   }
 
-  // ─── Read ─────────────────────────────────────────────────────────────────
-
   async get(userId: string, role: string, projectId?: string) {
     return this.view(await this.load(userId, role, projectId));
   }
-
-  // ─── Create / update ──────────────────────────────────────────────────────
 
   async create(userId: string, dto: UpsertProjectDto) {
     const status = (dto.status as PostStatus) ?? PostStatus.DRAFT;
@@ -341,8 +335,6 @@ export class ProjectOwnerProjectService {
     await this.redis.delPattern("projects:*");
     return this.get(userId, role, p.id);
   }
-
-  // ─── List sections (replace-all) ──────────────────────────────────────────
 
   private async replacePeople(
     kind: "team" | "investors",

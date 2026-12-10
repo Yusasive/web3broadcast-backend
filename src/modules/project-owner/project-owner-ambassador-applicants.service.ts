@@ -53,8 +53,6 @@ export class ProjectOwnerAmbassadorApplicantsService {
     private email: EmailService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private view(status: string, withdrawnAt?: Date | null) {
     return (
       STATUS_VIEW[withdrawnAt ? "withdrawn" : status] ?? {
@@ -211,8 +209,6 @@ export class ProjectOwnerAmbassadorApplicantsService {
     return app;
   }
 
-  // ─── Page ─────────────────────────────────────────────────────────────────
-
   async overview(userId: string, q: AmbassadorApplicantsQueryDto) {
     // Stats and tabs follow the search; coverage ignores the region filter so the tiles stay stable.
     const statsBase = this.baseWhere(
@@ -346,8 +342,6 @@ export class ProjectOwnerAmbassadorApplicantsService {
     };
   }
 
-  // ─── Drawer ───────────────────────────────────────────────────────────────
-
   async detail(id: string, userId: string, markRead = true) {
     const a = await this.owned(id, userId);
     if (markRead && !a.viewedAt) {
@@ -479,8 +473,6 @@ export class ProjectOwnerAmbassadorApplicantsService {
     return { id: note.id, body: note.body, createdAt: note.createdAt };
   }
 
-  // ─── Status ───────────────────────────────────────────────────────────────
-
   async setStatus(
     id: string,
     userId: string,
@@ -570,8 +562,6 @@ export class ProjectOwnerAmbassadorApplicantsService {
     });
     return { updated: count };
   }
-
-  // ─── Message, email, export ───────────────────────────────────────────────
 
   async message(userId: string, applicationIds: string[], message: string) {
     const apps = await this.prisma.ambassadorApplication.findMany({

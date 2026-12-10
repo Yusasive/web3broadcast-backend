@@ -161,10 +161,6 @@ export class ProjectOwnerController {
     private readonly applicantDetailService: ProjectOwnerApplicantDetailService,
   ) {}
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // OVERVIEW
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("dashboard/overview")
   @ApiOperation({
     summary: "Project owner dashboard overview",
@@ -205,10 +201,6 @@ export class ProjectOwnerController {
     return this.dashboardService.applyForVerification(userId, dto.note);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ARTICLES
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("articles")
   @ApiOperation({
     summary: "List project owner's articles",
@@ -228,11 +220,6 @@ export class ProjectOwnerController {
   ) {
     return this.articlesService.getArticles(userId, query);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AIRDROPS
-  // Create / edit / delete use POST, PATCH and DELETE /airdrops (shared).
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("airdrops")
   @ApiOperation({
@@ -345,12 +332,6 @@ export class ProjectOwnerController {
       dto.message,
     );
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AMBASSADOR PROGRAMS
-  // Create / edit / delete use POST, PATCH and DELETE /ambassador-programs (shared).
-  // Applicant review uses /ambassador-programs/:id/applications.
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("ambassador-programs")
   @ApiOperation({
@@ -513,13 +494,6 @@ export class ProjectOwnerController {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // JOB LISTINGS
-  // Create / edit / delete use POST, PATCH and DELETE /jobs (shared).
-  // Hiring-pipeline actions use /project-owner/applications/jobs/:id/*.
-  // CSV export: GET /project-owner/jobs/applicants/export?jobId=
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("job-listings")
   @ApiOperation({
     summary: "Job Listings",
@@ -611,12 +585,6 @@ export class ProjectOwnerController {
   ) {
     return this.jobsService.duplicate(id, user.sub, user.role);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // EVENTS
-  // Events are articles with type EVENT plus an event profile. Create/update
-  // them here (the wizard). Public registration is POST /articles/:id/register.
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("events")
   @ApiOperation({
@@ -792,11 +760,6 @@ export class ProjectOwnerController {
     return this.eventsService.duplicate(id, user.sub, user.role);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ATTENDEES (across all of your events)
-  // "Check-in mode" is a UI mode; the check-in endpoints below are always available.
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("attendees")
   @ApiOperation({
     summary: "Attendees page",
@@ -893,8 +856,6 @@ export class ProjectOwnerController {
       dto.status,
     );
   }
-
-  // ── Invite Attendees modal ──────────────────────────────────────────────────
 
   @Get("events/:id/invite-link")
   @ApiOperation({
@@ -1064,12 +1025,6 @@ export class ProjectOwnerController {
       dto.body,
     );
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PROJECT PROFILE
-  // Owner view of the profile. The public page is GET /projects/profile/:slug.
-  // Every route takes an optional ?projectId= (default: your first project).
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("project")
   @ApiOperation({
@@ -1348,10 +1303,6 @@ export class ProjectOwnerController {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AMBASSADOR APPLICANTS (across all of your programs)
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("ambassador-applicants/overview")
   @ApiOperation({
     summary:
@@ -1496,10 +1447,6 @@ export class ProjectOwnerController {
   ) {
     return this.ambassadorApplicants.addNote(id, userId, dto.body);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // AIRDROP PARTICIPANTS (across all of your campaigns)
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("airdrop-participants/overview")
   @ApiOperation({
@@ -1737,11 +1684,6 @@ export class ProjectOwnerController {
     return this.airdropParticipants.remind(id, userId);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // TEAM (access to the dashboard)
-  // Only the project owner can manage the team. Invite with POST project/team-invites.
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("team")
   @ApiOperation({
     summary: "Team members and their roles",
@@ -1776,10 +1718,6 @@ export class ProjectOwnerController {
   ) {
     return this.team.remove(userId, memberId, q.projectId);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // APPLICATIONS
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("applications")
   @ApiOperation({
@@ -1867,10 +1805,6 @@ export class ProjectOwnerController {
       dto,
     );
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // JOB APPLICANT DETAIL
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("applications/jobs/:id")
   @ApiOperation({
@@ -1992,10 +1926,6 @@ export class ProjectOwnerController {
     return this.applicantDetailService.listHistory(appId, userId);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // JOB APPLICANTS
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("jobs/applicants/overview")
   @ApiOperation({
     summary: "Job applicants dashboard overview",
@@ -2087,10 +2017,6 @@ export class ProjectOwnerController {
   ) {
     return this.jobApplicantsService.emailApplicants(userId, dto);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // COMMENTS MODERATION
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("comments")
   @ApiOperation({

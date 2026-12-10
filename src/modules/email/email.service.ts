@@ -185,8 +185,6 @@ export class EmailService {
       this.logger.error(
         `Failed to queue email: template=${template} to=${to}. Error: ${error.message}`,
       );
-      // We don't re-throw here to prevent hanging the HTTP response.
-      // The user will still get a response, even if the email fails to queue.
     }
   }
 }

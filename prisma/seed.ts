@@ -4,8 +4,6 @@ import { randomBytes, randomInt } from "crypto";
 
 const prisma = new PrismaClient();
 
-// Hard-coded demo passwords are only used against a local database. Anywhere else each
-// account gets a random password (or SEED_<ROLE>_PASSWORD if you set one), printed once at the end.
 const isLocalDb = /@(localhost|127\.0\.0\.1|\[::1\])(:|\/)/.test(
   process.env.DATABASE_URL ?? "",
 );
@@ -40,7 +38,6 @@ async function main() {
     ),
   );
 
-  // ── Admin User ──
   const adminPasswordHash = await bcrypt.hash(pw("ADMIN", "Admin@1234"), 12);
   const admin = await prisma.user.upsert({
     where: { email: "admin@web3broadcast.com" },
@@ -64,7 +61,6 @@ async function main() {
   });
   console.log(`✅ Admin user: ${admin.email}`);
 
-  // ── Sample Publisher ──
   const publisherHash = await bcrypt.hash(
     pw("PUBLISHER", "Publisher@1234"),
     12,
@@ -91,7 +87,6 @@ async function main() {
   });
   console.log(`✅ Publisher: ${publisher.email}`);
 
-  // ── Sample Project Owner ──
   const ownerHash = await bcrypt.hash(
     pw("PROJECT_OWNER", "ProjectOwner@1234"),
     12,
@@ -119,7 +114,6 @@ async function main() {
   });
   console.log(`✅ Project Owner: ${projectOwner.email}`);
 
-  // ── Sample Individual ──
   const individualHash = await bcrypt.hash(
     pw("INDIVIDUAL", "Individual@1234"),
     12,
@@ -146,7 +140,6 @@ async function main() {
   });
   console.log(`✅ Individual: ${individual.email}`);
 
-  // ── Sample Researcher ──
   const researcherHash = await bcrypt.hash(
     pw("RESEARCHER", "Researcher@1234"),
     12,
@@ -173,8 +166,6 @@ async function main() {
   });
   console.log(`✅ Researcher: ${researcher.email}`);
 
-  // ── Role details ──
-  // Profile fields for every role (only filled where still empty, so re-runs never overwrite edits).
   const roleProfiles: Array<{
     userId: string;
     country: string;
@@ -261,7 +252,6 @@ async function main() {
   });
   console.log("✅ Project owner's project");
 
-  // ── Article Categories ──
   const categories = [
     { name: "DeFi", slug: "defi" },
     { name: "NFTs", slug: "nfts" },
@@ -290,7 +280,6 @@ async function main() {
   }
   console.log(`✅ Created ${categories.length} article categories`);
 
-  // ── Job Categories ──
   const jobCategories = [
     { name: "Engineering", slug: "engineering" },
     { name: "Design", slug: "design" },
@@ -310,7 +299,6 @@ async function main() {
   }
   console.log(`✅ Created ${jobCategories.length} job categories`);
 
-  // ── Static Pages ──
   const pages = [
     {
       slug: "about",
@@ -353,7 +341,6 @@ async function main() {
   }
   console.log(`✅ Created ${pages.length} static pages`);
 
-  // ── Feature Flags ──
   const flags = [
     {
       key: "maintenance_mode",
@@ -391,7 +378,6 @@ async function main() {
   }
   console.log(`✅ Created ${flags.length} feature flags`);
 
-  // ── Languages ──
   const languages = [
     {
       code: "en-US",

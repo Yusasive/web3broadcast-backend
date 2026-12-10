@@ -250,7 +250,6 @@ export class ProjectOwnerDashboardService {
 
     const extras = await this._loadExtras(userId);
 
-    // ─── Recent Messages ──────────────────────────────────────────────────────
     const conversationIds = recentConversations.map((c) => c.conversationId);
     // Unread counts come from each person's read position, so group chats are included.
     const unreadByConversation = await this.messaging.unreadByConversation(
@@ -278,7 +277,6 @@ export class ProjectOwnerDashboardService {
       };
     });
 
-    // ─── Recent Posts & Publish ───────────────────────────────────────────────
     const recentPostsFormatted = recentPosts.map((a) => ({
       id: a.id,
       title: a.title,
@@ -295,7 +293,6 @@ export class ProjectOwnerDashboardService {
       commentsCount: a._count.comments,
     }));
 
-    // ─── Recent Activity ──────────────────────────────────────────────────────
     const recentActivity = [
       ...recentJobApps.map((a) => ({
         id: a.id,
@@ -363,7 +360,6 @@ export class ProjectOwnerDashboardService {
       )
       .slice(0, 10);
 
-    // ─── Active Listings ──────────────────────────────────────────────────────
     const activeListings = [
       ...activeJobs.map((j) => ({
         id: j.id,
@@ -435,7 +431,6 @@ export class ProjectOwnerDashboardService {
         new Date(a.publishedAt ?? 0).getTime(),
     );
 
-    // ─── Last Applicants ──────────────────────────────────────────────────────
     const lastApplicants = [
       ...recentJobApps.map((a) => ({
         id: a.id,
@@ -474,7 +469,6 @@ export class ProjectOwnerDashboardService {
       )
       .slice(0, 8);
 
-    // ─── Program Progress ─────────────────────────────────────────────────────
     const programProgressFormatted = programProgress.map((p) => ({
       type: "AMBASSADOR" as const,
       id: p.id,
@@ -684,8 +678,6 @@ export class ProjectOwnerDashboardService {
       })),
     };
   }
-
-  // ─── Verification ────────────────────────────────────────────────────────
 
   async getVerificationStatus(userId: string) {
     const [user, latest] = await Promise.all([

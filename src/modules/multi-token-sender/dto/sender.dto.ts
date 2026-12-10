@@ -407,8 +407,6 @@ export class ReportTransactionDto {
   failures?: WalletFailureDto[];
 }
 
-// ─── Upload Wallets (staging lists) ──────────────────────────────────────────
-
 export const WALLET_ENTRY_STATUSES = ["VALID", "DUPLICATE", "INVALID"] as const;
 
 export class CreateWalletUploadDto {
@@ -605,8 +603,6 @@ export class UseUploadDto {
   tokenSymbol?: string;
 }
 
-// ─── Transaction History ─────────────────────────────────────────────────────
-
 export const HISTORY_TABS = ["ALL", "COMPLETED", "PENDING", "FAILED"] as const;
 export const HISTORY_RANGES = ["ALL", "7D", "30D", "90D"] as const;
 
@@ -721,8 +717,6 @@ export class HistoryRecipientsQueryDto {
   @Max(200)
   limit?: number;
 }
-
-// ─── Failed Transactions ─────────────────────────────────────────────────────
 
 export const FAILURE_CATEGORY_VALUES = [
   "GAS_LIMIT",
@@ -885,8 +879,6 @@ export class FailedGasQueryDto {
   @IsIn(SENDER_CHAIN_KEYS)
   chain?: string;
 }
-
-// ─── Analytics ───────────────────────────────────────────────────────────────
 
 export const ANALYTICS_RANGES = ["7D", "30D", "90D", "ALL"] as const;
 

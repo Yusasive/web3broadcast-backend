@@ -40,8 +40,6 @@ export class ProjectOwnerInvitesService {
     private config: ConfigService,
   ) {}
 
-  // ─── URLs ─────────────────────────────────────────────────────────────────
-
   private registerUrl(slug: string, params: Record<string, string> = {}) {
     const q = new URLSearchParams(params).toString();
     return `${this.events.frontendUrl()}/events/${slug}/register${q ? `?${q}` : ""}`;
@@ -68,8 +66,6 @@ export class ProjectOwnerInvitesService {
       throw new BadRequestException("This event has already ended");
     }
   }
-
-  // ─── Share link tab ───────────────────────────────────────────────────────
 
   async linkInfo(eventId: string, userId: string, role: string) {
     const e = await this.events.requireOrganiser(eventId, userId, role);
@@ -155,8 +151,6 @@ export class ProjectOwnerInvitesService {
       filename: `${e.slug}${tierId ? "-tier" : ""}-qr.png`,
     };
   }
-
-  // ─── Email invites tab ────────────────────────────────────────────────────
 
   async emailInvites(
     eventId: string,
@@ -321,8 +315,6 @@ export class ProjectOwnerInvitesService {
       })),
     };
   }
-
-  // ─── Directory tab ────────────────────────────────────────────────────────
 
   private termFilter(terms: string[]): Prisma.UserProfileWhereInput[] {
     return terms.flatMap((t) => [

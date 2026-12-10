@@ -299,8 +299,6 @@ export class AirdropsService {
     );
     assertOwner(airdrop.ownerId, userId, userRole);
 
-    // Only enforce launch readiness when moving into a live/scheduled state,
-    // so older campaigns can still be edited.
     if (
       data.status &&
       data.status !== airdrop.status &&
@@ -462,8 +460,6 @@ export class AirdropsService {
       if (referrer && referrer.userId !== userId) referredById = referrer.id;
     }
 
-    // Capacity is checked in the same transaction as the insert so concurrent
-    // entries cannot overshoot the limit.
     const participant = await this.prisma.$transaction(async (tx) => {
       if (airdrop.maxParticipants && airdrop.autoCloseWhenFull) {
         const count = await tx.airdropParticipant.count({

@@ -263,8 +263,6 @@ export class JobsController {
     return this.shareService.forJob(job);
   }
 
-  // ─── Individual: my applications ──────────────────────────────────────────
-
   @Get("applications/my")
   @Auth()
   @ApiOperation({

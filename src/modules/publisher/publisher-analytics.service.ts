@@ -7,8 +7,6 @@ type Period = "7d" | "30d" | "90d" | "12m";
 export class PublisherAnalyticsService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── KPI Overview ────────────────────────────────────────────────────────────
-
   async getOverview(userId: string, period: Period = "30d") {
     const { current, previous } = this._dateRanges(period);
 
@@ -123,8 +121,6 @@ export class PublisherAnalyticsService {
     };
   }
 
-  // ─── Reads Over Time (daily chart data) ──────────────────────────────────────
-
   async getReadsOverTime(userId: string, period: Period = "30d") {
     const { current } = this._dateRanges(period);
     const articleIds = await this._publisherArticleIds(userId);
@@ -155,8 +151,6 @@ export class PublisherAnalyticsService {
 
     return { data };
   }
-
-  // ─── Content Insights (per-article breakdown) ────────────────────────────────
 
   async getContentInsights(userId: string, period: Period = "30d") {
     const { current } = this._dateRanges(period);
@@ -223,8 +217,6 @@ export class PublisherAnalyticsService {
     };
   }
 
-  // ─── Engagement Breakdown ────────────────────────────────────────────────────
-
   async getEngagementBreakdown(userId: string, period: Period = "30d") {
     const { current, previous } = this._dateRanges(period);
     const articleIds = await this._publisherArticleIds(userId);
@@ -283,8 +275,6 @@ export class PublisherAnalyticsService {
     };
   }
 
-  // ─── Top Articles ─────────────────────────────────────────────────────────────
-
   async getTopArticles(userId: string, period: Period = "30d") {
     const { current } = this._dateRanges(period);
     const articleIds = await this._publisherArticleIds(userId);
@@ -326,8 +316,6 @@ export class PublisherAnalyticsService {
     };
   }
 
-  // ─── Content Insights Summary (computed text tips) ───────────────────────────
-
   async getInsightsSummary(userId: string) {
     const articleIds = await this._publisherArticleIds(userId);
 
@@ -348,7 +336,6 @@ export class PublisherAnalyticsService {
     const overallAvg =
       articles.reduce((s, a) => s + a.viewCount, 0) / articles.length;
 
-    // ── Best-performing category vs. the rest ──
     const byCategory = new Map<string, number[]>();
     articles.forEach((a) => {
       if (!a.category?.name) return;
@@ -378,7 +365,6 @@ export class PublisherAnalyticsService {
       }
     }
 
-    // ── Best-performing publish day-of-week ──
     const DAY_NAMES = [
       "Sunday",
       "Monday",
@@ -417,8 +403,6 @@ export class PublisherAnalyticsService {
 
     return { insights };
   }
-
-  // ─── Private helpers ─────────────────────────────────────────────────────────
 
   private async _publisherArticleIds(userId: string): Promise<string[]> {
     const articles = await this.prisma.article.findMany({

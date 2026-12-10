@@ -82,8 +82,6 @@ export class ProjectProfileService {
 
   static readonly include = PROFILE_INCLUDE;
 
-  // ─── URLs ─────────────────────────────────────────────────────────────────
-
   publicUrl(slug: string) {
     const base = this.config
       .get<string>("FRONTEND_URL", "http://localhost:5173")
@@ -141,8 +139,6 @@ export class ProjectProfileService {
       }));
   }
 
-  // ─── Loading & access ─────────────────────────────────────────────────────
-
   async loadBySlug(slug: string) {
     const project = await this.prisma.project.findFirst({
       where: { slug, deletedAt: null },
@@ -194,8 +190,6 @@ export class ProjectProfileService {
       }),
     ]);
   }
-
-  // ─── Build ────────────────────────────────────────────────────────────────
 
   private pct(current?: number | null, past?: number | null): number | null {
     if (current == null || past == null || past === 0) return null;
@@ -451,8 +445,6 @@ export class ProjectProfileService {
       },
     };
 
-    // What the owner chose not to show publicly is removed from the public view
-    // (the owner dashboard always gets everything).
     if (!opts.owner) {
       if (!p.showTeam) profile.team = [];
       if (!p.showTokenomics) {
@@ -483,8 +475,6 @@ export class ProjectProfileService {
     }
     return profile;
   }
-
-  // ─── Completeness ─────────────────────────────────────────────────────────
 
   completeness(p: ProjectForProfile) {
     const social = Object.values(
@@ -614,8 +604,6 @@ export class ProjectProfileService {
       events,
     };
   }
-
-  // ─── Feed, tabs, similar ──────────────────────────────────────────────────
 
   async feed(slug: string, viewer?: { id?: string; role?: string }) {
     const project = await this.loadBySlug(slug);
@@ -941,8 +929,6 @@ export class ProjectProfileService {
       tagline: r.tagline,
     }));
   }
-
-  // ─── Viewer actions ───────────────────────────────────────────────────────
 
   private async publicProject(id: string) {
     const project = await this.prisma.project.findFirst({

@@ -94,8 +94,6 @@ export class DashboardService {
     return this._buildActivityFeed(userId, { filter, page, limit });
   }
 
-  // ─── Private helpers ────────────────────────────────────────────────────────
-
   private async _buildActivityFeed(
     userId: string,
     opts: { filter?: string; page?: number; limit?: number },

@@ -141,8 +141,6 @@ export class WinnersService {
     };
   }
 
-  // ─── left list ───────────────────────────────────────────────────────────────
-
   async list(userId: string) {
     const qs = await this.prisma.form.findMany({
       where: { ownerId: userId, type: "QUIZ", deletedAt: null },
@@ -180,8 +178,6 @@ export class WinnersService {
       }),
     };
   }
-
-  // ─── editor ──────────────────────────────────────────────────────────────────
 
   async state(userId: string, id: string, patch?: WinnersConfigDto) {
     const f = await this.quiz(userId, id);
@@ -263,8 +259,6 @@ export class WinnersService {
     });
     return this.state(userId, id);
   }
-
-  // ─── publish ─────────────────────────────────────────────────────────────────
 
   async publish(userId: string, id: string, dto?: WinnersConfigDto) {
     const f = await this.quiz(userId, id);
@@ -368,10 +362,6 @@ export class WinnersService {
     };
   }
 
-  /**
-   * One click from published winners to a Multi Token Sender draft (wallet + amount per winner).
-   * When that distribution is sent, the winners' payout status flips to Paid automatically.
-   */
   async createPayout(userId: string, id: string, dto: WinnersPayoutDto) {
     const f = await this.quiz(userId, id);
     if (!f.winnersPublishedAt)
@@ -456,8 +446,6 @@ export class WinnersService {
     return { published: false };
   }
 
-  // ─── public page ─────────────────────────────────────────────────────────────
-
   /** Public winners page; names/country/score/reward follow the display settings. */
   async publicPage(slug: string) {
     const f = await this.prisma.form.findFirst({
@@ -479,8 +467,6 @@ export class WinnersService {
       ...this.view(c.title, c.intro, rows, c.display),
     };
   }
-
-  // ─── export ──────────────────────────────────────────────────────────────────
 
   async export(userId: string, id: string, format: "csv" | "json" | "pdf") {
     const s = await this.state(userId, id);

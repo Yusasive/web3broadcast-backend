@@ -185,10 +185,6 @@ export class SenderWalletService {
       : null;
   }
 
-  /**
-   * Receipt lookup for "Check Status". Returns null when the chain cannot be checked
-   * (no RPC configured, non-EVM chain, or RPC error), PENDING when not yet mined.
-   */
   async getReceipt(
     chainKey: string,
     txHash: string,
@@ -235,10 +231,6 @@ export class SenderWalletService {
     }
   }
 
-  /**
-   * "Gas Health" panel and retry cost estimates. Everything is null without SENDER_RPC_<CHAIN>
-   * (or for non-EVM chains); the congestion level is a heuristic based on per-chain gwei thresholds.
-   */
   async getGasInfo(userId: string, chainKey: string, wallets: number) {
     const chain = chainByKey(chainKey);
     const out = {

@@ -140,8 +140,6 @@ export class MessagingController {
     );
   }
 
-  // ─── Compose ────────────────────────────────────────────────────────────────
-
   @Get("compose/recipients")
   @ApiOperation({
     summary: "Search recipient contexts for composing",
@@ -218,8 +216,6 @@ export class MessagingController {
       attachments,
     );
   }
-
-  // ─── Drafts ──────────────────────────────────────────────────────────────────
 
   @Post("drafts")
   @ApiOperation({

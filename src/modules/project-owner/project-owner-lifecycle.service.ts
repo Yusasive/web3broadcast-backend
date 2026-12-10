@@ -37,8 +37,6 @@ export class ProjectOwnerLifecycleService {
     private config: ConfigService,
   ) {}
 
-  // ─── shared ───────────────────────────────────────────────────────────────
-
   private frontend() {
     return this.config
       .get<string>("FRONTEND_URL", "http://localhost:5173")
@@ -107,8 +105,6 @@ export class ProjectOwnerLifecycleService {
       );
     }
   }
-
-  // ─── Transfer ownership ───────────────────────────────────────────────────
 
   async initiateTransfer(
     userId: string,
@@ -485,8 +481,6 @@ export class ProjectOwnerLifecycleService {
     };
   }
 
-  // ─── Delete / restore ─────────────────────────────────────────────────────
-
   /** What "delete everything" would remove, for the warning dialog. */
   async deletionPreview(userId: string, role: string, projectId?: string) {
     const p = await this.ownedProject(userId, role, projectId);
@@ -726,8 +720,6 @@ export class ProjectOwnerLifecycleService {
       }
     }
   }
-
-  // ─── Team invitations ─────────────────────────────────────────────────────
 
   async inviteTeamMember(
     userId: string,
@@ -1065,8 +1057,6 @@ export class ProjectOwnerLifecycleService {
       })),
     };
   }
-
-  // ─── Expiry ───────────────────────────────────────────────────────────────
 
   private async expireStale() {
     const now = new Date();

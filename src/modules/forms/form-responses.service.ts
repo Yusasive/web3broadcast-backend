@@ -118,8 +118,6 @@ export class FormResponsesService {
       : (name ?? wallet ?? "Anonymous");
   }
 
-  // ─── left panel ──────────────────────────────────────────────────────────────
-
   async forms(userId: string, search?: string) {
     const s = search?.trim();
     const forms = await this.prisma.form.findMany({
@@ -154,8 +152,6 @@ export class FormResponsesService {
       }),
     };
   }
-
-  // ─── header + stats ──────────────────────────────────────────────────────────
 
   async summary(userId: string, formId: string) {
     const f = await this.ownedForm(userId, formId);
@@ -246,8 +242,6 @@ export class FormResponsesService {
             : ["COMPLETED"];
     return o.map((k) => ({ key: k, label: STATUS_LABEL[k] }));
   }
-
-  // ─── table ───────────────────────────────────────────────────────────────────
 
   private async where(
     f: Form,
@@ -374,8 +368,6 @@ export class FormResponsesService {
     };
   }
 
-  // ─── drawer ──────────────────────────────────────────────────────────────────
-
   async detail(userId: string, id: string) {
     const r = await this.ownedResponse(userId, id);
     const f = r.form;
@@ -431,8 +423,6 @@ export class FormResponsesService {
     };
   }
 
-  // ─── bounty review ───────────────────────────────────────────────────────────
-
   async review(userId: string, id: string, dto: ReviewResponseDto) {
     const r = await this.ownedResponse(userId, id);
     if (r.form.type !== "BOUNTY")
@@ -486,8 +476,6 @@ export class FormResponsesService {
     });
     return this.detail(userId, id);
   }
-
-  // ─── export ──────────────────────────────────────────────────────────────────
 
   private cell(v: unknown) {
     return Array.isArray(v)

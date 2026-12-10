@@ -62,10 +62,6 @@ export class ResearchController {
     private readonly careerService: ResearcherCareerService,
   ) {}
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // RESEARCHER DASHBOARD
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("overview")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
@@ -107,10 +103,6 @@ export class ResearchController {
     return this.dashboardService.getOverview(userId);
   }
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // RESEARCH LIBRARY (private — my papers)
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("library")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
@@ -141,10 +133,6 @@ export class ResearchController {
     return this.libraryService.getMyPapers(userId, query);
   }
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // PAPERS — PUBLIC
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("papers")
   @Public()
   @ApiOperation({
@@ -170,10 +158,6 @@ export class ResearchController {
   async findOnePaper(@Param("id") id: string) {
     return this.researchService.findOnePaper(id);
   }
-
-  // ══════════════════════════════════════════════════════════════════════════════
-  // PAPERS — UPLOAD / MANAGE
-  // ══════════════════════════════════════════════════════════════════════════════
 
   @Post("papers")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
@@ -222,8 +206,6 @@ export class ResearchController {
   async removePaper(@Param("id") id: string, @CurrentUser() user: JwtPayload) {
     return this.libraryService.deletePaper(id, user.sub, user.role);
   }
-
-  // ─── Paper Versions ──────────────────────────────────────────────────────────
 
   @Post("papers/:id/versions")
   @Auth()
@@ -278,10 +260,6 @@ export class ResearchController {
     return this.libraryService.recordDownload(id);
   }
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // RESEARCHER PUBLIC PROFILE
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("researchers/:id")
   @Public()
   @ApiOperation({
@@ -313,10 +291,6 @@ export class ResearchController {
   async updateProfile(@CurrentUser("sub") userId: string, @Body() data: any) {
     return this.researchService.updateResearcherProfile(userId, data);
   }
-
-  // ══════════════════════════════════════════════════════════════════════════════
-  // ACADEMIC HISTORY — EDUCATION
-  // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/education")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
@@ -368,10 +342,6 @@ export class ResearchController {
     return this.academicService.deleteEducation(userId, id);
   }
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // ACADEMIC HISTORY — AWARDS
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("academic/awards")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({ summary: "List my awards" })
@@ -421,10 +391,6 @@ export class ResearchController {
   ) {
     return this.academicService.deleteAward(userId, id);
   }
-
-  // ══════════════════════════════════════════════════════════════════════════════
-  // ACADEMIC HISTORY — LINKED INSTITUTIONS
-  // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("academic/institutions")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
@@ -487,10 +453,6 @@ export class ResearchController {
     return this.academicService.removeLinkedInstitution(userId, id);
   }
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  // ACADEMIC HISTORY — GRANTS (private — never publicly exposed)
-  // ══════════════════════════════════════════════════════════════════════════════
-
   @Get("academic/grants")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)
   @ApiOperation({
@@ -545,10 +507,6 @@ export class ResearchController {
   ) {
     return this.academicService.deleteGrant(userId, id);
   }
-
-  // ══════════════════════════════════════════════════════════════════════════════
-  // PROFESSIONAL HISTORY — CAREER ROADMAP
-  // ══════════════════════════════════════════════════════════════════════════════
 
   @Get("career")
   @Auth(UserRole.RESEARCHER, UserRole.ADMIN)

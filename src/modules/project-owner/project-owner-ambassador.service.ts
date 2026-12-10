@@ -45,8 +45,6 @@ export class ProjectOwnerAmbassadorService {
     private messaging: MessagingService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private tier(points: number): string {
     return TIERS.find((t) => points >= t.min)?.name ?? "Active";
   }
@@ -150,8 +148,6 @@ export class ProjectOwnerAmbassadorService {
     return program;
   }
 
-  // ─── My Programs ──────────────────────────────────────────────────────────
-
   async list(userId: string, query: MyProgramsQueryDto) {
     const { search, status, sort = "newest", page = 1, limit = 12 } = query;
 
@@ -250,8 +246,6 @@ export class ProjectOwnerAmbassadorService {
     };
   }
 
-  // ─── Leaderboard ──────────────────────────────────────────────────────────
-
   async leaderboard(userId: string, query: LeaderboardQueryDto) {
     const { period = "month", page = 1, limit = 12, programId } = query;
     const since =
@@ -327,8 +321,6 @@ export class ProjectOwnerAmbassadorService {
       },
     };
   }
-
-  // ─── Details drawer ───────────────────────────────────────────────────────
 
   async details(id: string, userId: string, role: string) {
     const p = await this.getOwned(id, userId, role);
@@ -502,8 +494,6 @@ export class ProjectOwnerAmbassadorService {
       ],
     };
   }
-
-  // ─── Actions ──────────────────────────────────────────────────────────────
 
   async close(id: string, userId: string, role: string) {
     const p = await this.getOwned(id, userId, role);

@@ -271,8 +271,6 @@ export class ProjectsService {
     return paginate(items, total, query);
   }
 
-  // ─── Team Members ───────────────────────────────────────────────────────────
-
   async addTeamMember(
     projectId: string,
     userId: string,
@@ -331,8 +329,6 @@ export class ProjectsService {
     await this.prisma.projectTeamMember.delete({ where: { id: memberId } });
     return { message: "Team member removed" };
   }
-
-  // ─── Investors ───────────────────────────────────────────────────────────────
 
   async addInvestor(
     projectId: string,

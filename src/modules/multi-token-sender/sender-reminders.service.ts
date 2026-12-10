@@ -3,10 +3,6 @@ import { Cron, CronExpression } from "@nestjs/schedule";
 import { PrismaService } from "../../prisma/prisma.service";
 import { NotificationsService } from "../notifications/notifications.service";
 
-/**
- * The browser wallet signs every transfer, so nothing can be sent server-side. For scheduled
- * distributions and scheduled retries the server instead reminds the owner when the time arrives.
- */
 @Injectable()
 export class SenderRemindersService {
   private readonly logger = new Logger(SenderRemindersService.name);

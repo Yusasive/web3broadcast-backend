@@ -333,8 +333,6 @@ export class AmbassadorController {
     return this.shareService.forAmbassador(program);
   }
 
-  // ─── Individual: my applications ──────────────────────────────────────────
-
   @Get("applications/my")
   @Auth()
   @ApiOperation({

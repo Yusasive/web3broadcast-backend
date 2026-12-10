@@ -153,8 +153,6 @@ export class PublicFormsService {
     };
   }
 
-  // ─── drafts (autosave before sign-in) ────────────────────────────────────────
-
   private async draft(id: string, token: string | undefined) {
     const [d0, secret] = (token ?? "").split(".");
     const d = await this.prisma.formDraft.findUnique({
@@ -235,8 +233,6 @@ export class PublicFormsService {
     };
   }
 
-  // ─── voting-power wallet verification (weighted proposals) ───────────────────
-
   private govMsg(title: string, wallet: string, nonce: string) {
     return `Verify this wallet to cast your vote on Web3Broadcast.\n\nProposal: ${title}\nWallet: ${wallet}\nNonce: ${nonce}`;
   }
@@ -302,8 +298,6 @@ export class PublicFormsService {
       votingWeight: preview?.weight ?? null,
     };
   }
-
-  // ─── submit ──────────────────────────────────────────────────────────────────
 
   async submit(
     id: string,

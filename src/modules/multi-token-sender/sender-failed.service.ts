@@ -78,8 +78,6 @@ export class SenderFailedService {
     private wallet: SenderWalletService,
   ) {}
 
-  // ─── filtering ───────────────────────────────────────────────────────────────
-
   private async where(
     userId: string,
     f: FailedFilterDto = {},
@@ -190,8 +188,6 @@ export class SenderFailedService {
     );
   }
 
-  // ─── page header ─────────────────────────────────────────────────────────────
-
   /** Banner, stat cards and Failure Reason Breakdown in one call. */
   async summary(userId: string) {
     const base: Prisma.DistributionRecipientWhereInput = {
@@ -275,8 +271,6 @@ export class SenderFailedService {
       })),
     };
   }
-
-  // ─── table ───────────────────────────────────────────────────────────────────
 
   private async present(
     rows: Array<
@@ -427,8 +421,6 @@ export class SenderFailedService {
     };
   }
 
-  // ─── queue & manual states ───────────────────────────────────────────────────
-
   /** "Retry Queue" panel, in the order wallets were added. */
   async queueList(userId: string) {
     const rows = await this.prisma.distributionRecipient.findMany({
@@ -516,8 +508,6 @@ export class SenderFailedService {
     return this.close(userId, scope, "DISMISSED");
   }
 
-  // ─── retry ───────────────────────────────────────────────────────────────────
-
   private async recompute(distributionId: string) {
     const [sent, failed, d] = await Promise.all([
       this.prisma.distributionRecipient.count({
@@ -591,11 +581,6 @@ export class SenderFailedService {
     };
   }
 
-  /**
-   * "Start Retry" / "Retry Now". Marks the wallets RETRYING and returns them grouped by distribution so the
-   * browser wallet can sign the batches; each batch is then reported via POST /distributions/:id/transactions
-   * (success resolves the wallet, failure adds a new failed attempt).
-   */
   async startRetry(
     userId: string,
     scope: FailedScopeDto,
@@ -704,8 +689,6 @@ export class SenderFailedService {
     return { scheduled: rows.length, scheduledAt: at };
   }
 
-  // ─── side panels ─────────────────────────────────────────────────────────────
-
   /** "Gas Health" card: balance, gas price, estimated retry cost and congestion. */
   async gasHealth(userId: string, chain?: string) {
     const unresolved: Prisma.DistributionRecipientWhereInput = {
@@ -777,8 +760,6 @@ export class SenderFailedService {
     }
     return { items: out };
   }
-
-  // ─── export ──────────────────────────────────────────────────────────────────
 
   /** "Export Failed" / "Export CSV" (honours the filters). */
   async exportCsv(userId: string, f: FailedFilterDto) {

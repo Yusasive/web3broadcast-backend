@@ -11,8 +11,6 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
 const currentYear = new Date().getFullYear();
 
-// ─── Education ────────────────────────────────────────────────────────────────
-
 export class CreateEducationDto {
   @ApiProperty({ description: "Name of the institution" })
   @IsString()
@@ -63,8 +61,6 @@ export class UpdateEducationDto {
   location?: string;
 }
 
-// ─── Awards ───────────────────────────────────────────────────────────────────
-
 export class CreateAwardDto {
   @ApiProperty({ description: "Name of the award" })
   @IsString()
@@ -113,8 +109,6 @@ export class UpdateAwardDto {
   officialLink?: string;
 }
 
-// ─── Linked Institutions ──────────────────────────────────────────────────────
-
 export class CreateLinkedInstitutionDto {
   @ApiProperty({ description: "Name of the organization/institution" })
   @IsString()
@@ -152,8 +146,6 @@ export class UpdateLinkedInstitutionDto {
   @IsBoolean()
   isPrimary?: boolean;
 }
-
-// ─── Grants ───────────────────────────────────────────────────────────────────
 
 export class CreateGrantDto {
   @ApiProperty({ description: "Title of the funded research project" })

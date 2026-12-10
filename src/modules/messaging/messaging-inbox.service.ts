@@ -71,8 +71,6 @@ export class MessagingInboxService {
     private safety: MessagingSafetyService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private name(
     p?: {
       displayName?: string | null;
@@ -177,8 +175,6 @@ export class MessagingInboxService {
     },
     profile: { select: PROFILE_SELECT },
   } satisfies Prisma.UserSelect;
-
-  // ─── Conversation list ────────────────────────────────────────────────────
 
   async inbox(userId: string, q: InboxQueryDto) {
     const {
@@ -349,8 +345,6 @@ export class MessagingInboxService {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
-
-  // ─── Conversation panel (header + right column) ───────────────────────────
 
   private async canSeeContact(
     viewerId: string,
@@ -526,8 +520,6 @@ export class MessagingInboxService {
     return rows.map((r) => ({ ...r, isMine: r.senderId === userId }));
   }
 
-  // ─── Per-user conversation settings ───────────────────────────────────────
-
   async updateSettings(
     conversationId: string,
     userId: string,
@@ -603,8 +595,6 @@ export class MessagingInboxService {
     });
     return { marked: count, readAt };
   }
-
-  // ─── Pins, reactions, calls ───────────────────────────────────────────────
 
   async pin(conversationId: string, userId: string, messageId: string) {
     await this.participant(conversationId, userId);
@@ -730,8 +720,6 @@ export class MessagingInboxService {
     );
     return message;
   }
-
-  // ─── Contact profile ("View Profile") ─────────────────────────────────────
 
   private async relationshipTags(
     viewerId: string,
@@ -950,8 +938,6 @@ export class MessagingInboxService {
       conversationId: shared?.conversationId ?? null,
     };
   }
-
-  // ─── New message ──────────────────────────────────────────────────────────
 
   /** You can write to people with a public profile, people you share a conversation with, and your own applicants. */
   private allowedRecipients(senderId: string, ids: string[]) {

@@ -100,8 +100,6 @@ export function publishIssues(f: Form): string[] {
   return out;
 }
 
-// ─── Answer validation for public submissions ────────────────────────────────
-
 import { validateAddress } from "../multi-token-sender/sender-addresses";
 
 const anyWallet = (a: string) =>

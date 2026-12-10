@@ -66,8 +66,6 @@ export class SenderDraftService {
     private wallet: SenderWalletService,
   ) {}
 
-  // ─── helpers ─────────────────────────────────────────────────────────────────
-
   private async owned(userId: string, id: string) {
     const d = await this.prisma.distribution.findFirst({
       where: { id, ownerId: userId },
@@ -192,8 +190,6 @@ export class SenderDraftService {
     };
   }
 
-  // ─── Step 1: Distribution info ───────────────────────────────────────────────
-
   async create(userId: string, dto: CreateDistributionDto) {
     const d = await this.prisma.distribution.create({
       data: {
@@ -239,8 +235,6 @@ export class SenderDraftService {
       dto.chain && dto.chain !== d.chain ? await this.countInvalid(updated) : 0;
     return { ...presentDistribution(updated), invalidRecipients };
   }
-
-  // ─── Step 2: Recipients ──────────────────────────────────────────────────────
 
   async listRecipients(userId: string, id: string) {
     const d = await this.owned(userId, id);
@@ -459,8 +453,6 @@ export class SenderDraftService {
     return { recipientCount: 0 };
   }
 
-  // ─── Step 3: Amounts & schedule ──────────────────────────────────────────────
-
   async updateAmounts(userId: string, id: string, dto: UpdateAmountsDto) {
     const d = await this.draft(userId, id);
     const recipients = await this.prisma.distributionRecipient.findMany({
@@ -583,8 +575,6 @@ export class SenderDraftService {
     return this.preview(userId, id);
   }
 
-  // ─── Live preview / validation ───────────────────────────────────────────────
-
   private async countInvalid(d: Distribution) {
     const rows = await this.prisma.distributionRecipient.findMany({
       where: { distributionId: d.id },
@@ -685,8 +675,6 @@ export class SenderDraftService {
       issues,
     };
   }
-
-  // ─── Step 4: Confirm / discard ───────────────────────────────────────────────
 
   async confirm(userId: string, id: string) {
     await this.wallet.requireSession(userId);

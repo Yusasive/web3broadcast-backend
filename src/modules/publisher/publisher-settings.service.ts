@@ -10,8 +10,6 @@ import {
 export class PublisherSettingsService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── Publishing References ────────────────────────────────────────────────────
-
   async getPublishingRefs(userId: string) {
     const settings = await this._getOrCreate(userId);
     return {
@@ -43,8 +41,6 @@ export class PublisherSettingsService {
       autoPublishArticles: updated.autoPublishArticles,
     };
   }
-
-  // ─── Publisher Privacy & Visibility ──────────────────────────────────────────
 
   async getPublisherPrivacy(userId: string) {
     const settings = await this._getOrCreate(userId);
@@ -83,8 +79,6 @@ export class PublisherSettingsService {
     };
   }
 
-  // ─── Publisher Notification Preferences ──────────────────────────────────────
-
   async getPublisherNotifications(userId: string) {
     const settings = await this._getOrCreate(userId);
     return {
@@ -120,8 +114,6 @@ export class PublisherSettingsService {
       },
     });
 
-    // Mirror into NotificationPreference table so the general notification
-    // system respects these publisher-specific toggles.
     const typeMap: Array<{
       key: keyof UpdatePublisherNotificationsDto;
       type: string;
@@ -156,8 +148,6 @@ export class PublisherSettingsService {
       approvedArticlesAlerts: updated.approvedArticlesAlerts,
     };
   }
-
-  // ─── Private helpers ─────────────────────────────────────────────────────────
 
   private async _getOrCreate(userId: string) {
     const existing = await this.prisma.userSettings.findUnique({

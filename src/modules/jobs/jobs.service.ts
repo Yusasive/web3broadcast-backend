@@ -654,12 +654,6 @@ export class JobsService {
     return Math.round((matched.length / keywords.length) * 100);
   }
 
-  /**
-   * Scores an applicant against a job on 4 axes using only data that
-   * actually exists (required skills, job level/dept, location mode/text,
-   * cover letter) — no AI/resume-parsing involved, purely keyword overlap
-   * and location-mode compatibility.
-   */
   private computeMatchBreakdown(
     job: {
       requiredSkills: string | null;

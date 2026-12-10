@@ -141,8 +141,6 @@ export class FormAnalyticsService {
     return rows;
   }
 
-  // ─── left list ───────────────────────────────────────────────────────────────
-
   async forms(userId: string) {
     const fs = await this.prisma.form.findMany({
       where: { ownerId: userId, deletedAt: null, status: { not: "DRAFT" } },
@@ -178,8 +176,6 @@ export class FormAnalyticsService {
       }),
     };
   }
-
-  // ─── all forms ───────────────────────────────────────────────────────────────
 
   async overview(userId: string) {
     const fs = await this.prisma.form.findMany({
@@ -282,8 +278,6 @@ export class FormAnalyticsService {
       },
     };
   }
-
-  // ─── one form ────────────────────────────────────────────────────────────────
 
   async detail(userId: string, id: string) {
     const d: Obj = await this.detailRaw(userId, id);
@@ -568,8 +562,6 @@ export class FormAnalyticsService {
         : null,
     };
   }
-
-  // ─── export ──────────────────────────────────────────────────────────────────
 
   async export(
     userId: string,

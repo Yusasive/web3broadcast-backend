@@ -53,7 +53,6 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
 @Module({
   controllers: [HealthController],
   imports: [
-    // ── Config ──
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ".env",
@@ -76,13 +75,10 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
       }),
     }),
 
-    // ── Rate Limiting (Redis-backed, distributed) ──
     ThrottlerModule.forRootAsync({
       imports: [RedisModule],
       inject: [RedisService, ConfigService],
       useFactory: (redis: RedisService, config: ConfigService) => ({
-        // Global default per client; override with THROTTLE_TTL (ms) / THROTTLE_LIMIT.
-        // Individual routes (login, register, ...) set stricter limits with @Throttle().
         throttlers: [
           {
             name: "default",
@@ -94,15 +90,12 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
       }),
     }),
 
-    // ── Resilience ──
     CircuitBreakerModule,
     IdempotencyModule,
     ChaosModule,
 
-    // ── Scheduled jobs (e.g. notification digest) ──
     ScheduleModule.forRoot(),
 
-    // ── Infrastructure ──
     PrismaModule,
     RedisModule,
     WorkspaceModule,
@@ -119,7 +112,6 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
       }),
     }),
 
-    // ── Feature Modules ──
     AuthModule,
     UsersModule,
     ArticlesModule,

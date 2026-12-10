@@ -1,7 +1,3 @@
-/**
- * Maps a country to the six coverage regions and the finer label shown on applicant cards,
- * so labels are consistent instead of whatever each applicant typed.
- */
 export type RegionInfo = { region: string; subRegion: string };
 
 const list = (s: string) => s.trim().split(/\s+/);

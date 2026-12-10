@@ -22,8 +22,6 @@ export const JOB_APPLICATION_STAGES = [
   "REJECTED",
 ] as const;
 
-// ─── Query DTOs ───────────────────────────────────────────────────────────────
-
 export class ArticlesQueryDto {
   @ApiPropertyOptional({ description: "Search by title, summary, or tag" })
   @IsOptional()
@@ -115,8 +113,6 @@ export class ApplicationsQueryDto {
   @Max(50)
   limit?: number = 20;
 }
-
-// ─── Mutation DTOs ────────────────────────────────────────────────────────────
 
 export class UpdateJobApplicationStageDto {
   @ApiProperty({

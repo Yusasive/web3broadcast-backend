@@ -26,12 +26,6 @@ export class NotificationsService {
     });
   }
 
-  // ─── Dispatcher ───────────────────────────────────────────────────────────────
-  // The one place that should decide whether a notification actually reaches a
-  // user: respects the master switch, the per-type in-app/email preference, and
-  // quiet hours for email delivery. Event sources call this instead of
-  // create() directly or emailService methods directly.
-
   async notify(
     userId: string,
     type: string,
@@ -51,11 +45,6 @@ export class NotificationsService {
     const inAppAllowed = (pref?.inApp ?? true) && channels?.inApp !== false;
     const emailAllowed = (pref?.email ?? true) && channels?.email !== false;
 
-    // Digest mode defers this notification's email to the next daily digest
-    // run instead of sending it immediately. This only works when an in-app
-    // row is created (inAppAllowed) — that row is what the digest job reads
-    // from. If inApp is off for this type, digest deferral falls back to an
-    // immediate send so the email isn't silently dropped.
     const useDigest = !!settings?.digestEmailsEnabled && inAppAllowed;
 
     const notification = inAppAllowed
@@ -99,11 +88,6 @@ export class NotificationsService {
 
     return notification;
   }
-
-  // ─── Daily digest ─────────────────────────────────────────────────────────────
-  // Collects notifications flagged emailPending (set by notify() for users
-  // with digestEmailsEnabled) into one summary email per user, then clears
-  // the flag so the same items aren't included twice.
 
   @Cron(CronExpression.EVERY_DAY_AT_8AM, { name: "notification-digest" })
   async handleDailyDigestCron() {
@@ -170,8 +154,6 @@ export class NotificationsService {
     return { usersEmailed, itemsSent: pending.length };
   }
 
-  // Quiet hours: 10PM-8AM in the user's stored timezone. Only suppresses
-  // email; in-app notifications are still created so nothing is lost.
   private _isQuietHours(timezone: string): boolean {
     if (!timezone) return false;
     try {

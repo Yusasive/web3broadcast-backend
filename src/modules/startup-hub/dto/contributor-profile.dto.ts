@@ -157,8 +157,6 @@ export class UpsertContributorProfileDto {
   certifications?: ContributorCertificationInputDto[];
 }
 
-// ─── Discover ────────────────────────────────────────────────────────────────
-
 export class ContributorQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     description: "Search by name, job title, or skill",

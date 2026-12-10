@@ -27,8 +27,6 @@ const PARTICIPATION_STATUS_LABEL: Record<string, string> = {
 export class PublisherService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── Dashboard Overview ─────────────────────────────────────────────────────
-
   async getOverview(userId: string) {
     const now = new Date();
     const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -207,8 +205,6 @@ export class PublisherService {
     };
   }
 
-  // ─── Verification ────────────────────────────────────────────────────────────
-
   async getVerificationStatus(userId: string) {
     const [user, latest] = await Promise.all([
       this.prisma.user.findUnique({
@@ -258,8 +254,6 @@ export class PublisherService {
     });
   }
 
-  // ─── Articles Management ─────────────────────────────────────────────────────
-
   async getArticles(userId: string, query: ArticlesQueryDto) {
     const { search, status, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -293,8 +287,6 @@ export class PublisherService {
     };
   }
 
-  // ─── Participations Management ───────────────────────────────────────────────
-
   async getParticipations(userId: string, query: ParticipationsQueryDto) {
     const { status, search, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -307,7 +299,6 @@ export class PublisherService {
       rejected: ["rejected", "withdrawn"],
     };
 
-    // ── Ambassador applications ──
     const ambassadorWhere: any = { applicantId: userId };
     if (status === "active") {
       ambassadorWhere.status = { in: statusMap.active };
@@ -332,7 +323,6 @@ export class PublisherService {
       };
     }
 
-    // ── Airdrop participations ──
     const airdropWhere: any = { userId };
     if (status === "active") {
       airdropWhere.airdrop = {
@@ -342,8 +332,6 @@ export class PublisherService {
     } else if (status === "completed") {
       airdropWhere.airdrop = { endDate: { lte: now }, deletedAt: null };
     }
-    // Airdrops have no rejection concept — the "rejected" tab never includes them
-    // (handled below by skipping the airdrop query entirely when status is "rejected").
     if (search) {
       airdropWhere.airdrop = {
         ...airdropWhere.airdrop,
@@ -550,8 +538,6 @@ export class PublisherService {
     };
   }
 
-  // ─── Comments Management ─────────────────────────────────────────────────────
-
   async getComments(userId: string, query: CommentsQueryDto) {
     const { status, search, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -693,8 +679,6 @@ export class PublisherService {
     return comment;
   }
 
-  // ─── Followers ───────────────────────────────────────────────────────────────
-
   async getFollowers(userId: string, query: FollowersQueryDto) {
     const { search, page = 1, limit = 20 } = query;
     const skip = (page - 1) * limit;
@@ -793,8 +777,6 @@ export class PublisherService {
   }
 
   async getAudienceInterests(userId: string) {
-    // Find the articles by this publisher that have the highest engagement,
-    // then aggregate tags and categories to infer follower interests.
     const topArticles = await this.prisma.article.findMany({
       where: {
         authorId: userId,
@@ -857,8 +839,6 @@ export class PublisherService {
     return { topTags, topCategories, onChainAudience };
   }
 
-  // ─── Read Session (public — records reader analytics) ────────────────────────
-
   async recordReadSession(articleId: string, dto: RecordReadSessionDto) {
     const article = await this.prisma.article.findFirst({
       where: { id: articleId, status: "PUBLISHED", deletedAt: null },
@@ -885,8 +865,6 @@ export class PublisherService {
     return { recorded: true };
   }
 
-  // ─── Publisher Activity Helpers (called from other services) ─────────────────
-
   async logActivity(
     userId: string,
     type: string,
@@ -904,8 +882,6 @@ export class PublisherService {
       },
     });
   }
-
-  // ─── Private helpers ─────────────────────────────────────────────────────────
 
   private async _countFollowersInPeriod(
     userId: string,
@@ -940,8 +916,6 @@ export class PublisherService {
     return articles.map((a) => a.id);
   }
 
-  // Count of this publisher's followers who liked/commented/saved one of
-  // the publisher's articles since `since` (or ever, if omitted).
   private async _countActiveFollowers(
     userId: string,
     articleIds: string[],
@@ -980,8 +954,6 @@ export class PublisherService {
     });
   }
 
-  // Per-user interaction counts (likes + comments + saves) on the given
-  // articles, since `since` (or all-time, if omitted).
   private async _getEngagementCounts(
     userIds: string[],
     articleIds: string[],

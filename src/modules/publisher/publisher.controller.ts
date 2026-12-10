@@ -58,10 +58,6 @@ export class PublisherController {
     private readonly settingsService: PublisherSettingsService,
   ) {}
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // DASHBOARD
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("dashboard/overview")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -76,10 +72,6 @@ export class PublisherController {
   async getOverview(@CurrentUser("sub") userId: string) {
     return this.publisherService.getOverview(userId);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // VERIFICATION
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("verification")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
@@ -111,10 +103,6 @@ export class PublisherController {
   ) {
     return this.publisherService.applyForVerification(userId, dto);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PUBLIC PROFILE
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("profile/:username")
   @Public()
@@ -159,10 +147,6 @@ export class PublisherController {
     return this.profileService.toggleFollow(username, followerId);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ARTICLES MANAGEMENT
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("articles")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -177,10 +161,6 @@ export class PublisherController {
   ) {
     return this.publisherService.getArticles(userId, query);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // ANALYTICS
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("analytics")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
@@ -324,10 +304,6 @@ export class PublisherController {
     return this.publisherService.recordReadSession(articleId, dto);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // FOLLOWERS
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("followers")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -362,10 +338,6 @@ export class PublisherController {
     return this.publisherService.getAudienceInterests(userId);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PARTICIPATIONS
-  // ═══════════════════════════════════════════════════════════════════════════
-
   @Get("participations")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -390,10 +362,6 @@ export class PublisherController {
   ) {
     return this.publisherService.getParticipations(userId, query);
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // COMMENTS MODERATION
-  // ═══════════════════════════════════════════════════════════════════════════
 
   @Get("comments")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
@@ -476,14 +444,6 @@ export class PublisherController {
     return this.publisherService.deleteComment(commentId, userId);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SETTINGS — Publisher-specific tabs
-  // (Profile Info, Account/Security, Wallet, Appearance, Danger Zone
-  //  are handled by /settings/* in the IndividualSettingsModule)
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  // ── Publishing References ──────────────────────────────────────────────────
-
   @Get("settings/publishing")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -512,8 +472,6 @@ export class PublisherController {
     return this.settingsService.updatePublishingRefs(userId, dto);
   }
 
-  // ── Privacy & Visibility (extended for publishers) ─────────────────────────
-
   @Get("settings/privacy")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)
   @ApiOperation({
@@ -541,8 +499,6 @@ export class PublisherController {
   ) {
     return this.settingsService.updatePublisherPrivacy(userId, dto);
   }
-
-  // ── Notification Preferences (publisher-specific types) ────────────────────
 
   @Get("settings/notifications")
   @Roles(UserRole.PUBLISHER, UserRole.ADMIN)

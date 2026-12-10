@@ -11,8 +11,4 @@ export enum UserRole {
 
 export const ROLES_KEY = "roles";
 
-/**
- * Restrict an endpoint to specific roles.
- * Usage: @Roles(UserRole.ADMIN, UserRole.PROJECT_OWNER)
- */
 export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);

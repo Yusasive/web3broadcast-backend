@@ -58,10 +58,6 @@ const sentUsd = (d: D) =>
 const successRate = (sent: number, failed: number) =>
   sent + failed > 0 ? (sent / (sent + failed)) * 100 : null;
 
-/**
- * Efficiency score (0–100) = 70% success rate + 30% gas score.
- * Gas score falls linearly from 100 (free) to 0 (gas costs ≥ 5% of the USD distributed).
- */
 export function efficiencyScore(
   success: number | null,
   gasUsd: number,
@@ -83,8 +79,6 @@ export function efficiencyScore(
 @Injectable()
 export class SenderAnalyticsService {
   constructor(private prisma: PrismaService) {}
-
-  // ─── data loading ────────────────────────────────────────────────────────────
 
   private async load(userId: string, range: string) {
     const end = new Date();
@@ -226,8 +220,6 @@ export class SenderAnalyticsService {
     };
   }
 
-  // ─── page ────────────────────────────────────────────────────────────────────
-
   async overview(userId: string, range = "30D") {
     const { cur, prev, from, end } = await this.load(userId, range);
     const t = this.totals(cur);
@@ -363,8 +355,6 @@ export class SenderAnalyticsService {
       },
     };
   }
-
-  // ─── insights (rule-based, computed from the data) ───────────────────────────
 
   private insights(
     cur: D[],
@@ -509,8 +499,6 @@ export class SenderAnalyticsService {
     return out;
   }
 
-  // ─── campaign statistics ─────────────────────────────────────────────────────
-
   private row(d: D) {
     const amount = sentUsd(d);
     const gas = n(d.gasSpentUsd);
@@ -589,8 +577,6 @@ export class SenderAnalyticsService {
         "70% success rate + 30% gas score (gas score is 0 when gas ≥ 5% of the USD distributed)",
     };
   }
-
-  // ─── export ──────────────────────────────────────────────────────────────────
 
   async export(userId: string, q: AnalyticsExportDto) {
     const range = q.range ?? "30D";

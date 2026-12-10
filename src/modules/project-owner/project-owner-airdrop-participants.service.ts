@@ -67,8 +67,6 @@ export class ProjectOwnerAirdropParticipantsService {
     private onchainSvc: OnchainService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private include = {
     user: {
       select: { id: true, email: true, isVerified: true, profile: true },
@@ -299,8 +297,6 @@ export class ProjectOwnerAirdropParticipantsService {
     };
   }
 
-  // ─── Page ─────────────────────────────────────────────────────────────────
-
   private campaignStatus(a: Airdrop) {
     const now = new Date();
     if (a.status !== "PUBLISHED") return "DRAFT";
@@ -508,8 +504,6 @@ export class ProjectOwnerAirdropParticipantsService {
     };
   }
 
-  // ─── Drawer ───────────────────────────────────────────────────────────────
-
   async detail(id: string, userId: string) {
     const p = await this.owned(id, userId);
     const counts = await this.activeCounts([p.airdropId]);
@@ -656,8 +650,6 @@ export class ProjectOwnerAirdropParticipantsService {
     });
   }
 
-  // ─── Actions ──────────────────────────────────────────────────────────────
-
   async setStatus(
     ids: string[],
     userId: string,
@@ -791,10 +783,6 @@ export class ProjectOwnerAirdropParticipantsService {
     return this.detail(id, userId);
   }
 
-  /**
-   * Marks participants as claimed. With a chain provider configured the transaction is checked
-   * (succeeded and paid the token to the participant's wallet); without one it is accepted as given.
-   */
   private async markClaimed(
     found: { id: string; airdropId: string; walletAddress: string | null }[],
     userId: string,

@@ -49,8 +49,6 @@ import {
 export class IndividualSettingsController {
   constructor(private readonly settingsService: IndividualSettingsService) {}
 
-  // ─── Profile Information ─────────────────────────────────────────────────────
-
   @Get("profile")
   @ApiOperation({ summary: "Get profile information" })
   @ApiOkResponse({ description: "Profile information returned" })
@@ -126,8 +124,6 @@ export class IndividualSettingsController {
   ) {
     return this.settingsService.updateProfile(userId, dto);
   }
-
-  // ─── Account & Security ───────────────────────────────────────────────────────
 
   @Get("security")
   @ApiOperation({ summary: "Get security settings (2FA status, login alerts)" })
@@ -213,8 +209,6 @@ export class IndividualSettingsController {
   ) {
     return this.settingsService.disable2FA(userId, dto.totpCode);
   }
-
-  // ─── 2FA via Email OTP (alternative to authenticator-app TOTP above) ─────────
 
   @Post("security/2fa/email/setup")
   @ApiOperation({
@@ -307,8 +301,6 @@ export class IndividualSettingsController {
   ) {
     return this.settingsService.toggleLoginAlerts(userId, enabled);
   }
-
-  // ─── Wallet & Identity ────────────────────────────────────────────────────────
 
   @Get("wallet")
   @ApiOperation({ summary: "Get connected wallets" })
@@ -409,8 +401,6 @@ export class IndividualSettingsController {
     return this.settingsService.setPrimaryWallet(walletId, userId);
   }
 
-  // ─── Notifications ────────────────────────────────────────────────────────────
-
   @Get("notifications/global")
   @ApiOperation({
     summary: "Get global notification settings",
@@ -496,8 +486,6 @@ export class IndividualSettingsController {
     return this.settingsService.updateNotificationPreference(userId, dto);
   }
 
-  // ─── Preferences ──────────────────────────────────────────────────────────────
-
   @Get("preferences")
   @ApiOperation({ summary: "Get language and timezone preferences" })
   @ApiOkResponse({ description: "Preferences returned" })
@@ -537,8 +525,6 @@ export class IndividualSettingsController {
     return this.settingsService.updatePreferences(userId, dto);
   }
 
-  // ─── Privacy & Visibility ────────────────────────────────────────────────────
-
   @Get("privacy")
   @ApiOperation({ summary: "Get privacy settings" })
   @ApiOkResponse({ description: "Privacy settings returned" })
@@ -559,8 +545,6 @@ export class IndividualSettingsController {
   ) {
     return this.settingsService.updatePrivacy(userId, dto);
   }
-
-  // ─── Integrations ─────────────────────────────────────────────────────────────
 
   @Get("integrations")
   @ApiOperation({
@@ -622,8 +606,6 @@ export class IndividualSettingsController {
     return this.settingsService.disconnectIntegration(userId, provider);
   }
 
-  // ─── Appearance ────────────────────────────────────────────────────────────────
-
   @Get("appearance")
   @ApiOperation({ summary: "Get appearance settings (theme)" })
   @ApiOkResponse({ description: "Appearance settings returned" })
@@ -653,8 +635,6 @@ export class IndividualSettingsController {
   ) {
     return this.settingsService.updateAppearance(userId, dto);
   }
-
-  // ─── Publishing References ────────────────────────────────────────────────────
 
   @Get("publishing-references")
   @ApiOperation({

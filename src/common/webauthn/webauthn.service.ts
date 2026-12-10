@@ -40,8 +40,6 @@ export class WebAuthnService {
       .filter(Boolean);
   }
 
-  // ─── Registration (Settings) ──────────────────────────────────────────────
-
   async hasKeys(userId: string) {
     return (
       (await this.prisma.webAuthnCredential.count({ where: { userId } })) > 0
@@ -159,8 +157,6 @@ export class WebAuthnService {
     if (!count) throw new NotFoundException("Key not found");
     return { removed: true };
   }
-
-  // ─── Sign-in ──────────────────────────────────────────────────────────────
 
   async authenticationOptions(userId: string, challengeKey: string) {
     const creds = await this.prisma.webAuthnCredential.findMany({

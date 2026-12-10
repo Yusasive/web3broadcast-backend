@@ -11,11 +11,9 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
 
-  // ── Security ──
   app.use(helmet());
   app.use(cookieParser());
 
-  // ── CORS ──
   const corsOrigins = configService
     .get<string>("CORS_ORIGINS", "http://localhost:5173")
     .split(",")
@@ -43,14 +41,11 @@ async function bootstrap() {
     exposedHeaders: ["X-Idempotency-Replayed"],
   });
 
-  // ── Global Prefix ──
   const apiPrefix = configService.get<string>("API_PREFIX", "api/v1");
   app.setGlobalPrefix(apiPrefix);
 
-  // ── Exception Handling ──
   app.useGlobalFilters(new GlobalExceptionFilter());
 
-  // ── Validation ──
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -60,12 +55,10 @@ async function bootstrap() {
     }),
   );
 
-  // ── Swagger / OpenAPI ──
   if (configService.get<string>("NODE_ENV") !== "production") {
     setupSwagger(app);
   }
 
-  // ── Startup Checks ──
   const requiredEnvVars = ["JWT_ACCESS_SECRET", "DATABASE_URL"];
   for (const key of requiredEnvVars) {
     if (!configService.get<string>(key)) {
@@ -74,7 +67,6 @@ async function bootstrap() {
     }
   }
 
-  // ── Start ──
   app.enableShutdownHooks();
   const port = configService.get<number>("PORT", 3000);
   const safePort = Math.floor(Number(port));

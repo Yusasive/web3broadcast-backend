@@ -33,8 +33,6 @@ function s(value: string | undefined | null): string | undefined {
 export class ResearcherAcademicService {
   constructor(private readonly prisma: PrismaService) {}
 
-  // ─── Education ────────────────────────────────────────────────────────────────
-
   async getEducation(userId: string) {
     const profile = await this.requireProfile(userId);
     return this.prisma.researcherEducation.findMany({
@@ -85,8 +83,6 @@ export class ResearcherAcademicService {
     return { message: "Education entry deleted" };
   }
 
-  // ─── Awards ───────────────────────────────────────────────────────────────────
-
   async getAwards(userId: string) {
     const profile = await this.requireProfile(userId);
     return this.prisma.researcherAward.findMany({
@@ -134,8 +130,6 @@ export class ResearcherAcademicService {
     });
     return { message: "Award deleted" };
   }
-
-  // ─── Linked Institutions ──────────────────────────────────────────────────────
 
   async getLinkedInstitutions(userId: string) {
     const profile = await this.requireProfile(userId);
@@ -204,8 +198,6 @@ export class ResearcherAcademicService {
     return { message: "Institution link removed" };
   }
 
-  // ─── Grants (private — never exposed publicly) ────────────────────────────────
-
   async getGrants(userId: string) {
     const profile = await this.requireProfile(userId);
     return this.prisma.researchGrant.findMany({
@@ -260,8 +252,6 @@ export class ResearcherAcademicService {
     });
     return { message: "Grant deleted" };
   }
-
-  // ─── Helpers ──────────────────────────────────────────────────────────────────
 
   private async requireProfile(userId: string) {
     const safeId = assertUuid(userId, "userId");

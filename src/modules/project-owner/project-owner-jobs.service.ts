@@ -51,8 +51,6 @@ export class ProjectOwnerJobsService {
     private messaging: MessagingService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   private emptyCounts(): JobCounts {
     return {
       total: 0,
@@ -226,13 +224,9 @@ export class ProjectOwnerJobsService {
     return job;
   }
 
-  // ─── Job Listings page ────────────────────────────────────────────────────
-
   async list(userId: string, query: MyJobListingsQueryDto) {
     const { search, status, sort = "newest", page = 1, limit = 12 } = query;
 
-    // An owner has a bounded number of listings; status depends on deadline,
-    // pause state and applicant limits, so it is computed in memory.
     const jobs = await this.prisma.jobPost.findMany({
       where: { ownerId: userId, deletedAt: null },
       include: {
@@ -311,8 +305,6 @@ export class ProjectOwnerJobsService {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
-
-  // ─── Details drawer ───────────────────────────────────────────────────────
 
   async details(id: string, userId: string, role: string) {
     const j = await this.getOwned(id, userId, role);
@@ -475,8 +467,6 @@ export class ProjectOwnerJobsService {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
-
-  // ─── Actions ──────────────────────────────────────────────────────────────
 
   async pause(id: string, userId: string, role: string) {
     const j = await this.getOwned(id, userId, role);

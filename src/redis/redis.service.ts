@@ -87,8 +87,6 @@ export class RedisService implements OnModuleDestroy {
     await this.client.quit();
   }
 
-  // ── Cache helpers ──
-
   async get(key: string): Promise<string | null> {
     try {
       return await this.client.get(key);
@@ -157,14 +155,10 @@ export class RedisService implements OnModuleDestroy {
     await this.set(key, JSON.stringify(value), ttlSeconds);
   }
 
-  // ── Token blacklist ──
-
   async blacklistToken(jti: string, expiresInSeconds: number): Promise<void> {
     try {
       await this.client.set(`bl:${jti}`, "1", "EX", expiresInSeconds);
     } catch (err) {
-      // Fail closed: if we can't blacklist a token, re-throw so the caller
-      // knows the logout may be incomplete
       this.logger.error(`blacklistToken failed for jti=${jti}: ${err.message}`);
       throw err;
     }

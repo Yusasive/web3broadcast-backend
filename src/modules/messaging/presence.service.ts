@@ -4,12 +4,6 @@ import { RedisService } from "../../redis/redis.service";
 const TTL_MS = 90_000;
 const key = (userId: string) => `presence:${userId}`;
 
-/**
- * Who is connected right now, shared across server instances through Redis.
- * Each open socket is a member of a per-user sorted set scored by when it expires;
- * sockets refresh themselves with a heartbeat, so a crashed server's users go offline on their own.
- * Falls back to this instance's own sockets if Redis is unavailable.
- */
 @Injectable()
 export class PresenceService {
   private local = new Map<string, Set<string>>();

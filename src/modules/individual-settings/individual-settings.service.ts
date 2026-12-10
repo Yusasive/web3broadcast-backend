@@ -37,8 +37,6 @@ export class IndividualSettingsService {
     private security: AccountSecurityService,
   ) {}
 
-  // ─── Profile Information ─────────────────────────────────────────────────────
-
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
@@ -141,8 +139,6 @@ export class IndividualSettingsService {
     });
   }
 
-  // ─── Account & Security ───────────────────────────────────────────────────────
-
   async getSecuritySettings(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
@@ -235,8 +231,6 @@ export class IndividualSettingsService {
 
     return { message: "Two-factor authentication disabled" };
   }
-
-  // ─── 2FA via Email OTP ─────────────────────────────────────────────────────────
 
   async setupEmailOtp(userId: string, dto: SetupEmailOtpDto) {
     const user = await this.prisma.user.findUnique({
@@ -345,8 +339,6 @@ export class IndividualSettingsService {
     });
     return { loginAlerts: enabled };
   }
-
-  // ─── Wallet & Identity ────────────────────────────────────────────────────────
 
   async getWallets(userId: string) {
     return this.prisma.walletConnection.findMany({
@@ -499,12 +491,6 @@ export class IndividualSettingsService {
     return { message: "Primary wallet updated" };
   }
 
-  // ─── Notification Preferences ────────────────────────────────────────────────
-
-  // Free-text `type` catalog grouped into the categories the UI renders as
-  // sections. Legacy types (kept for backward compatibility with existing
-  // rows / other modules that already reference them) are grouped under the
-  // closest matching category.
   /** Titles and descriptions for the settings screen, with the screen section each belongs to. */
   static readonly NOTIFICATION_LABELS: Record<
     string,
@@ -708,8 +694,6 @@ export class IndividualSettingsService {
     });
   }
 
-  // ─── Preferences (Language + Timezone) ───────────────────────────────────────
-
   async getPreferences(userId: string) {
     const settings = await this._getOrCreateSettings(userId);
     return { timezone: settings.timezone, language: settings.language };
@@ -726,8 +710,6 @@ export class IndividualSettingsService {
     });
     return { timezone: updated.timezone, language: updated.language };
   }
-
-  // ─── Privacy & Visibility ────────────────────────────────────────────────────
 
   private privacyView(x: {
     publicProfile: boolean;
@@ -787,8 +769,6 @@ export class IndividualSettingsService {
     return this.privacyView(updated);
   }
 
-  // ─── Publishing References ────────────────────────────────────────────────────
-
   async getPublishingReferences(userId: string) {
     const settings = await this._getOrCreateSettings(userId);
     return {
@@ -823,8 +803,6 @@ export class IndividualSettingsService {
       autoPublishArticles: updated.autoPublishArticles,
     };
   }
-
-  // ─── Integrations (Twitter, Discord, GitHub, LinkedIn) ────────────────────────
 
   static readonly INTEGRATION_PROVIDERS = [
     "twitter",
@@ -895,8 +873,6 @@ export class IndividualSettingsService {
     return { message: `${provider} disconnected` };
   }
 
-  // ─── Appearance ────────────────────────────────────────────────────────────────
-
   async getAppearance(userId: string) {
     const s = await this._getOrCreateSettings(userId);
     return { theme: s.theme, fontSize: s.fontSize, density: s.density };
@@ -918,8 +894,6 @@ export class IndividualSettingsService {
       density: updated.density,
     };
   }
-
-  // ─── Danger Zone ──────────────────────────────────────────────────────────────
 
   private async _getOrCreateSettings(userId: string) {
     const existing = await this.prisma.userSettings.findUnique({

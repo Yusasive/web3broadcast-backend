@@ -26,8 +26,6 @@ export class ContributorProfileService {
     return { ...profile, completionPercent: this._completion(profile) };
   }
 
-  // ─── Discover ────────────────────────────────────────────────────────────
-
   async findAll(query: ContributorQueryDto) {
     const where: Prisma.ContributorProfileWhereInput = {
       status: PostStatus.PUBLISHED,

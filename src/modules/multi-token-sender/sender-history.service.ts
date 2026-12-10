@@ -107,8 +107,6 @@ export class SenderHistoryService {
     };
   }
 
-  // ─── cards & filters ─────────────────────────────────────────────────────────
-
   async stats(userId: string) {
     const base = { ownerId: userId, status: { not: "DRAFT" as const } };
     const monthStart = new Date();
@@ -208,8 +206,6 @@ export class SenderHistoryService {
     };
   }
 
-  // ─── table ───────────────────────────────────────────────────────────────────
-
   private async present(rows: DistRow[]) {
     const ids = rows.map((r) => r.id);
     const [sent, txs] = await Promise.all([
@@ -279,8 +275,6 @@ export class SenderHistoryService {
       meta: { page, limit, total, totalPages: Math.ceil(total / limit) },
     };
   }
-
-  // ─── detail drawer ───────────────────────────────────────────────────────────
 
   private steps(d: DistRow, txCount: number, pendingTx: number) {
     const s = (a: StepState, b: StepState, c: StepState, e: StepState) =>
@@ -461,8 +455,6 @@ export class SenderHistoryService {
       (rows.length ? "\n" : "")
     );
   }
-
-  // ─── exports ─────────────────────────────────────────────────────────────────
 
   private async exportRows(userId: string, f: HistoryFilterDto) {
     const rows = await this.prisma.distribution.findMany({

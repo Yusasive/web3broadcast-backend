@@ -46,7 +46,6 @@ export class MultiTokenSenderController {
     private readonly failed: SenderFailedService,
   ) {}
 
-  // ── Overview ──
   @Get("overview")
   @ApiOperation({
     summary: "Overview page data",
@@ -61,7 +60,6 @@ export class MultiTokenSenderController {
     return this.overview.getOverview(userId, q.chain);
   }
 
-  // ── Wallet session ──
   @Get("wallet")
   @ApiOperation({
     summary:
@@ -116,7 +114,6 @@ export class MultiTokenSenderController {
     return this.wallet.getHealth(userId, q.chain);
   }
 
-  // ── Import / create ──
   @Get("import-sources")
   @ApiOperation({
     summary:
@@ -128,10 +125,6 @@ export class MultiTokenSenderController {
   ) {
     return this.distributions.listImportSources(userId, q);
   }
-
-  // ── Create Distribution wizard ──
-  // Step 1 creates a draft; every later step edits it. "Save Draft" needs no call of its own
-  // (each step saves as it goes); "Discard" deletes the draft.
 
   @Post("distributions")
   @ApiOperation({
@@ -285,7 +278,6 @@ export class MultiTokenSenderController {
     return this.drafts.csvTemplate(q.kind);
   }
 
-  // ── Read ──
   @Get("distributions")
   @ApiOperation({ summary: "All distributions (Recent Campaigns → View all)" })
   list(

@@ -63,8 +63,6 @@ export class QuizParticipationService {
     private redis: RedisService,
   ) {}
 
-  // ─── helpers ─────────────────────────────────────────────────────────────────
-
   private async liveQuiz(slug: string) {
     const f = await this.prisma.form.findFirst({
       where: { slug, type: "QUIZ", deletedAt: null },
@@ -159,8 +157,6 @@ export class QuizParticipationService {
     };
   }
 
-  // ─── landing ─────────────────────────────────────────────────────────────────
-
   async landing(slug: string, authHeader?: string) {
     const f = await this.liveQuiz(slug);
     const qs = this.questions(f);
@@ -254,8 +250,6 @@ export class QuizParticipationService {
       me,
     };
   }
-
-  // ─── start ───────────────────────────────────────────────────────────────────
 
   async start(
     slug: string,
@@ -363,8 +357,6 @@ export class QuizParticipationService {
       ...(await this.state(f, attempt)),
     };
   }
-
-  // ─── attempt access ──────────────────────────────────────────────────────────
 
   private async open(id: string, token: string | undefined) {
     const secret = (token ?? "").split(".")[1] ?? "";
@@ -498,8 +490,6 @@ export class QuizParticipationService {
     };
   }
 
-  // ─── wallet verification (needed to receive a reward) ────────────────────────
-
   private nonceKey(id: string) {
     return `quiz-wallet-nonce:${id}`;
   }
@@ -581,8 +571,6 @@ export class QuizParticipationService {
     }
     return { verified: true };
   }
-
-  // ─── submit ──────────────────────────────────────────────────────────────────
 
   bearerUser(authHeader?: string): string | null {
     const t = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;

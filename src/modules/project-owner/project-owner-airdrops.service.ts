@@ -30,8 +30,6 @@ export class ProjectOwnerAirdropsService {
     private notifications: NotificationsService,
   ) {}
 
-  // ─── Status helpers ───────────────────────────────────────────────────────
-
   private displayStatus(a: AirdropWithCount): AirdropDisplayStatus {
     if (
       a.status === PostStatus.DRAFT ||
@@ -110,14 +108,9 @@ export class ProjectOwnerAirdropsService {
     return airdrop;
   }
 
-  // ─── My Airdrops (list page) ──────────────────────────────────────────────
-
   async list(userId: string, query: MyAirdropsQueryDto) {
     const { search, status, sort = "newest", page = 1, limit = 12 } = query;
 
-    // An owner has a bounded number of campaigns, so statuses (which depend on
-    // dates, pause state and capacity) are computed in memory for consistent
-    // filters, counts and stats.
     const all = await this.prisma.airdrop.findMany({
       where: { ownerId: userId, deletedAt: null },
       include: { _count: { select: { participants: true } } },
@@ -222,8 +215,6 @@ export class ProjectOwnerAirdropsService {
     };
   }
 
-  // ─── Details drawer (Overview + Settings) ─────────────────────────────────
-
   async details(id: string, userId: string, role: string) {
     const a = await this.getOwned(id, userId, role);
     const participants = a._count.participants;
@@ -277,8 +268,6 @@ export class ProjectOwnerAirdropsService {
       },
     };
   }
-
-  // ─── Participants tab ─────────────────────────────────────────────────────
 
   private participantWhere(id: string, q: AirdropParticipantsQueryDto) {
     const where: any = { airdropId: id };
@@ -448,8 +437,6 @@ export class ProjectOwnerAirdropsService {
     const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
     return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   }
-
-  // ─── Quick actions ────────────────────────────────────────────────────────
 
   async pause(id: string, userId: string, role: string) {
     const a = await this.getOwned(id, userId, role);

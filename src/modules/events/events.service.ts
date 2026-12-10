@@ -45,8 +45,6 @@ export class EventsService {
     private config: ConfigService,
   ) {}
 
-  // ─── Status ───────────────────────────────────────────────────────────────
-
   eventEnd(article: Article, profile: EventProfile | null): Date | null {
     if (!article.eventDate) return null;
     return (
@@ -72,12 +70,6 @@ export class EventsService {
     return end >= now ? "LIVE" : "PAST";
   }
 
-  // ─── Public listing ───────────────────────────────────────────────────────
-
-  /**
-   * Published, public events for the events page. Unlisted and private events
-   * are left out: they are reachable only by their link.
-   */
   async listPublic(query: PublicEventListQueryDto) {
     const now = new Date();
     // An event without an explicit end runs DEFAULT_EVENT_HOURS from its start.
@@ -185,8 +177,6 @@ export class EventsService {
 
     return paginate(data, total, query);
   }
-
-  // ─── Registration ─────────────────────────────────────────────────────────
 
   async register(
     articleId: string,
@@ -430,8 +420,6 @@ export class EventsService {
       }
     });
   }
-
-  // ─── Background jobs ──────────────────────────────────────────────────────
 
   /** Reminds confirmed attendees about 24 hours before the event starts. */
   @Cron(CronExpression.EVERY_10_MINUTES, { name: "event-reminders" })

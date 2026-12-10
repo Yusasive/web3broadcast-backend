@@ -18,8 +18,6 @@ import {
 import { PaginationQueryDto } from "@common/dto";
 import { PostStatus, StartupStage, StartupTeamStatus } from "@prisma/client";
 
-// ─── Roles ─────────────────────────────────────────────────────────────────
-
 export class StartupRoleInputDto {
   @ApiProperty({ example: "Smart Contract Engineer" })
   @IsString()
@@ -82,8 +80,6 @@ export class UpdateStartupRoleDto {
   @Min(1)
   openings?: number;
 }
-
-// ─── Listing ───────────────────────────────────────────────────────────────
 
 export class CreateListingDto {
   @ApiProperty({ example: "Driftnet Protocol" })
@@ -377,8 +373,6 @@ export class AddStartupTeamMemberDto {
   @IsString()
   role?: string;
 }
-
-// ─── Queries ───────────────────────────────────────────────────────────────
 
 export class ListingQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({

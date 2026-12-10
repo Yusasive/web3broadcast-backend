@@ -36,8 +36,6 @@ export class ProjectOwnerAttendeesService {
     private eventsOwner: ProjectOwnerEventsService,
   ) {}
 
-  // ─── helpers ──────────────────────────────────────────────────────────────
-
   /** Display status: a confirmed registration that has checked in is "CHECKED_IN". */
   private displayStatus(r: { status: string; checkedInAt: Date | null }) {
     return r.status === "CONFIRMED" && r.checkedInAt ? "CHECKED_IN" : r.status;
@@ -213,8 +211,6 @@ export class ProjectOwnerAttendeesService {
     return regs;
   }
 
-  // ─── Attendees page ───────────────────────────────────────────────────────
-
   async overview(userId: string, q: AttendeesQueryDto) {
     const { page = 1, limit = 25 } = q;
     const where = this.where(userId, q);
@@ -325,8 +321,6 @@ export class ProjectOwnerAttendeesService {
     };
   }
 
-  // ─── Row drawer ───────────────────────────────────────────────────────────
-
   async detail(registrationId: string, userId: string, role: string) {
     const [reg] = await this.ownedRegistrations([registrationId], userId, role);
     const full = await this.prisma.eventRegistration.findUniqueOrThrow({
@@ -405,8 +399,6 @@ export class ProjectOwnerAttendeesService {
     };
   }
 
-  // ─── Check-in ─────────────────────────────────────────────────────────────
-
   private assertCheckInOpen(a: {
     status: PostStatus;
     eventProfile: { cancelledAt: Date | null } | null;
@@ -481,8 +473,6 @@ export class ProjectOwnerAttendeesService {
     return { alreadyCheckedIn: already, attendee: this.row(reg) };
   }
 
-  // ─── Status changes ───────────────────────────────────────────────────────
-
   async setStatus(
     ids: string[],
     userId: string,
@@ -549,8 +539,6 @@ export class ProjectOwnerAttendeesService {
     }
     return { updated: regs.length, status };
   }
-
-  // ─── Email, message, notes, invites, export ───────────────────────────────
 
   async emailAll(userId: string, dto: EmailAttendeesDto) {
     const where: Prisma.EventRegistrationWhereInput = dto.registrationIds

@@ -95,8 +95,6 @@ export class FormsService {
       : f.status;
   }
 
-  // ─── create / edit ───────────────────────────────────────────────────────────
-
   async create(userId: string, dto: CreateFormDto) {
     const d = DEFAULTS[dto.type];
     const f = await this.prisma.form.create({
@@ -180,8 +178,6 @@ export class FormsService {
     return { slug, available: !hit && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) };
   }
 
-  // ─── publish / lifecycle ─────────────────────────────────────────────────────
-
   async review(userId: string, id: string) {
     const f = await this.owned(userId, id);
     const issues = publishIssues(f);
@@ -259,8 +255,6 @@ export class FormsService {
     });
     return { deleted: true };
   }
-
-  // ─── list / detail ───────────────────────────────────────────────────────────
 
   private present(f: Form) {
     const fields = (f.fields as unknown[]) ?? [];

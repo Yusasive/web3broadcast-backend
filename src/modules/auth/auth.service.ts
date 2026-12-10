@@ -66,10 +66,6 @@ export class AuthService {
     private webauthn: WebAuthnService,
   ) {}
 
-  // ═══════════════════════════════════════════════════════════════
-  // REGISTRATION
-  // ═══════════════════════════════════════════════════════════════
-
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase().trim();
 
@@ -258,10 +254,6 @@ export class AuthService {
     };
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // EMAIL VERIFICATION
-  // ═══════════════════════════════════════════════════════════════
-
   async verifyEmail(token: string) {
     const verification = await this.prisma.emailVerification.findUnique({
       where: { token },
@@ -308,8 +300,6 @@ export class AuthService {
       return { message: "Account is already verified." };
     }
 
-    // Invalidate all previous unused tokens and create the new one atomically
-    // to prevent two parallel resend requests from producing two valid tokens.
     const verificationToken = randomBytes(32).toString("hex");
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       await tx.emailVerification.updateMany({
@@ -341,10 +331,6 @@ export class AuthService {
       message: "If the account exists, a verification email has been sent.",
     };
   }
-
-  // ═══════════════════════════════════════════════════════════════
-  // LOGIN
-  // ═══════════════════════════════════════════════════════════════
 
   async login(
     dto: LoginDto,
@@ -450,10 +436,6 @@ export class AuthService {
     }
     return this.finishLogin(user, ctx, needsRestore);
   }
-
-  // ═══════════════════════════════════════════════════════════════
-  // SECOND FACTOR AT SIGN-IN
-  // ═══════════════════════════════════════════════════════════════
 
   private async mfaMethods(
     user: Pick<User, "id" | "totpEnabled" | "emailOtpEnabled">,
@@ -667,10 +649,6 @@ export class AuthService {
     return true;
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // TOKEN MANAGEMENT
-  // ═══════════════════════════════════════════════════════════════
-
   async refreshAccessToken(refreshTokenValue: string, ctx: LoginContext = {}) {
     if (!refreshTokenValue) {
       throw new UnauthorizedException("Refresh token is required");
@@ -704,8 +682,6 @@ export class AuthService {
     // Delete old session (token rotation)
     await this.prisma.session.delete({ where: { id: session.id } });
 
-    // Generate new tokens
-    // The device keeps its identity across token rotation.
     const { accessToken, refreshToken } = await this.generateTokens(
       session.user,
       {
@@ -749,10 +725,6 @@ export class AuthService {
 
     return { message: "Logged out successfully" };
   }
-
-  // ═══════════════════════════════════════════════════════════════
-  // PASSWORD RESET
-  // ═══════════════════════════════════════════════════════════════
 
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.prisma.user.findUnique({
@@ -826,10 +798,6 @@ export class AuthService {
     return { message: "Password has been reset successfully" };
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // MFA (TOTP)
-  // ═══════════════════════════════════════════════════════════════
-
   async generateMfaSecret(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new BadRequestException("User not found");
@@ -876,14 +844,6 @@ export class AuthService {
     return { message: "MFA enabled successfully" };
   }
 
-  // ═══════════════════════════════════════════════════════════════
-  // HELPERS
-  // ═══════════════════════════════════════════════════════════════
-
-  /**
-   * Brings back an account that was deactivated, or deleted within the last 30 days:
-   * the account, its projects and the content that was removed with it.
-   */
   private async restoreAccount(userId: string) {
     const u = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -1006,9 +966,6 @@ export class AuthService {
       `${frontendUrl}/settings/security`,
     );
 
-    // In-app record only — the email above is already sent via the
-    // dedicated, specially-templated login-alert flow, so this bypasses
-    // notify()'s own email path to avoid sending a duplicate email.
     await this.notificationsService
       .create(
         user.id,

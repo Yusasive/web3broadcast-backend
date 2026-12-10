@@ -64,8 +64,6 @@ export class QuizLeaderboardService {
     return f;
   }
 
-  // ─── rewards ─────────────────────────────────────────────────────────────────
-
   private rewardPlan(f: Form) {
     const r = f.reward as Obj | null;
     if (!r?.enabled) return null;
@@ -90,8 +88,6 @@ export class QuizLeaderboardService {
       unit: pool.unit,
     };
   }
-
-  // ─── left list ───────────────────────────────────────────────────────────────
 
   async list(userId: string) {
     const quizzes = await this.prisma.form.findMany({
@@ -123,8 +119,6 @@ export class QuizLeaderboardService {
       }),
     };
   }
-
-  // ─── ranking ─────────────────────────────────────────────────────────────────
 
   async load(f: Form, period: "GLOBAL" | "DAILY" | "WEEKLY") {
     const rows = (await this.prisma.formResponse.findMany({
@@ -269,8 +263,6 @@ export class QuizLeaderboardService {
     return { ranked, passing, plan };
   }
 
-  // ─── page ────────────────────────────────────────────────────────────────────
-
   async board(userId: string, formId: string, q: LeaderboardQueryDto) {
     const f = await this.quiz(userId, formId);
     const period = q.period ?? "GLOBAL";
@@ -325,8 +317,6 @@ export class QuizLeaderboardService {
     };
   }
 
-  // ─── drawer ──────────────────────────────────────────────────────────────────
-
   async detail(userId: string, responseId: string, q: LeaderboardQueryDto) {
     const base = await this.prisma.formResponse.findFirst({
       where: {
@@ -368,8 +358,6 @@ export class QuizLeaderboardService {
       canNotify: !!base.userId && !!mine?.rewardLabel,
     };
   }
-
-  // ─── actions ─────────────────────────────────────────────────────────────────
 
   /** Tells one winner about their reward (in-app, respecting their notification settings). */
   async notify(userId: string, responseId: string, q: LeaderboardQueryDto) {

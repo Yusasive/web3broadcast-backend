@@ -30,8 +30,6 @@ export class AccountSecurityService {
     private webauthn: WebAuthnService,
   ) {}
 
-  // ─── Sessions ─────────────────────────────────────────────────────────────
-
   /** Browser, system and device type from a user-agent string. */
   private describe(ua?: string | null) {
     const s = ua ?? "";
@@ -163,8 +161,6 @@ export class AccountSecurityService {
     return { revoked };
   }
 
-  // ─── Password ─────────────────────────────────────────────────────────────
-
   async changePassword(
     userId: string,
     currentJti: string | undefined,
@@ -253,8 +249,6 @@ export class AccountSecurityService {
     }
   }
 
-  // ─── Profile completeness ─────────────────────────────────────────────────
-
   async completeness(userId: string) {
     const u = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -299,8 +293,6 @@ export class AccountSecurityService {
       checks,
     };
   }
-
-  // ─── Second-factor methods ────────────────────────────────────────────────
 
   async enabledMethods(userId: string) {
     const [u, keys] = await Promise.all([
@@ -401,8 +393,6 @@ export class AccountSecurityService {
       throw new ForbiddenException("Incorrect password");
   }
 
-  // ─── Change email ─────────────────────────────────────────────────────────
-
   private sha(v: string) {
     return createHash("sha256").update(v).digest("hex");
   }
@@ -413,10 +403,6 @@ export class AccountSecurityService {
       .replace(/\/$/, "");
   }
 
-  /**
-   * Starts an email change: a confirmation link goes to the NEW address, and the OLD address is told.
-   * Nothing changes until the link is opened.
-   */
   async requestEmailChange(
     userId: string,
     newEmailRaw: string,

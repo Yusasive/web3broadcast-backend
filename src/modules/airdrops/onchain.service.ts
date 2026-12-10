@@ -42,11 +42,6 @@ export type ChainConfig = {
   stakingContract?: string | null;
 };
 
-/**
- * Reads wallet facts from the Etherscan v2 API (one key covers many EVM chains).
- * Optional: without ETHERSCAN_API_KEY everything here reports "not configured"
- * and the organiser can still enter figures by hand.
- */
 @Injectable()
 export class OnchainService {
   private readonly log = new Logger(OnchainService.name);

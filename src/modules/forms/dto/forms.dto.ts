@@ -205,8 +205,6 @@ export class PublishToggleDto {
   published: boolean;
 }
 
-// ─── Responses ───────────────────────────────────────────────────────────────
-
 export class ResponseFormsQueryDto {
   @ApiPropertyOptional({ description: "Search your forms" })
   @IsOptional()
@@ -292,8 +290,6 @@ export class ReviewResponseDto {
   severity?: string;
 }
 
-// ─── Quiz leaderboard ────────────────────────────────────────────────────────
-
 export class LeaderboardQueryDto {
   @ApiPropertyOptional({
     enum: ["GLOBAL", "DAILY", "WEEKLY"],
@@ -343,8 +339,6 @@ export class LeaderboardQueryDto {
   @IsIn(["score", "time"])
   sort?: "score" | "time";
 }
-
-// ─── Public quiz flow ────────────────────────────────────────────────────────
 
 export class StartAttemptDto {
   @ApiProperty()
@@ -447,8 +441,6 @@ export class VerifyWalletDto {
   @MaxLength(400)
   signature: string;
 }
-
-// ─── Public general / bounty / governance flow ───────────────────────────────
 
 export class SaveDraftDto {
   @ApiProperty({

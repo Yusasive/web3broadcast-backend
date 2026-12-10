@@ -345,8 +345,6 @@ export class AmbassadorService {
       throw new BadRequestException(`Invalid applicant profile: ${msg}`);
     }
 
-    // Region and label come from the country, so they are consistent across applicants.
-    // Applicants who choose GLOBAL keep it (worldwide reach, not a place).
     if (dto.country?.trim()) {
       const code = normalizeCountry(dto.country);
       if (!code) {
@@ -390,10 +388,6 @@ export class AmbassadorService {
     };
   }
 
-  /**
-   * Preliminary 0-100 score from the self-reported profile, weighted by the
-   * program's scoring criteria. Owners can override it with a manual score.
-   */
   private autoScore(
     program: {
       scoringCriteria: unknown;

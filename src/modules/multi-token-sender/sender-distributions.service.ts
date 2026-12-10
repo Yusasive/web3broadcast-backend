@@ -82,8 +82,6 @@ export class SenderDistributionsService {
     private wallet: SenderWalletService,
   ) {}
 
-  // ─── Import sources ("Import Recipients" modal) ──────────────────────────────
-
   async listImportSources(userId: string, q: ImportSourcesQueryDto) {
     type Item = {
       source: "AMBASSADOR" | "AIRDROP";
@@ -238,8 +236,6 @@ export class SenderDistributionsService {
     return { items: out };
   }
 
-  // ─── Read ────────────────────────────────────────────────────────────────────
-
   async list(userId: string, q: ListDistributionsQueryDto) {
     const page = q.page ?? 1;
     const limit = q.limit ?? 20;
@@ -361,12 +357,6 @@ export class SenderDistributionsService {
     };
   }
 
-  // ─── Record on-chain results ─────────────────────────────────────────────────
-
-  /**
-   * The browser wallet signs and broadcasts; the client then reports each batch here.
-   * Recipients already SENT are rejected (duplicate protection); FAILED ones may be retried.
-   */
   async reportTransaction(
     userId: string,
     id: string,
@@ -586,10 +576,6 @@ export class SenderDistributionsService {
     });
   }
 
-  /**
-   * "Check Status": asks the chain RPC about every pending transaction and settles the ones that
-   * have mined. Needs SENDER_RPC_<CHAIN> (EVM only); otherwise nothing is changed.
-   */
   async checkStatus(userId: string, id: string) {
     const dist = await this.owned(userId, id);
     const pending = await this.prisma.distributionTransaction.findMany({

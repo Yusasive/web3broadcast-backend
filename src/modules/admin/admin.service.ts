@@ -23,7 +23,6 @@ export class AdminService {
     private notificationsService: NotificationsService,
   ) {}
 
-  // ── User Management ──
   async getUsers(
     query: PaginationQueryDto & { role?: string; status?: string },
   ) {
@@ -116,7 +115,6 @@ export class AdminService {
     return { message: "User account has been soft-deleted" };
   }
 
-  // ── Researcher Invites ──
   async inviteResearcher(email: string, actorId: string) {
     const normalizedEmail = email.toLowerCase().trim();
 
@@ -170,7 +168,6 @@ export class AdminService {
     return { message: `Researcher invitation sent to ${normalizedEmail}` };
   }
 
-  // ── Archived Users ──
   async getArchivedUsers(query: PaginationQueryDto) {
     const where: any = { status: AccountStatus.ARCHIVED };
     if (query.search) {
@@ -243,7 +240,6 @@ export class AdminService {
     return safeUser;
   }
 
-  // ── Feature Flags ──
   async getFeatureFlags() {
     return this.prisma.featureFlag.findMany({ orderBy: { key: "asc" } });
   }
@@ -271,7 +267,6 @@ export class AdminService {
     return flag;
   }
 
-  // ── Content Moderation ──
   async moderateContent(
     entityType: string,
     entityId: string,
@@ -324,8 +319,6 @@ export class AdminService {
     return { message: `Content ${action}d successfully` };
   }
 
-  // ── Editorial Review ──
-
   async reviewArticle(
     articleId: string,
     editorId: string,
@@ -371,8 +364,6 @@ export class AdminService {
 
     return { articleId, status: newStatus, conversationId };
   }
-
-  // ── Verification Requests ──
 
   async getVerificationRequests(status?: string) {
     return this.prisma.verificationRequest.findMany({
@@ -435,7 +426,6 @@ export class AdminService {
     return { requestId, status: decision, conversationId };
   }
 
-  // ── Dashboard Analytics ──
   async getDashboardStats() {
     const cacheKey = "admin:dashboard:stats";
     const cached = await this.redisService.getJson(cacheKey);
@@ -474,7 +464,6 @@ export class AdminService {
     return stats;
   }
 
-  // ── Audit Log ──
   async getAuditLog(query: PaginationQueryDto) {
     const [items, total] = await Promise.all([
       this.prisma.auditLog.findMany({
@@ -516,7 +505,6 @@ export class AdminService {
     };
   }
 
-  // ── Helpers ──
   private getModelByType(
     type: string,
     tx: Prisma.TransactionClient = this.prisma,

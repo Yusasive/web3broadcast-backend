@@ -13,8 +13,6 @@ export class PublisherProfileService {
     private notifications: NotificationsService,
   ) {}
 
-  // ─── Public Profile ──────────────────────────────────────────────────────────
-
   async getPublicProfile(username: string, viewerId?: string) {
     const profile = await this.prisma.userProfile.findUnique({
       where: { username },
@@ -223,8 +221,6 @@ export class PublisherProfileService {
     };
   }
 
-  // ─── Follow / Unfollow ───────────────────────────────────────────────────────
-
   async toggleFollow(publisherUsername: string, followerId: string) {
     const publisherProfile = await this.prisma.userProfile.findUnique({
       where: { username: publisherUsername },
@@ -280,8 +276,6 @@ export class PublisherProfileService {
 
     return { following: true };
   }
-
-  // ─── Private helpers ─────────────────────────────────────────────────────────
 
   private async _checkFollowerMilestone(publisherId: string, count: number) {
     const milestones = [10, 50, 100, 500, 1000, 5000, 10000];

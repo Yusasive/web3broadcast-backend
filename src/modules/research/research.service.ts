@@ -10,8 +10,6 @@ import { PaginationQueryDto } from "../../common/dto";
 export class ResearchService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── Public: list published papers ──────────────────────────────────────────
-
   async findAllPapers(query: PaginationQueryDto) {
     const where: any = {
       deletedAt: null,
@@ -53,8 +51,6 @@ export class ResearchService {
     };
   }
 
-  // ─── Public: paper detail ────────────────────────────────────────────────────
-
   async findOnePaper(id: string) {
     const paper = await this.prisma.researchPaper.findUnique({
       where: { id, deletedAt: null },
@@ -79,8 +75,6 @@ export class ResearchService {
     });
     return paper;
   }
-
-  // ─── Public: researcher profile ──────────────────────────────────────────────
 
   async getResearcherProfile(id: string) {
     const profile = await this.prisma.researcherProfile.findFirst({
@@ -140,8 +134,6 @@ export class ResearchService {
     return result;
   }
 
-  // ─── Authenticated: update own profile ──────────────────────────────────────
-
   async updateResearcherProfile(userId: string, data: any) {
     const profile = await this.prisma.researcherProfile.findUnique({
       where: { userId },
@@ -168,8 +160,6 @@ export class ResearchService {
       },
     });
   }
-
-  // ─── Deprecated passthrough (kept for backward compat, use library service) ──
 
   async createPaper(researcherId: string, data: any) {
     const profile = await this.prisma.researcherProfile.findUnique({

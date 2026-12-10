@@ -32,8 +32,6 @@ const userSelect = {
 export class StartupInterestService {
   constructor(private prisma: PrismaService) {}
 
-  // ─── Create ──────────────────────────────────────────────────────────────
-
   async expressInterest(
     listingId: string,
     contributorId: string,
@@ -162,8 +160,6 @@ export class StartupInterestService {
 
     return interest;
   }
-
-  // ─── List ────────────────────────────────────────────────────────────────
 
   async getConnections(userId: string, query: ConnectionsQueryDto) {
     const rows = await this.prisma.startupInterest.findMany({
@@ -446,8 +442,6 @@ export class StartupInterestService {
       respondedAt: row.respondedAt,
     };
   }
-
-  // ─── Respond ─────────────────────────────────────────────────────────────
 
   async accept(interestId: string, userId: string) {
     const interest = await this._getForResponder(interestId, userId);

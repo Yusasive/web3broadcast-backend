@@ -41,10 +41,6 @@ import {
   StartDirectMessageDto,
 } from "./dto/inbox.dto";
 
-/**
- * The Messages screen: conversation list, side panel, direct messages and per-person settings.
- * Declared before MessagingController so these fixed paths win over `GET /messages/:conversationId`.
- */
 @ApiTags("Messages")
 @Controller("messages")
 @Auth()
@@ -275,8 +271,6 @@ export class MessagingInboxController {
     return message;
   }
 
-  // ── Blocking and reporting ────────────────────────────────────────────────
-
   @Get("blocks")
   @ApiOperation({ summary: "People you blocked" })
   blocked(@CurrentUser("sub") userId: string) {
@@ -317,8 +311,6 @@ export class MessagingInboxController {
   report(@CurrentUser("sub") userId: string, @Body() dto: ReportUserDto) {
     return this.safety.report(userId, dto);
   }
-
-  // ── Groups ────────────────────────────────────────────────────────────────
 
   @Post("groups")
   @ApiOperation({
@@ -414,8 +406,6 @@ export class MessagingInboxController {
     return this.groups.seenBy(id, messageId, userId);
   }
 
-  // ── Edit and delete messages ──────────────────────────────────────────────
-
   @Patch(":id/messages/:messageId")
   @ApiOperation({
     summary: "Edit your message",
@@ -461,8 +451,6 @@ export class MessagingInboxController {
       });
     return res;
   }
-
-  // ── Calls ─────────────────────────────────────────────────────────────────
 
   @Get("calls/config")
   @ApiOperation({

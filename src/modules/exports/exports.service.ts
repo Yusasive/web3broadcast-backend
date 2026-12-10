@@ -27,7 +27,6 @@ export class ExportsService {
     @InjectQueue(EXPORT_QUEUE) private readonly exportQueue: Queue,
   ) {}
 
-  // ── Job Applicant Export ──────────────────────────────────────────
   async exportJobApplicants(
     jobId: string,
     userId: string,
@@ -69,7 +68,6 @@ export class ExportsService {
     return this.buildJobApplicantsPdfHtml(job.title, applications);
   }
 
-  // ── Ambassador Applicant Export ──────────────────────────────────
   async exportAmbassadorApplicants(
     programId: string,
     userId: string,
@@ -113,7 +111,6 @@ export class ExportsService {
     return this.buildAmbassadorApplicantsPdfHtml(program.title, applications);
   }
 
-  // ── Admin: User Export ───────────────────────────────────────────
   async exportUsers(userId: string, format: ExportFormat) {
     const count = await this.prisma.user.count({ where: { deletedAt: null } });
 
@@ -141,7 +138,6 @@ export class ExportsService {
     return this.buildUsersPdfHtml(users);
   }
 
-  // ── Poll async job status ────────────────────────────────────────
   async getExportJobStatus(jobId: string) {
     const job = await this.exportQueue.getJob(jobId);
     if (!job) throw new NotFoundException("Export job not found");
@@ -156,7 +152,6 @@ export class ExportsService {
     };
   }
 
-  // ── XLSX Builders ────────────────────────────────────────────────
   async buildJobApplicantsXlsx(
     jobTitle: string,
     applications: any[],
@@ -280,7 +275,6 @@ export class ExportsService {
     return wb.xlsx.writeBuffer() as unknown as Promise<Buffer>;
   }
 
-  // ── PDF HTML Builders (for Puppeteer) ───────────────────────────
   buildJobApplicantsPdfHtml(jobTitle: string, applications: any[]): string {
     const rows = applications
       .map(
@@ -359,7 +353,6 @@ export class ExportsService {
     );
   }
 
-  // ── My Activities Export (individual dashboard) ──────────────────
   async buildMyActivitiesXlsx(activities: any[]): Promise<Buffer> {
     const wb = new ExcelJS.Workbook();
     wb.creator = "Web3Broadcast";

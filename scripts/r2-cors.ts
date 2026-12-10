@@ -1,12 +1,3 @@
-/**
- * Applies the CORS rule browsers need to upload straight to the bucket and read files back.
- *
- *   S3_ENDPOINT=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... \
- *   CORS_ORIGINS=https://app.example.com,https://example.com \
- *   npx ts-node scripts/r2-cors.ts [--dry-run]
- *
- * The API token must be allowed to edit bucket settings (R2 "Admin" permission).
- */
 import {
   S3Client,
   PutBucketCorsCommand,

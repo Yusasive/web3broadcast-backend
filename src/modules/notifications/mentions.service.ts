@@ -6,10 +6,6 @@ import { NotificationsService } from "./notifications.service";
 const MAX_MENTIONS = 5;
 const HOURLY_LIMIT = 3;
 
-/**
- * Turns `@project-slug` in comments and articles into PROJECT_MENTION
- * notifications for that project's owner. Capped and rate limited so it can't be used to spam.
- */
 @Injectable()
 export class MentionsService {
   private readonly logger = new Logger(MentionsService.name);
