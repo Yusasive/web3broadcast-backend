@@ -74,6 +74,9 @@ export class ArticlesController {
   @Public()
   @ApiOperation({
     summary: "List articles (filterable by type, category, author, search)",
+    description:
+      "Returns PUBLIC articles only; unlisted and private articles are left out. " +
+      "EVENT posts are excluded unless type=EVENT is passed (see GET /events).",
   })
   @ApiOkResponse({ type: ArticleListResponseDto })
   async findAll(@Query() query: ArticleQueryDto) {

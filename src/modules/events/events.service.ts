@@ -17,6 +17,8 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { ConfigService } from "@nestjs/config";
 import { NotificationsService } from "../notifications/notifications.service";
 import { EmailService } from "../email/email.service";
+import { paginate } from "../../common/utils/pagination.util";
+import { EventTimeframe, PublicEventListQueryDto } from "./dto/event.dto";
 
 export const DEFAULT_EVENT_HOURS = 3;
 
@@ -68,6 +70,120 @@ export class EventsService {
     if (start > now) return "UPCOMING";
     const end = this.eventEnd(article, profile)!;
     return end >= now ? "LIVE" : "PAST";
+  }
+
+  // ─── Public listing ───────────────────────────────────────────────────────
+
+  /**
+   * Published, public events for the events page. Unlisted and private events
+   * are left out: they are reachable only by their link.
+   */
+  async listPublic(query: PublicEventListQueryDto) {
+    const now = new Date();
+    // An event without an explicit end runs DEFAULT_EVENT_HOURS from its start.
+    const defaultEndCutoff = new Date(
+      now.getTime() - DEFAULT_EVENT_HOURS * 3_600_000,
+    );
+    const notEnded: Prisma.ArticleWhereInput = {
+      OR: [
+        { eventProfile: { is: { endAt: { gte: now } } } },
+        {
+          eventDate: { gte: defaultEndCutoff },
+          NOT: { eventProfile: { is: { endAt: { not: null } } } },
+        },
+      ],
+    };
+    const ended: Prisma.ArticleWhereInput = {
+      eventDate: { not: null },
+      NOT: notEnded,
+    };
+
+    const when = query.when ?? EventTimeframe.UPCOMING;
+    const and: Prisma.ArticleWhereInput[] = [];
+    if (when === EventTimeframe.UPCOMING) and.push(notEnded);
+    if (when === EventTimeframe.PAST) and.push(ended);
+    if (query.search) {
+      and.push({
+        OR: [
+          { title: { contains: query.search, mode: "insensitive" } },
+          { summary: { contains: query.search, mode: "insensitive" } },
+          { tags: { has: query.search } },
+        ],
+      });
+    }
+    if (query.kind)
+      and.push({ eventProfile: { is: { eventKind: query.kind } } });
+    if (query.format)
+      and.push({ eventProfile: { is: { format: query.format } } });
+
+    const where: Prisma.ArticleWhereInput = {
+      type: "EVENT",
+      deletedAt: null,
+      status: PostStatus.PUBLISHED,
+      visibility: "PUBLIC",
+      ...(query.authorId ? { authorId: query.authorId } : {}),
+      AND: and,
+    };
+    const orderBy: Prisma.ArticleOrderByWithRelationInput[] =
+      when === EventTimeframe.UPCOMING
+        ? [{ eventDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }]
+        : [
+            { eventDate: { sort: "desc", nulls: "last" } },
+            { createdAt: "desc" },
+          ];
+
+    const [items, total] = await Promise.all([
+      this.prisma.article.findMany({
+        where,
+        include: { eventProfile: true },
+        orderBy,
+        skip: query.skip,
+        take: query.limit,
+      }),
+      this.prisma.article.count({ where }),
+    ]);
+
+    const confirmed = items.length
+      ? await this.prisma.eventRegistration.groupBy({
+          by: ["articleId"],
+          where: {
+            articleId: { in: items.map((a) => a.id) },
+            status: "CONFIRMED",
+          },
+          _count: { _all: true },
+        })
+      : [];
+    const counts = new Map(confirmed.map((r) => [r.articleId, r._count._all]));
+
+    const data = items.map((a) => {
+      const p = a.eventProfile;
+      const going = counts.get(a.id) ?? 0;
+      return {
+        id: a.id,
+        slug: a.slug,
+        title: a.title,
+        summary: a.summary,
+        coverImageKey: a.coverImageKey,
+        tags: a.tags,
+        status: this.eventStatus(a, p),
+        cancelled: !!p?.cancelledAt,
+        startAt: a.eventDate,
+        endAt: this.eventEnd(a, p),
+        timezone: p?.timezone ?? null,
+        kind: p?.eventKind ?? null,
+        format: p?.format ?? null,
+        icon: p?.icon ?? null,
+        venueType: a.venueType,
+        venue: a.venue,
+        platform: p?.platform ?? null,
+        capacity: a.capacity ?? null,
+        spotsLeft: a.capacity == null ? null : Math.max(0, a.capacity - going),
+        attendeeCount: p?.showAttendeeCount === false ? null : going,
+        authorId: a.authorId,
+      };
+    });
+
+    return paginate(data, total, query);
   }
 
   // ─── Registration ─────────────────────────────────────────────────────────

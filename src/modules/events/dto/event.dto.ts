@@ -13,6 +13,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -20,6 +21,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from "class-validator";
+import { PaginationQueryDto } from "../../../common/dto";
 
 export class RegisterEventDto {
   @ApiPropertyOptional({ description: "Ticket tier to register for" })
@@ -286,3 +288,37 @@ export class UpsertEventDto {
 }
 
 export class UpdateEventDto extends PartialType(UpsertEventDto) {}
+
+export enum EventTimeframe {
+  UPCOMING = "upcoming",
+  PAST = "past",
+  ALL = "all",
+}
+
+export class PublicEventListQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({
+    enum: EventTimeframe,
+    default: EventTimeframe.UPCOMING,
+    description:
+      "upcoming: not yet ended, including live events (soonest first). " +
+      "past: already ended (most recent first). all: every event (newest start first).",
+  })
+  @IsOptional()
+  @IsEnum(EventTimeframe)
+  when?: EventTimeframe = EventTimeframe.UPCOMING;
+
+  @ApiPropertyOptional({ enum: EventKind })
+  @IsOptional()
+  @IsEnum(EventKind)
+  kind?: EventKind;
+
+  @ApiPropertyOptional({ enum: EventFormat })
+  @IsOptional()
+  @IsEnum(EventFormat)
+  format?: EventFormat;
+
+  @ApiPropertyOptional({ description: "Only events by this host (user id)" })
+  @IsOptional()
+  @IsUUID()
+  authorId?: string;
+}

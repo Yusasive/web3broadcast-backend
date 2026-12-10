@@ -45,7 +45,8 @@ export enum ArticleVisibility {
 export class ArticleQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
     enum: ArticleType,
-    description: "Filter by article type",
+    description:
+      "Filter by article type. When omitted, EVENT posts are excluded (use type=EVENT or GET /events for events).",
   })
   @IsEnum(ArticleType)
   @IsOptional()

@@ -377,13 +377,19 @@ export class ArticlesService {
       where.status = "PUBLISHED";
     }
 
+    // Unlisted posts are reachable only by link and private posts only by
+    // their author, so neither belongs in the public feed.
+    if (userRole !== "ADMIN") where.visibility = "PUBLIC";
+
     if (query.search) {
       where.OR = [
         { title: { contains: query.search, mode: "insensitive" } },
         { content: { contains: query.search, mode: "insensitive" } },
       ];
     }
-    if (query.type) where.type = query.type;
+    // Events have their own listing (GET /events), so they are left out of the
+    // article feed unless asked for with type=EVENT.
+    where.type = query.type ?? { not: "EVENT" };
     if (query.categoryId) where.categoryId = query.categoryId;
     if (query.authorId) where.authorId = query.authorId;
 

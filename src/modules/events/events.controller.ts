@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   Res,
 } from "@nestjs/common";
 import { ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -16,7 +17,7 @@ import { PostStatus } from "@prisma/client";
 import { Public } from "../../common/decorators";
 import { PrismaService } from "../../prisma/prisma.service";
 import { EventsService } from "./events.service";
-import { LinkVisitDto } from "./dto/event.dto";
+import { LinkVisitDto, PublicEventListQueryDto } from "./dto/event.dto";
 
 @ApiTags("Events")
 @Controller("events")
@@ -110,6 +111,20 @@ export class EventsController {
         })),
       },
     };
+  }
+
+  @Get()
+  @Public()
+  @ApiOperation({
+    summary: "List published events (public)",
+    description:
+      "Events page listing. Returns published, PUBLIC events only (unlisted and private events are " +
+      "left out). `when` defaults to `upcoming`, which includes events that are live now. " +
+      "Use GET /events/{slugOrId} for the full event. `attendeeCount` is null when the host hides the count.",
+  })
+  @ApiOkResponse({ description: "Paginated events: { data, meta }" })
+  list(@Query() query: PublicEventListQueryDto) {
+    return this.events.listPublic(query);
   }
 
   @Get(":slugOrId")
