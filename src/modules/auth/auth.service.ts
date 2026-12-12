@@ -407,20 +407,28 @@ export class AuthService {
 
     const needsRestore = selfDeactivated || inDeletionWindow;
 
-    // Admin accounts must always use TOTP — no exceptions
+    // Admin accounts require TOTP when ADMIN_REQUIRE_2FA is enabled (default: true in production, false in dev)
     if (user.role === Role.ADMIN) {
       if (!user.totpEnabled) {
-        throw new ForbiddenException(
-          "Admin accounts require two-factor authentication. Enable 2FA in your security settings before logging in.",
-        );
+        if (this.isAdmin2faRequired()) {
+          throw new ForbiddenException(
+            "Admin accounts require two-factor authentication. Enable 2FA in your security settings before logging in.",
+          );
+        }
+      } else {
+        if (!dto.totpCode) {
+          return this.startMfaChallenge(
+            user,
+            ["AUTHENTICATOR"],
+            ctx,
+            needsRestore,
+          );
+        }
+        if (!(await this.checkTotp(user.id, user.totpSecret!, dto.totpCode))) {
+          throw new UnauthorizedException("Invalid TOTP code");
+        }
+        return this.finishLogin(user, ctx, needsRestore);
       }
-      if (!dto.totpCode) {
-        throw new BadRequestException("TOTP code is required for admin login");
-      }
-      if (!(await this.checkTotp(user.id, user.totpSecret!, dto.totpCode))) {
-        throw new UnauthorizedException("Invalid TOTP code");
-      }
-      return this.finishLogin(user, ctx, needsRestore);
     }
 
     // Everyone else: if they turned on a second factor, ask for it before issuing any tokens.
@@ -435,6 +443,15 @@ export class AuthService {
       return this.startMfaChallenge(user, methods, ctx, needsRestore);
     }
     return this.finishLogin(user, ctx, needsRestore);
+  }
+
+  private isAdmin2faRequired(): boolean {
+    const raw = this.configService.get<boolean | string>("ADMIN_REQUIRE_2FA");
+    if (typeof raw === "boolean") return raw;
+    if (typeof raw === "string" && raw.trim() !== "") {
+      return raw.trim().toLowerCase() === "true";
+    }
+    return this.configService.get<string>("NODE_ENV") === "production";
   }
 
   private async mfaMethods(

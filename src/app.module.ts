@@ -72,6 +72,7 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
         JWT_REFRESH_EXPIRY: Joi.string().default("30d"),
         FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
         CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
+        ADMIN_REQUIRE_2FA: Joi.boolean().allow("").optional(),
       }),
     }),
 
