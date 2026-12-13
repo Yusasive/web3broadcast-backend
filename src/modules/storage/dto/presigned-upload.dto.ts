@@ -1,5 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsString, IsNumber, IsOptional, MaxLength } from "class-validator";
+import {
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from "class-validator";
 
 export class PresignedUploadDto {
   @ApiProperty({
@@ -25,6 +32,15 @@ export class PresignedUploadDto {
   @IsString()
   @MaxLength(100)
   contentType: string;
+
+  @ApiProperty({
+    description:
+      "File size in bytes (file.size). Signed into the upload URL, so the upload must match it",
+    example: 204800,
+  })
+  @IsInt()
+  @Min(1)
+  size: number;
 
   @ApiPropertyOptional({
     description: "Maximum file size in MB",

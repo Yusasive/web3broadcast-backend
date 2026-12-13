@@ -483,6 +483,13 @@ export class UploadUrlDto {
   @IsString()
   @MaxLength(100)
   contentType: string;
+  @ApiProperty({
+    description: "File size in bytes (file.size)",
+    example: 204800,
+  })
+  @IsInt()
+  @Min(1)
+  size: number;
 }
 
 export class VerifyDraftWalletDto {

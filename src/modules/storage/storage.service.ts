@@ -11,13 +11,13 @@ import {
   DeleteObjectCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
-import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { v4 as uuidv4 } from "uuid";
 
 interface PresignedUploadResult {
   uploadUrl: string;
-  fields: Record<string, string>;
+  method: "PUT";
+  headers: Record<string, string>;
   key: string;
   expiresIn: number;
   /** Where the file will be readable once uploaded (needs CDN_BASE_URL for browser access). */
@@ -98,6 +98,7 @@ export class StorageService {
     folder: string,
     filename: string,
     contentType: string,
+    size: number,
     maxSizeMb: number = 5,
   ): Promise<PresignedUploadResult> {
     const allowedTypes = [
@@ -117,25 +118,37 @@ export class StorageService {
       throw new BadRequestException(`File type ${contentType} is not allowed`);
     }
 
+    const maxBytes = maxSizeMb * 1024 * 1024;
+    if (!Number.isInteger(size) || size <= 0) {
+      throw new BadRequestException("size must be the file size in bytes");
+    }
+    if (size > maxBytes) {
+      throw new BadRequestException(`File is larger than ${maxSizeMb} MB`);
+    }
+
     const ext = filename.split(".").pop() || "";
     const key = `${folder}/${uuidv4()}.${ext}`;
     const expiresIn = 3600;
-    const maxBytes = maxSizeMb * 1024 * 1024;
 
-    const { url, fields } = await createPresignedPost(this.getClient(), {
-      Bucket: this.bucketName,
-      Key: key,
-      Conditions: [
-        ["content-length-range", 0, maxBytes],
-        ["eq", "$Content-Type", contentType],
-      ],
-      Fields: { "Content-Type": contentType },
-      Expires: expiresIn,
-    });
+    // R2 has no presigned POST; signing type and size makes R2 enforce both.
+    const uploadUrl = await getSignedUrl(
+      this.getClient(),
+      new PutObjectCommand({
+        Bucket: this.bucketName,
+        Key: key,
+        ContentType: contentType,
+        ContentLength: size,
+      }),
+      {
+        expiresIn,
+        signableHeaders: new Set(["content-type", "content-length"]),
+      },
+    );
 
     return {
-      uploadUrl: url,
-      fields,
+      uploadUrl,
+      method: "PUT",
+      headers: { "Content-Type": contentType },
       key,
       expiresIn,
       publicUrl: this.getPublicUrl(key),

@@ -214,7 +214,8 @@ export class PublicFormsService {
     dto: UploadUrlDto,
   ): Promise<{
     uploadUrl: string;
-    fields: Record<string, string>;
+    method: "PUT";
+    headers: Record<string, string>;
     key: string;
     expiresIn: number;
   }> {
@@ -223,11 +224,13 @@ export class PublicFormsService {
       `form-submissions/${d.formId}`,
       dto.filename,
       dto.contentType,
+      dto.size,
       10,
     );
     return {
       uploadUrl: r.uploadUrl,
-      fields: r.fields,
+      method: r.method,
+      headers: r.headers,
       key: r.key,
       expiresIn: r.expiresIn,
     };

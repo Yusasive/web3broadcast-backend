@@ -38,14 +38,21 @@ export class StorageController {
   @ApiOperation({
     summary: "Get pre-signed upload URL",
     description:
-      "Generates a short-lived pre-signed URL that the client can use to upload a file directly to object storage (S3-compatible) without routing through the server. The URL expires after a few minutes.",
+      "Returns a pre-signed URL for uploading a file straight to storage. Send the file as the raw request body " +
+      "with `fetch(uploadUrl, { method: 'PUT', headers, body: file })`, using the returned `headers` exactly. " +
+      "Do not use a FormData POST: R2 rejects it with 501. `size` must equal the file's size in bytes. " +
+      "The URL expires after 1 hour.",
   })
   @ApiOkResponse({
     description: "Pre-signed upload URL returned",
     schema: {
       example: {
         uploadUrl: "https://s3.example.com/bucket/key?X-Amz-Signature=...",
-        key: "avatars/user-123/profile.jpg",
+        method: "PUT",
+        headers: { "Content-Type": "image/jpeg" },
+        key: "avatars/3f2c....jpg",
+        expiresIn: 3600,
+        publicUrl: "https://media.example.com/avatars/3f2c....jpg",
       },
     },
   })
@@ -57,6 +64,7 @@ export class StorageController {
       data.folder,
       data.filename,
       data.contentType,
+      data.size,
       data.maxSizeMb,
     );
   }
