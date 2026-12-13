@@ -7,7 +7,8 @@ import { IdempotencyMiddleware } from "./common/idempotency/idempotency.middlewa
 import { HealthController } from "./health.controller";
 import { ThrottlerModule, ThrottlerGuard } from "@nestjs/throttler";
 import { ScheduleModule } from "@nestjs/schedule";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
+import { StorageKeyInterceptor } from "./common/interceptors/storage-key.interceptor";
 import { PrismaModule } from "./prisma/prisma.module";
 import { RedisModule } from "./redis/redis.module";
 import { WorkspaceModule } from "./common/workspace/workspace.module";
@@ -150,6 +151,7 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
     },
+    { provide: APP_INTERCEPTOR, useClass: StorageKeyInterceptor },
   ],
 })
 export class AppModule implements NestModule {
