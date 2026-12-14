@@ -26,6 +26,8 @@ export interface EmailTemplateData {
     name?: string;
     categories: string[];
     unsubscribeUrl: string;
+    /** Set while the subscription still needs confirming (double opt-in). */
+    confirmUrl?: string;
   };
   subscriber_notification: {
     category: string;
@@ -103,7 +105,84 @@ function wrap(headerTitle: string, content: string): string {
 </body></html>`;
 }
 
+/** Fields that are placed in an href and must be http(s) links. */
+const URL_FIELDS = new Set([
+  "verifyUrl",
+  "resetUrl",
+  "inviteUrl",
+  "link",
+  "unsubscribeUrl",
+  "securityUrl",
+  "confirmUrl",
+]);
+
+const HTML_ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+}
+
+function unescapeHtml(value: string): string {
+  return value.replace(
+    /&(amp|lt|gt|quot|#39);/g,
+    (m) => Object.entries(HTML_ESCAPES).find(([, e]) => e === m)?.[0] ?? m,
+  );
+}
+
+function safeUrl(value: string): string {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" || u.protocol === "http:"
+      ? escapeHtml(u.toString())
+      : "#";
+  } catch {
+    return "#";
+  }
+}
+
+/** Escapes every value that ends up in the HTML. Text keeps its line breaks; links must be http(s). */
+function escapeData<D>(data: D): D {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(
+    (data ?? {}) as Record<string, unknown>,
+  )) {
+    if (typeof v === "string") {
+      out[k] = URL_FIELDS.has(k)
+        ? safeUrl(v)
+        : escapeHtml(v).replace(/\r?\n/g, "<br>");
+    } else if (Array.isArray(v)) {
+      out[k] = v.map((x) => (typeof x === "string" ? escapeHtml(x) : x));
+    } else {
+      out[k] = v;
+    }
+  }
+  return out as D;
+}
+
+/**
+ * Renders an email. All template data is escaped here, once, so user-supplied names, titles and messages can't
+ * inject markup or links. The subject is plain text: entities are undone and line breaks removed (header safety).
+ */
 export function renderTemplate<T extends EmailTemplate>(
+  template: T,
+  data: EmailTemplateData[T],
+): { subject: string; html: string } {
+  const r = renderEscaped(template, escapeData(data));
+  return {
+    subject: unescapeHtml(r.subject.replace(/<br>/g, " "))
+      .replace(/[\r\n]+/g, " ")
+      .trim(),
+    html: r.html,
+  };
+}
+
+function renderEscaped<T extends EmailTemplate>(
   template: T,
   data: EmailTemplateData[T],
 ): { subject: string; html: string } {
@@ -211,6 +290,23 @@ export function renderTemplate<T extends EmailTemplate>(
             `<li style="color:#94a3b8;padding:4px 0;">${categoryLabels[c] ?? c}</li>`,
         )
         .join("");
+      if (d.confirmUrl) {
+        return {
+          subject: "Confirm your Web3Broadcast subscription",
+          html: wrap(
+            "Confirm Subscription",
+            `
+          <h2 style="margin:0 0 12px;font-size:20px;color:#f1f5f9;">${greeting} 👋</h2>
+          <p style="color:#94a3b8;line-height:1.6;">Someone asked to subscribe this address to Web3Broadcast updates about:</p>
+          <ul style="margin:16px 0;padding-left:20px;">${categoryList}</ul>
+          <div style="text-align:center;margin:28px 0;">
+            <a href="${d.confirmUrl}" style="${btnStyle}">Confirm Subscription</a>
+          </div>
+          <p style="color:#64748b;font-size:13px;">If this wasn't you, ignore this email and you won't hear from us again.</p>
+          `,
+          ),
+        };
+      }
       return {
         subject: "You're subscribed to Web3Broadcast updates",
         html: wrap(

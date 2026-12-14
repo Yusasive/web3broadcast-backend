@@ -26,6 +26,7 @@ import {
   UpdatePublishingReferencesDto,
   SetupEmailOtpDto,
 } from "./dto/settings.dto";
+import { signingOrigin } from "../../common/utils";
 
 @Injectable()
 export class IndividualSettingsService {
@@ -358,6 +359,7 @@ export class IndividualSettingsService {
     return (
       `Sign this message to verify you own this wallet on Web3Broadcast.\n\n` +
       `Wallet: ${walletAddress}\n` +
+      `URI: ${signingOrigin()}\n` +
       `Nonce: ${nonce}`
     );
   }

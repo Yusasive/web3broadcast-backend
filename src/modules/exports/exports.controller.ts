@@ -8,7 +8,8 @@ import {
   ApiParam,
 } from "@nestjs/swagger";
 import { ExportsService } from "./exports.service";
-import { Auth } from "../../common/decorators";
+import { Auth, CurrentUser } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
 
 @ApiTags("Exports")
 @Controller("exports")
@@ -40,7 +41,10 @@ export class ExportsController {
     },
   })
   @ApiNotFoundResponse({ description: "Export job not found" })
-  async getJobStatus(@Param("jobId") jobId: string) {
-    return this.exportsService.getExportJobStatus(jobId);
+  async getJobStatus(
+    @Param("jobId") jobId: string,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    return this.exportsService.getExportJobStatus(jobId, user.sub, user.role);
   }
 }

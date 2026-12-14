@@ -21,6 +21,7 @@ import {
 } from "./dto/forms.dto";
 import { validateAnswers } from "./form-validation";
 import { QuizParticipationService } from "./quiz-participation.service";
+import { signingOrigin } from "../../common/utils";
 
 type Obj = Record<string, any>;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -80,7 +81,7 @@ export class PublicFormsService {
     const f = await this.live(slug);
     const s = (f.settings as Obj) ?? {};
     const av = this.quiz.availability(f);
-    const userId = this.quiz.bearerUser(authHeader);
+    const userId = await this.quiz.bearerUser(authHeader);
     const [count, mine, user] = await Promise.all([
       this.prisma.formResponse.count({ where: { formId: f.id } }),
       userId
@@ -237,7 +238,7 @@ export class PublicFormsService {
   }
 
   private govMsg(title: string, wallet: string, nonce: string) {
-    return `Verify this wallet to cast your vote on Web3Broadcast.\n\nProposal: ${title}\nWallet: ${wallet}\nNonce: ${nonce}`;
+    return `Verify this wallet to cast your vote on Web3Broadcast.\n\nProposal: ${title}\nWallet: ${wallet}\nURI: ${signingOrigin()}\nNonce: ${nonce}`;
   }
 
   async govNonce(id: string, token: string | undefined, wallet: string) {
@@ -341,7 +342,7 @@ export class PublicFormsService {
       });
 
     // Signed in → direct; guest → "sign up before this is recorded".
-    let userId = this.quiz.bearerUser(authHeader);
+    let userId = await this.quiz.bearerUser(authHeader);
     if (!userId) {
       if (!dto.account)
         throw new BadRequestException("Sign up to record your submission");

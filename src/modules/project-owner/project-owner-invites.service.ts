@@ -204,9 +204,15 @@ export class ProjectOwnerInvitesService {
     );
 
     const calendar = dto.attachCalendar ? this.calendarUrl(eventId) : null;
-    const body = calendar
-      ? `${dto.message}\n\nAdd to calendar: ${calendar}`
-      : dto.message;
+    // Organiser text is sent as escaped plain text and labelled as theirs, so it can't pass as a platform email.
+    const notice = `This invitation was written by the organiser of "${e.title}", not by Web3Broadcast.`;
+    const body = [
+      dto.message,
+      calendar ? `Add to calendar: ${calendar}` : "",
+      notice,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const skipped: { email: string; reason: string }[] = [];
     let queued = 0;

@@ -9,6 +9,7 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
 import { JSDOM } from "jsdom";
 import { MessagingSafetyService } from "./messaging-safety.service";
+import { StorageService } from "../storage/storage.service";
 import { plainText, renderMessageHtml } from "./rich-text.util";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -27,6 +28,8 @@ export interface MessageAttachment {
   size: number;
 }
 
+const MAX_BODY_CHARS = 4000;
+
 const SYSTEM_USER_ID = "00000000-0000-0000-0000-000000000001";
 const SYSTEM_USER_EMAIL = "system@web3broadcast.internal";
 
@@ -36,7 +39,53 @@ export class MessagingService {
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
     private safety: MessagingSafetyService,
+    private storage: StorageService,
   ) {}
+
+  /**
+   * Checks a message the same way whichever way it arrives (REST, inbox, WebSocket): text size, attachment
+   * count and shape, and that every attachment is a file the sender uploaded themselves.
+   */
+  private validateOutgoing(
+    senderId: string,
+    body: unknown,
+    attachments: unknown,
+  ): MessageAttachment[] {
+    if (body !== undefined && body !== null && typeof body !== "string")
+      throw new BadRequestException("body must be text");
+    if (typeof body === "string" && body.length > MAX_BODY_CHARS)
+      throw new BadRequestException(
+        `A message can be at most ${MAX_BODY_CHARS} characters`,
+      );
+    if (attachments === undefined || attachments === null) return [];
+    if (!Array.isArray(attachments))
+      throw new BadRequestException("attachments must be a list");
+    if (attachments.length > 10)
+      throw new BadRequestException("At most 10 attachments per message");
+    return attachments.map((a) => {
+      const x = (a ?? {}) as Record<string, unknown>;
+      const ok =
+        typeof x.key === "string" &&
+        x.key.length <= 300 &&
+        typeof x.fileName === "string" &&
+        x.fileName.length <= 200 &&
+        typeof x.contentType === "string" &&
+        x.contentType.length <= 100 &&
+        Number.isInteger(x.size) &&
+        (x.size as number) >= 0 &&
+        (x.size as number) <= 100_000_000;
+      if (!ok) throw new BadRequestException("Invalid attachment");
+      if (!this.storage.isOwnedKey(x.key as string, senderId))
+        throw new BadRequestException("Attachments must be files you uploaded");
+      // Keep only known fields; nothing else from the client is stored.
+      return {
+        key: x.key as string,
+        fileName: sanitize(x.fileName as string),
+        contentType: x.contentType as string,
+        size: x.size as number,
+      };
+    });
+  }
 
   private async _ensureSystemUser(): Promise<string> {
     await this.prisma.user.upsert({
@@ -388,12 +437,12 @@ export class MessagingService {
     if (!participant) throw new ForbiddenException("Not a participant");
     if (!opts.system) await this.safety.assertCanSend(senderId, conversationId);
 
+    if (!opts.system) {
+      attachments = this.validateOutgoing(senderId, body, attachments);
+    }
     const clean = sanitize(body ?? "");
     if (!opts.system && !clean.trim() && !(attachments && attachments.length)) {
       throw new BadRequestException("A message needs text or an attachment");
-    }
-    if (attachments && attachments.length > 10) {
-      throw new BadRequestException("At most 10 attachments per message");
     }
 
     const message = await this.prisma.message.create({

@@ -43,13 +43,21 @@ const ADMIN_ONLY = [
 export class WorkspaceAccessService {
   constructor(private prisma: PrismaService) {}
 
-  /** The part of the URL after the global API prefix, without the query string. */
+  /**
+   * The route after the global API prefix, in canonical form. Express matches routes case-insensitively and
+   * tolerates trailing slashes and dot segments, so every check here runs on the lowercased, normalized path.
+   */
   private route(originalUrl: string, prefix: string): string {
-    const path = originalUrl.split("?")[0].replace(/^\/+/, "");
-    const p = prefix.replace(/^\/+|\/+$/g, "");
-    return (
-      p && path.startsWith(`${p}/`) ? path.slice(p.length + 1) : path
-    ).replace(/\/+$/, "");
+    const raw = originalUrl.split("?")[0].split("#")[0];
+    const segments: string[] = [];
+    for (const seg of raw.toLowerCase().split("/")) {
+      if (!seg || seg === ".") continue;
+      if (seg === "..") segments.pop();
+      else segments.push(seg);
+    }
+    const path = segments.join("/");
+    const p = prefix.toLowerCase().replace(/^\/+|\/+$/g, "");
+    return p && path.startsWith(`${p}/`) ? path.slice(p.length + 1) : path;
   }
 
   /** Whether the workspace header applies to this route at all. Everything else (messages, settings...) stays personal. */
@@ -63,14 +71,18 @@ export class WorkspaceAccessService {
     return route === prefix || route.startsWith(`${prefix}/`);
   }
 
+  /**
+   * @param routePath the matched route pattern (`req.route.path`) when available, else the request URL.
+   *   The pattern is what actually selects the handler, so it can't be dodged with URL tricks.
+   */
   async resolve(
     userId: string,
     ownerId: string,
     method: string,
-    originalUrl: string,
+    routePath: string,
     apiPrefix: string,
   ): Promise<WorkspaceContext | null> {
-    const route = this.route(originalUrl, apiPrefix);
+    const route = this.route(routePath, apiPrefix);
     if (!this.appliesTo(route)) return null;
 
     const member = await this.prisma.projectTeamMember.findFirst({

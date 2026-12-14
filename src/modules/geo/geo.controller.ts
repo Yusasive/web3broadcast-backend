@@ -27,38 +27,8 @@ export class GeoController {
     return this.geoService.detectFromIp(ip);
   }
 
+  /** `req.ip` already honours the `trust proxy` setting, so forwarded headers can't be spoofed past it. */
   private extractClientIp(req: Request): string {
-    // Try multiple sources for the real client IP when behind proxies
-
-    // 1. X-Forwarded-For (most common for proxies/load balancers)
-    const forwarded = req.headers["x-forwarded-for"];
-    if (typeof forwarded === "string") {
-      const ips = forwarded.split(",").map((ip) => ip.trim());
-      if (ips[0]) return ips[0];
-    }
-
-    // 2. CF-Connecting-IP (Cloudflare)
-    const cfConnectingIp = req.headers["cf-connecting-ip"];
-    if (typeof cfConnectingIp === "string") {
-      return cfConnectingIp.trim();
-    }
-
-    // 3. X-Real-IP (Nginx reverse proxy)
-    const xRealIp = req.headers["x-real-ip"];
-    if (typeof xRealIp === "string") {
-      return xRealIp.trim();
-    }
-
-    // 4. req.ip (Express, but may return IPv6 or private IP)
-    if (req.ip) {
-      return req.ip;
-    }
-
-    // 5. req.connection.remoteAddress (fallback)
-    if (req.socket?.remoteAddress) {
-      return req.socket.remoteAddress;
-    }
-
-    return "127.0.0.1";
+    return req.ip || req.socket?.remoteAddress || "127.0.0.1";
   }
 }

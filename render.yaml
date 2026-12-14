@@ -20,6 +20,14 @@ services:
       - key: APP_NAME
         value: Web3Broadcast
 
+      # Security: Render's load balancer is one proxy hop; admins must use 2FA; no public API docs.
+      - key: TRUST_PROXY
+        value: 1
+      - key: ADMIN_REQUIRE_2FA
+        value: true
+      - key: ENABLE_SWAGGER
+        value: false
+
       # Set these in the Render dashboard after first deploy
       - key: APP_URL
         sync: false

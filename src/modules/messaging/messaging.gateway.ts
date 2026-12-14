@@ -13,6 +13,8 @@ import { MessagingService, MessageAttachment } from "./messaging.service";
 import { PresenceService } from "./presence.service";
 import { RealtimeService } from "./realtime.service";
 import { PrismaService } from "../../prisma/prisma.service";
+import { RedisService } from "../../redis/redis.service";
+import { verifyAccessToken } from "../../common/auth/access-token";
 
 @WebSocketGateway({
   cors: {
@@ -36,6 +38,7 @@ export class MessagingGateway
     private presence: PresenceService,
     private prisma: PrismaService,
     private realtime: RealtimeService,
+    private redis: RedisService,
   ) {}
 
   onModuleInit() {
@@ -50,22 +53,43 @@ export class MessagingGateway
     });
   }
 
-  handleConnection(client: Socket) {
-    try {
-      const token = client.handshake.auth?.token;
-      const payload = this.jwtService.verify<{ sub: string }>(token, {
-        secret: this.configService.get<string>("JWT_ACCESS_SECRET"),
-      });
-      const userId = payload.sub;
-      client.data.userId = userId;
-      this.presence.connect(userId, client.id).catch(() => {});
-      // Keep the connection marked alive; stale ones expire on their own.
-      client.data.heartbeat = setInterval(() => {
-        this.presence.touch(userId, client.id).catch(() => {});
-      }, 30_000);
-    } catch {
-      client.disconnect();
+  async handleConnection(client: Socket) {
+    const payload = await verifyAccessToken(
+      this.jwtService,
+      this.redis,
+      this.configService.get<string>("JWT_ACCESS_SECRET")!,
+      client.handshake.auth?.token,
+    ).catch(() => null);
+    if (!payload) {
+      client.disconnect(true);
+      return;
     }
+    const user = await this.prisma.user
+      .findUnique({
+        where: { id: payload.sub },
+        select: { status: true, deletedAt: true },
+      })
+      .catch(() => null);
+    if (!user || user.status !== "ACTIVE" || user.deletedAt) {
+      client.disconnect(true);
+      return;
+    }
+
+    const userId = payload.sub;
+    client.data.userId = userId;
+    client.data.jti = payload.jti;
+    this.presence.connect(userId, client.id).catch(() => {});
+    // Keep the connection marked alive; stale ones expire on their own. A socket whose token was revoked
+    // (logout, password reset, account frozen) is dropped at the next beat.
+    client.data.heartbeat = setInterval(() => {
+      this.presence.touch(userId, client.id).catch(() => {});
+      this.redis
+        .isTokenBlacklisted(payload.jti)
+        .then((revoked) => {
+          if (revoked) client.disconnect(true);
+        })
+        .catch(() => {});
+    }, 30_000);
   }
 
   handleDisconnect(client: Socket) {

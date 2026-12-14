@@ -7,7 +7,8 @@ import {
   ApiBadRequestResponse,
 } from "@nestjs/swagger";
 import { StorageService } from "./storage.service";
-import { Auth, Public } from "../../common/decorators";
+import { Auth, CurrentUser, Public } from "../../common/decorators";
+import { JwtPayload } from "../../common/guards";
 import { PresignedUploadDto, PresignedDownloadDto, DeleteFileDto } from "./dto";
 
 @ApiTags("Storage")
@@ -59,9 +60,12 @@ export class StorageController {
   @ApiBadRequestResponse({
     description: "Validation error — invalid folder, filename, or content type",
   })
-  async getPresignedUpload(@Body() data: PresignedUploadDto): Promise<any> {
+  async getPresignedUpload(
+    @Body() data: PresignedUploadDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<any> {
     return this.storageService.getPresignedUploadUrl(
-      data.folder,
+      this.storageService.userFolder(data.folder, user.sub),
       data.filename,
       data.contentType,
       data.size,
@@ -73,7 +77,7 @@ export class StorageController {
   @ApiOperation({
     summary: "Get pre-signed download URL",
     description:
-      "Generates a short-lived pre-signed URL that the client can use to download a private file directly from object storage. The URL expires after a few minutes.",
+      "Generates a short-lived pre-signed URL for a stored file. Personal files (resumes, exports, form submissions) are only available to their owner or an admin. The URL expires after 10 minutes.",
   })
   @ApiOkResponse({
     description: "Pre-signed download URL returned",
@@ -84,8 +88,14 @@ export class StorageController {
   @ApiBadRequestResponse({
     description: "Validation error — invalid storage key",
   })
-  async getPresignedDownload(@Query() query: PresignedDownloadDto) {
-    const url = await this.storageService.getPresignedDownloadUrl(query.key);
+  async getPresignedDownload(
+    @Query() query: PresignedDownloadDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    const url = await this.storageService.getAuthorizedDownloadUrl(
+      query.key,
+      user,
+    );
     return { url };
   }
 
@@ -93,7 +103,7 @@ export class StorageController {
   @ApiOperation({
     summary: "Delete a file from storage",
     description:
-      "Permanently removes a file from object storage by its storage key. Use with caution — this action is irreversible.",
+      "Permanently removes a file you uploaded (admins may remove any file). Use with caution — this action is irreversible.",
   })
   @ApiOkResponse({
     description: "File deleted successfully",
@@ -102,8 +112,11 @@ export class StorageController {
   @ApiBadRequestResponse({
     description: "Validation error — invalid storage key",
   })
-  async deleteFile(@Body() data: DeleteFileDto) {
-    await this.storageService.deleteFile(data.key);
+  async deleteFile(
+    @Body() data: DeleteFileDto,
+    @CurrentUser() user: JwtPayload,
+  ) {
+    await this.storageService.deleteOwnedFile(data.key, user);
     return { message: "File deleted" };
   }
 }

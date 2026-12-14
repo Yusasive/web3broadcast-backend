@@ -12,6 +12,7 @@ import { Form, FormAttempt, Prisma } from "@prisma/client";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { PrismaService } from "../../prisma/prisma.service";
 import { verifyMessage } from "ethers";
+import { verifyAccessToken } from "../../common/auth/access-token";
 import { AuthService } from "../auth/auth.service";
 import { RedisService } from "../../redis/redis.service";
 import {
@@ -26,6 +27,7 @@ import {
   SubmitAttemptDto,
 } from "./dto/forms.dto";
 import { answered, sameAnswer } from "./form-responses.service";
+import { signingOrigin } from "../../common/utils";
 
 type Obj = Record<string, any>;
 const GRACE_MS = 15_000;
@@ -115,7 +117,7 @@ export class QuizParticipationService {
 
   /** Context for a signed-in visitor: prefill values and whether they already took this quiz. */
   private async me(authHeader: string | undefined, formId: string) {
-    const userId = this.bearerUser(authHeader);
+    const userId = await this.bearerUser(authHeader);
     if (!userId) return null;
     const u = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -261,7 +263,7 @@ export class QuizParticipationService {
     const av = this.availability(f);
     if (!av.open) throw new GoneException(av.reason!);
     // Signed-in users take the quiz as their account; guests supply an email.
-    const uid = this.bearerUser(authHeader);
+    const uid = await this.bearerUser(authHeader);
     const acct = uid
       ? await this.prisma.user.findUnique({
           where: { id: uid },
@@ -494,7 +496,7 @@ export class QuizParticipationService {
     return `quiz-wallet-nonce:${id}`;
   }
   private walletMessage(title: string, wallet: string, nonce: string) {
-    return `Verify this wallet to claim your quiz reward on Web3Broadcast.\n\nQuiz: ${title}\nWallet: ${wallet}\nNonce: ${nonce}`;
+    return `Verify this wallet to claim your quiz reward on Web3Broadcast.\n\nQuiz: ${title}\nWallet: ${wallet}\nURI: ${signingOrigin()}\nNonce: ${nonce}`;
   }
 
   async walletNonce(id: string, token: string | undefined) {
@@ -572,16 +574,16 @@ export class QuizParticipationService {
     return { verified: true };
   }
 
-  bearerUser(authHeader?: string): string | null {
+  /** The signed-in user behind an optional bearer token, checked exactly like the HTTP guard (incl. revocation). */
+  async bearerUser(authHeader?: string): Promise<string | null> {
     const t = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-    if (!t) return null;
-    try {
-      return this.jwt.verify<{ sub: string }>(t, {
-        secret: this.config.get<string>("JWT_ACCESS_SECRET"),
-      }).sub;
-    } catch {
-      return null;
-    }
+    const payload = await verifyAccessToken(
+      this.jwt,
+      this.redis,
+      this.config.get<string>("JWT_ACCESS_SECRET")!,
+      t,
+    );
+    return payload?.sub ?? null;
   }
 
   async createAccount(acc: AccountDto) {
@@ -616,7 +618,7 @@ export class QuizParticipationService {
   ) {
     const a = await this.open(id, token);
     if (a.submittedAt) return this.result(a);
-    let userId = this.bearerUser(authHeader);
+    let userId = await this.bearerUser(authHeader);
     if (!userId) {
       if (!dto.account)
         throw new BadRequestException(
@@ -644,7 +646,8 @@ export class QuizParticipationService {
     if (resp?.userId)
       throw new ConflictException("This result already belongs to an account");
     const userId =
-      this.bearerUser(authHeader) ?? (await this.createAccount(account));
+      (await this.bearerUser(authHeader)) ??
+      (await this.createAccount(account));
     await this.prisma.formResponse.update({
       where: { id: a.responseId },
       data: { userId, country: account?.country ?? resp?.country ?? null },

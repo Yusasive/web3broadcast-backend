@@ -13,7 +13,7 @@ import { NotificationsService } from "../notifications/notifications.service";
 import { MessagingService } from "../messaging/messaging.service";
 import { EventsService, EventStatus } from "../events/events.service";
 import { UpsertEventDto } from "../events/dto/event.dto";
-import { generateUniqueSlug } from "../../common/utils";
+import { generateUniqueSlug, sanitizeRichContent } from "../../common/utils";
 import {
   CancelEventDto,
   EventAnnouncementDto,
@@ -841,7 +841,7 @@ export class ProjectOwnerEventsService {
         slug,
         summary: dto.description,
         excerpt: dto.description?.slice(0, 200),
-        content: dto.description ?? "",
+        content: sanitizeRichContent(dto.description ?? ""),
         coverImageKey: dto.coverImageKey,
         tags: dto.tags ?? [],
         visibility: dto.isPublic === false ? "UNLISTED" : "PUBLIC",
@@ -929,7 +929,9 @@ export class ProjectOwnerEventsService {
           title: dto.title,
           summary: dto.description,
           excerpt: dto.description?.slice(0, 200),
-          ...(dto.description !== undefined && { content: dto.description }),
+          ...(dto.description !== undefined && {
+            content: sanitizeRichContent(dto.description),
+          }),
           coverImageKey: dto.coverImageKey,
           tags: dto.tags,
           ...(dto.isPublic !== undefined && {

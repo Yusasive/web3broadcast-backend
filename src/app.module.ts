@@ -74,6 +74,8 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
         FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
         CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
         ADMIN_REQUIRE_2FA: Joi.boolean().allow("").optional(),
+        TRUST_PROXY: Joi.string().allow("").optional(),
+        ENABLE_SWAGGER: Joi.boolean().allow("").optional(),
       }),
     }),
 

@@ -23,12 +23,19 @@ import {
   ForgotPasswordDto,
   ResetPasswordDto,
 } from "./dto";
+import { SELF_REGISTER_ROLES } from "./dto/auth.dto";
+import { revokeAllSessions } from "../../common/auth/session-revocation";
 import { Role, AccountStatus, Prisma, User } from "@prisma/client";
 import { GeoIpService, GeoPlace } from "../../common/geoip/geoip.service";
 import { WebAuthnService } from "../../common/webauthn/webauthn.service";
 
 export type MfaMethod = "AUTHENTICATOR" | "EMAIL" | "HARDWARE_KEY";
 const MFA_TTL_S = 300;
+const LOGIN_LOCK_S = 900;
+/** Failed sign-ins from one IP for one email before that pair is locked. */
+const LOGIN_PAIR_MAX_FAILS = 5;
+/** Failed sign-ins for one email from anywhere before the email is locked (distributed brute force). */
+const LOGIN_EMAIL_MAX_FAILS = 50;
 
 export interface LoginContext {
   ip?: string;
@@ -68,6 +75,11 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     const email = dto.email.toLowerCase().trim();
+    // Second line of defence: callers other than the HTTP DTO (e.g. quiz sign-up) reach this too.
+    const role = dto.role ?? Role.INDIVIDUAL;
+    if (!SELF_REGISTER_ROLES.includes(role)) {
+      throw new BadRequestException("This role can't be chosen at sign-up");
+    }
 
     // Check existing user (ignore soft-deleted accounts)
     const existing = await this.prisma.user.findFirst({
@@ -91,7 +103,7 @@ export class AuthService {
     }
 
     // Validate project owner email domain
-    if (dto.role === Role.PROJECT_OWNER) {
+    if (role === Role.PROJECT_OWNER) {
       if (!dto.projectWebsite) {
         throw new BadRequestException(
           "Project website is required for project owner registration",
@@ -108,7 +120,7 @@ export class AuthService {
       data: {
         email,
         passwordHash,
-        role: dto.role || Role.INDIVIDUAL,
+        role,
         status: AccountStatus.PENDING_VERIFICATION,
         profile: {
           create: {
@@ -193,48 +205,51 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        role: Role.RESEARCHER,
-        status: AccountStatus.PENDING_VERIFICATION,
-        profile: {
-          create: {
-            firstName: dto.fullName.split(" ")[0],
-            lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
-            displayName: dto.fullName,
-            bio: dto.bio,
-            country: dto.country,
-          },
-        },
-        researcherProfile: {
-          create: {
-            fullName: dto.fullName,
-            biography: dto.bio,
-            affiliation: dto.affiliation,
-            orcid: dto.orcid,
-            education: educationData as Prisma.InputJsonValue,
-          },
-        },
-      },
-    });
-
     const verificationToken = randomBytes(32).toString("hex");
-    await this.prisma.$transaction([
-      this.prisma.emailVerification.create({
+    // The invite is claimed in the same transaction that creates the account, so it can only ever be used once.
+    const user = await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.researcherInvite.updateMany({
+        where: { token: dto.inviteToken, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (!claimed.count) {
+        throw new BadRequestException("Invite token has already been used");
+      }
+      const created = await tx.user.create({
         data: {
-          userId: user.id,
+          email,
+          passwordHash,
+          role: Role.RESEARCHER,
+          status: AccountStatus.PENDING_VERIFICATION,
+          profile: {
+            create: {
+              firstName: dto.fullName.split(" ")[0],
+              lastName: dto.fullName.split(" ").slice(1).join(" ") || "",
+              displayName: dto.fullName,
+              bio: dto.bio,
+              country: dto.country,
+            },
+          },
+          researcherProfile: {
+            create: {
+              fullName: dto.fullName,
+              biography: dto.bio,
+              affiliation: dto.affiliation,
+              orcid: dto.orcid,
+              education: educationData as Prisma.InputJsonValue,
+            },
+          },
+        },
+      });
+      await tx.emailVerification.create({
+        data: {
+          userId: created.id,
           token: verificationToken,
           expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         },
-      }),
-      // Mark invite as used
-      this.prisma.researcherInvite.update({
-        where: { token: dto.inviteToken },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+      });
+      return created;
+    });
 
     const frontendUrl = this.configService.get<string>(
       "FRONTEND_URL",
@@ -339,13 +354,20 @@ export class AuthService {
     ctx = { ...ctx, geo: ctx.geo ?? this.geo.lookup(ctx.ip, ctx.headers) };
     const email = dto.email.toLowerCase().trim();
 
-    // Check brute-force lockout
-    const lockKey = `login:lock:${email}`;
-    const failKey = `login:fail:${email}`;
-    const isLocked = await this.redisService.get(lockKey);
-    if (isLocked) {
+    // Brute-force protection. Failures are counted per email+IP (tight) and per email across all IPs (loose),
+    // so one attacker can't lock a victim out with a handful of bad passwords, but a spread-out attack still stops.
+    const ip = (ctx.ip ?? "unknown").slice(0, 64);
+    const pairLockKey = `login:lock:${email}:${ip}`;
+    const pairFailKey = `login:fail:${email}:${ip}`;
+    const emailLockKey = `login:lock:${email}`;
+    const emailFailKey = `login:fail-all:${email}`;
+    const [pairLocked, emailLocked] = await Promise.all([
+      this.redisService.get(pairLockKey),
+      this.redisService.get(emailLockKey),
+    ]);
+    if (pairLocked || emailLocked) {
       throw new ForbiddenException(
-        "Account temporarily locked due to too many failed attempts. Try again later.",
+        "Too many failed sign-in attempts. Try again later.",
       );
     }
 
@@ -355,11 +377,30 @@ export class AuthService {
       omit: { passwordHash: false, totpSecret: false },
     });
 
-    if (!user) {
+    // Always run bcrypt so response time doesn't reveal whether the email exists.
+    const passwordValid = await bcrypt.compare(
+      dto.password,
+      user?.passwordHash || (await this.dummyHash()),
+    );
+    if (!user || !passwordValid) {
+      await this.recordLoginFailure(
+        pairFailKey,
+        pairLockKey,
+        LOGIN_PAIR_MAX_FAILS,
+      );
+      await this.recordLoginFailure(
+        emailFailKey,
+        emailLockKey,
+        LOGIN_EMAIL_MAX_FAILS,
+      );
       throw new UnauthorizedException("Invalid email or password");
     }
+    await Promise.all([
+      this.redisService.del(pairFailKey),
+      this.redisService.del(emailFailKey),
+    ]);
 
-    // Check account status
+    // Account status is only revealed to someone who knows the password.
     if (user.status === AccountStatus.PENDING_VERIFICATION) {
       throw new ForbiddenException(
         "Please verify your email before logging in",
@@ -387,23 +428,6 @@ export class AuthService {
     if (user.deletedAt && !inDeletionWindow) {
       throw new UnauthorizedException("Invalid email or password");
     }
-
-    // Verify password
-    const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!passwordValid) {
-      const fails = await this.redisService.get(failKey);
-      const count = parseInt(fails || "0", 10) + 1;
-      if (count >= 5) {
-        await this.redisService.set(lockKey, "1", 900); // 15-min lockout
-        await this.redisService.del(failKey);
-      } else {
-        await this.redisService.set(failKey, String(count), 900);
-      }
-      throw new UnauthorizedException("Invalid email or password");
-    }
-
-    // Clear fail counter on success
-    await this.redisService.del(failKey);
 
     const needsRestore = selfDeactivated || inDeletionWindow;
 
@@ -443,6 +467,29 @@ export class AuthService {
       return this.startMfaChallenge(user, methods, ctx, needsRestore);
     }
     return this.finishLogin(user, ctx, needsRestore);
+  }
+
+  private dummyHashPromise?: Promise<string>;
+
+  /** A real bcrypt hash to compare against when the account doesn't exist (constant-time sign-in). */
+  private dummyHash(): Promise<string> {
+    this.dummyHashPromise ??= bcrypt.hash(randomBytes(16).toString("hex"), 12);
+    return this.dummyHashPromise;
+  }
+
+  private async recordLoginFailure(
+    failKey: string,
+    lockKey: string,
+    max: number,
+  ) {
+    const count =
+      parseInt((await this.redisService.get(failKey)) || "0", 10) + 1;
+    if (count >= max) {
+      await this.redisService.set(lockKey, "1", LOGIN_LOCK_S);
+      await this.redisService.del(failKey);
+    } else {
+      await this.redisService.set(failKey, String(count), LOGIN_LOCK_S);
+    }
   }
 
   private isAdmin2faRequired(): boolean {
@@ -800,17 +847,21 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
 
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Claim the token atomically so two concurrent requests can't both use it.
+      const claimed = await tx.passwordReset.updateMany({
+        where: { id: reset.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (!claimed.count) {
+        throw new BadRequestException("Reset token has already been used");
+      }
       await tx.user.update({
         where: { id: reset.userId },
         data: { passwordHash },
       });
-      await tx.passwordReset.update({
-        where: { id: reset.id },
-        data: { usedAt: new Date() },
-      });
-      // Invalidate all sessions
-      await tx.session.deleteMany({ where: { userId: reset.userId } });
     });
+    // Sign out every device, including access tokens already issued.
+    await revokeAllSessions(this.prisma, this.redisService, reset.userId);
 
     return { message: "Password has been reset successfully" };
   }

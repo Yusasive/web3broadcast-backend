@@ -55,11 +55,13 @@ export class EmailService {
     name: string | undefined,
     categories: string[],
     unsubscribeUrl: string,
+    confirmUrl?: string,
   ) {
     return this.enqueue(to, "subscription_confirmation", {
       name,
       categories,
       unsubscribeUrl,
+      confirmUrl,
     });
   }
 

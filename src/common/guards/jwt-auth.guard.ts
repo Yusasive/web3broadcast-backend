@@ -11,6 +11,7 @@ import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
 import { ConfigService } from "@nestjs/config";
 import { RedisService } from "../../redis/redis.service";
 import { WorkspaceAccessService } from "../workspace/workspace-access.service";
+import { verifyAccessToken } from "../auth/access-token";
 
 export interface JwtPayload {
   sub: string;
@@ -57,20 +58,17 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException("Access token is required");
     }
 
+    const payload = await verifyAccessToken(
+      this.jwtService,
+      this.redisService,
+      this.jwtSecret,
+      token,
+    );
+    if (!payload) {
+      throw new UnauthorizedException("Invalid or expired access token");
+    }
+
     try {
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token, {
-        secret: this.jwtSecret,
-      });
-
-      if (payload.jti) {
-        const isBlacklisted = await this.redisService.isTokenBlacklisted(
-          payload.jti,
-        );
-        if (isBlacklisted) {
-          throw new UnauthorizedException("Token has been revoked");
-        }
-      }
-
       request.user = payload;
 
       // A team member working inside the project owner's workspace acts with the owner's identity.
@@ -80,7 +78,8 @@ export class JwtAuthGuard implements CanActivate {
           payload.sub,
           wsOwner,
           request.method,
-          request.originalUrl ?? request.url ?? "",
+          // The matched route pattern selects the handler, so authorize on it rather than the raw URL.
+          request.route?.path ?? request.originalUrl ?? request.url ?? "",
           this.configService.get<string>("API_PREFIX", "api/v1"),
         );
         if (ctx) {

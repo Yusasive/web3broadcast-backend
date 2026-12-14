@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { RedisService } from "../../redis/redis.service";
+import { sanitizeRichContent } from "../../common/utils";
 
 @Injectable()
 export class PagesService {
@@ -32,7 +33,7 @@ export class PagesService {
 
     const updated = await this.prisma.staticPage.update({
       where: { slug },
-      data: { content },
+      data: { content: sanitizeRichContent(content) },
     });
     await this.redisService.del(`pages:${slug}`);
     return updated;

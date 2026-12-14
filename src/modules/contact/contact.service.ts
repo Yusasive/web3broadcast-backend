@@ -12,9 +12,7 @@ export class ContactService {
   ) {}
 
   async submit(data: any, ipAddress: string) {
-    if (data.recaptchaToken) {
-      await this.verifyRecaptcha(data.recaptchaToken);
-    }
+    await this.verifyRecaptcha(data.recaptchaToken);
 
     await this.prisma.contactSubmission.create({
       data: {
@@ -44,15 +42,19 @@ export class ContactService {
     };
   }
 
-  private async verifyRecaptcha(token: string): Promise<void> {
+  /** When reCAPTCHA is configured every submission must carry a valid token; leaving it out is not a bypass. */
+  private async verifyRecaptcha(token: string | undefined): Promise<void> {
     const secret = this.configService.get<string>("RECAPTCHA_SECRET_KEY");
-    if (!secret) return; // skip if not configured
+    if (!secret) return;
+    if (!token) {
+      throw new BadRequestException("reCAPTCHA verification failed");
+    }
     const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
       method: "POST",
       body: new URLSearchParams({ secret, response: token }),
     });
     const data: any = await res.json();
-    if (!data.success || data.score < 0.5) {
+    if (!data.success || (typeof data.score === "number" && data.score < 0.5)) {
       throw new BadRequestException("reCAPTCHA verification failed");
     }
   }

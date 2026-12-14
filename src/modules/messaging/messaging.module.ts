@@ -13,10 +13,12 @@ import { MessagingAdminController } from "./messaging-admin.controller";
 import { MessagingService } from "./messaging.service";
 import { MessagingGateway } from "./messaging.gateway";
 import { NotificationsModule } from "../notifications/notifications.module";
+import { StorageModule } from "../storage/storage.module";
 
 @Module({
   imports: [
     NotificationsModule,
+    StorageModule,
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

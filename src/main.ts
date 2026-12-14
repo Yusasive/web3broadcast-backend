@@ -1,4 +1,5 @@
 import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import helmet from "helmet";
@@ -8,8 +9,12 @@ import { setupSwagger } from "@common/swagger/swagger.setup";
 import { GlobalExceptionFilter } from "@common/filters/global-exception.filter";
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
+
+  // Behind Render/nginx the socket address is the proxy's. Trusting exactly the configured hops makes req.ip
+  // the real client (rate limits, lockouts, audit) without letting clients spoof X-Forwarded-For.
+  app.set("trust proxy", parseTrustProxy(configService));
 
   app.use(helmet());
   app.use(cookieParser());
@@ -55,7 +60,13 @@ async function bootstrap() {
     }),
   );
 
-  if (configService.get<string>("NODE_ENV") !== "production") {
+  // API docs are opt-in outside local development, so staging and production never expose them by accident.
+  const swaggerFlag = configService.get<string>("ENABLE_SWAGGER");
+  const swaggerOn =
+    swaggerFlag !== undefined && swaggerFlag !== ""
+      ? String(swaggerFlag).toLowerCase() === "true"
+      : configService.get<string>("NODE_ENV") === "development";
+  if (swaggerOn) {
     setupSwagger(app);
   }
 
@@ -72,7 +83,17 @@ async function bootstrap() {
   const safePort = Math.floor(Number(port));
   await app.listen(safePort);
   process.stdout.write("🚀 Web3Broadcast API is running\n");
-  process.stdout.write("📖 Swagger docs at /api/docs\n");
+  if (swaggerOn) process.stdout.write("📖 Swagger docs at /api/docs\n");
+}
+
+/** TRUST_PROXY: a hop count ("1"), "true"/"false", or a list of trusted addresses/subnets. Defaults to 1 in production. */
+function parseTrustProxy(config: ConfigService): boolean | number | string {
+  const raw = (config.get<string>("TRUST_PROXY") ?? "").toString().trim();
+  if (!raw) return config.get<string>("NODE_ENV") === "production" ? 1 : false;
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
 }
 
 bootstrap().catch((error) => {

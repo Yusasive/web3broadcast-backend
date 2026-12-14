@@ -138,9 +138,16 @@ export class ExportsService {
     return this.buildUsersPdfHtml(users);
   }
 
-  async getExportJobStatus(jobId: string) {
+  /** Status of an export job. Only the person who requested it (or an admin) can see it; others get 404. */
+  async getExportJobStatus(jobId: string, userId: string, userRole: string) {
     const job = await this.exportQueue.getJob(jobId);
-    if (!job) throw new NotFoundException("Export job not found");
+    if (
+      !job ||
+      ((job.data as ExportJobData)?.requestedBy !== userId &&
+        userRole !== "ADMIN")
+    ) {
+      throw new NotFoundException("Export job not found");
+    }
 
     const state = await job.getState();
     return {

@@ -20,6 +20,7 @@ import {
 } from "../individual-settings/solana.util";
 import { ConnectSenderWalletDto } from "./dto/sender.dto";
 import { chainByChainId, chainByKey } from "./sender-chains";
+import { signingOrigin } from "../../common/utils";
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const NONCE_TTL_S = 5 * 60;
@@ -50,6 +51,7 @@ export class SenderWalletService {
     return (
       `Sign in to the Web3Broadcast Multi Token Sender.\n\n` +
       `Wallet: ${address}\n` +
+      `URI: ${signingOrigin()}\n` +
       `Nonce: ${nonce}`
     );
   }

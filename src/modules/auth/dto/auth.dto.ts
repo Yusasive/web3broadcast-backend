@@ -1,7 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsEmail,
-  IsEnum,
   IsNotEmpty,
   IsIn,
   IsOptional,
@@ -13,6 +12,13 @@ import {
   ValidateIf,
 } from "class-validator";
 import { Role } from "@prisma/client";
+
+/** Roles anyone may pick when signing up. */
+export const SELF_REGISTER_ROLES: Role[] = [
+  Role.INDIVIDUAL,
+  Role.PUBLISHER,
+  Role.PROJECT_OWNER,
+];
 
 export class RegisterDto {
   @ApiProperty({ example: "John", description: "First name of the user" })
@@ -53,7 +59,10 @@ export class RegisterDto {
     default: "INDIVIDUAL",
     description: "User role type",
   })
-  @IsEnum(Role)
+  // Only self-service roles: ADMIN is never self-assigned and RESEARCHER needs an invite.
+  @IsIn(SELF_REGISTER_ROLES, {
+    message: `role must be one of: ${SELF_REGISTER_ROLES.join(", ")}`,
+  })
   @IsNotEmpty()
   role: Role;
 

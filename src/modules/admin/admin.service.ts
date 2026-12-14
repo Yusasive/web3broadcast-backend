@@ -11,6 +11,7 @@ import { EmailService } from "../email/email.service";
 import { MessagingService } from "../messaging/messaging.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { PaginationQueryDto } from "../../common/dto";
+import { revokeAllSessions } from "../../common/auth/session-revocation";
 
 @Injectable()
 export class AdminService {
@@ -83,6 +84,10 @@ export class AdminService {
         },
       }),
     ]);
+    // A frozen or deactivated account is signed out everywhere at once, not when its tokens expire.
+    if (status !== AccountStatus.ACTIVE) {
+      await revokeAllSessions(this.prisma, this.redisService, userId);
+    }
     return { message: `User status updated to ${status}` };
   }
 
@@ -112,6 +117,7 @@ export class AdminService {
         },
       }),
     ]);
+    await revokeAllSessions(this.prisma, this.redisService, userId);
     return { message: "User account has been soft-deleted" };
   }
 

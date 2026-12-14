@@ -19,7 +19,7 @@ The Storage module provides secure file upload and download functionality using 
 
 ## Allowed Folders
 
-The following folders are permitted for file uploads:
+The following folders are used for file uploads:
 
 - `avatars` — User profile pictures
 - `articles` — Article cover images and attachments
@@ -29,6 +29,19 @@ The following folders are permitted for file uploads:
 - `research` — Research paper files and images
 - `banners` — Site banners and promotional images
 - `resumes` — User resume/CV files
+- `message-attachments` — Files attached to messages
+
+`folder` must be one or two lowercase segments (letters, digits, hyphens). `exports` and `form-submissions` are
+reserved for the server.
+
+### Ownership and access rules
+
+- Keys are created as `<folder>/<uploaderId>/<uuid>.<ext>`. The extension comes from `contentType`, not the filename.
+- **Delete:** only the uploader (or an admin) may delete a key. Keys from before this format are admin-only.
+- **Download links:** personal files (`resumes`, `exports`, `form-submissions`) are signed only for their owner
+  (for `form-submissions`, the form's owner) or an admin; links last 10 minutes.
+- **Size:** `maxSizeMb` can only lower the server limit: images 10 MB, audio 25 MB, PDF 50 MB, video 100 MB.
+- **Messages:** attachments must be keys the sender uploaded.
 
 ---
 

@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
   Min,
 } from "class-validator";
@@ -43,11 +44,14 @@ export class PresignedUploadDto {
   size: number;
 
   @ApiPropertyOptional({
-    description: "Maximum file size in MB",
+    description:
+      "Maximum file size in MB. Can only lower the server limit for the content type (images 10, audio 25, PDF 50, video 100)",
     example: 5,
     default: 5,
   })
   @IsOptional()
   @IsNumber()
+  @Min(0.01)
+  @Max(100)
   maxSizeMb?: number = 5;
 }

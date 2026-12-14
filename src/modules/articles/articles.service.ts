@@ -24,6 +24,7 @@ import {
   paginate,
   assertOwner,
   requireActive,
+  sanitizeRichContent,
 } from "../../common/utils";
 
 @Injectable()
@@ -68,7 +69,7 @@ export class ArticlesService {
       title: data.title,
       slug,
       summary: data.summary,
-      content: data.content,
+      content: sanitizeRichContent(data.content),
       excerpt: data.excerpt,
       coverImageKey: data.coverImageKey,
       categoryId: data.categoryId,
@@ -331,7 +332,7 @@ export class ArticlesService {
         title: snap.title,
         summary: snap.summary,
         excerpt: snap.excerpt,
-        content: snap.content,
+        content: sanitizeRichContent(snap.content),
         coverImageKey: snap.coverImageKey,
         categoryId: snap.categoryId,
         tags: snap.tags ?? [],
@@ -470,7 +471,7 @@ export class ArticlesService {
         }),
         title: data.title,
         summary: data.summary,
-        content: data.content,
+        content: sanitizeRichContent(data.content),
         excerpt: data.excerpt,
         coverImageKey: data.coverImageKey,
         categoryId: data.categoryId,
