@@ -6,6 +6,7 @@ import {
   Req,
   HttpCode,
   HttpStatus,
+  ForbiddenException,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -16,7 +17,7 @@ import {
   ApiBadRequestResponse,
   ApiTooManyRequestsResponse,
 } from "@nestjs/swagger";
-import { Response, Request } from "express";
+import { Response, Request, CookieOptions } from "express";
 import { AuthService } from "./auth.service";
 import {
   RegisterDto,
@@ -104,18 +105,67 @@ export class AuthController {
     return this.sendTokens(res, result);
   }
 
+  /**
+   * Attributes of the refresh-token cookie, shared by login, refresh and logout (a cookie is only replaced or
+   * cleared when these match).
+   *
+   * COOKIE_SAMESITE: `strict` | `lax` (default) | `none`. Use `none` only when the frontend and API are on
+   * different sites (e.g. *.vercel.app → *.onrender.com): browsers drop Strict/Lax cookies from cross-site fetch
+   * responses. `none` always sets Secure, which browsers require (http://localhost is treated as secure).
+   * COOKIE_DOMAIN: optional, e.g. `.web3broadcast.com` to share it between app. and api. subdomains.
+   */
+  private refreshCookieOptions(): CookieOptions {
+    const raw = String(
+      this.configService.get<string>("COOKIE_SAMESITE") || "lax",
+    ).toLowerCase();
+    const sameSite: CookieOptions["sameSite"] =
+      raw === "none" || raw === "strict" ? raw : "lax";
+    const domain = this.configService.get<string>("COOKIE_DOMAIN") || undefined;
+    return {
+      httpOnly: true,
+      secure:
+        sameSite === "none" ||
+        this.configService.get("NODE_ENV") === "production",
+      sameSite,
+      path: "/",
+      ...(domain && { domain }),
+    };
+  }
+
+  /** The cookie lives exactly as long as the sign-in it belongs to. */
+  private setRefreshCookie(res: Response, token: string, expiresAt: Date) {
+    res.cookie("refreshToken", token, {
+      ...this.refreshCookieOptions(),
+      maxAge: Math.max(0, expiresAt.getTime() - Date.now()),
+    });
+  }
+
+  /**
+   * The refresh cookie can travel on cross-site requests when SameSite=None, so a state-changing call that
+   * relies on it must come from one of our own frontends.
+   */
+  private assertAllowedOrigin(req: Request) {
+    const origin = req.headers.origin;
+    if (!origin) return; // same-origin requests and non-browser clients send none
+    const allowed = this.configService
+      .get<string>("CORS_ORIGINS", "http://localhost:5173")
+      .split(",")
+      .map((o) => o.trim());
+    if (!allowed.includes(origin)) {
+      throw new ForbiddenException("Origin not allowed");
+    }
+  }
+
   private sendTokens(
     res: Response,
-    result: { accessToken: string; refreshToken: string; user: unknown },
+    result: {
+      accessToken: string;
+      refreshToken: string;
+      refreshExpiresAt: Date;
+      user: unknown;
+    },
   ) {
-    // Set refresh token as httpOnly cookie
-    res.cookie("refreshToken", result.refreshToken, {
-      httpOnly: true,
-      secure: this.configService.get("NODE_ENV") === "production",
-      sameSite: "strict",
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-      path: "/",
-    });
+    this.setRefreshCookie(res, result.refreshToken, result.refreshExpiresAt);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -177,6 +227,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
+    this.assertAllowedOrigin(req);
     const refreshToken = req.cookies?.refreshToken;
     const result = await this.authService.refreshAccessToken(refreshToken, {
       ip: req.ip,
@@ -184,13 +235,7 @@ export class AuthController {
       headers: req.headers,
     });
 
-    res.cookie("refreshToken", result.refreshToken, {
-      httpOnly: true,
-      secure: this.configService.get("NODE_ENV") === "production",
-      sameSite: "strict",
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-      path: "/",
-    });
+    this.setRefreshCookie(res, result.refreshToken, result.refreshExpiresAt);
 
     return {
       accessToken: result.accessToken,
@@ -210,7 +255,7 @@ export class AuthController {
   ) {
     const result = await this.authService.logout(user.jti, user.sub);
 
-    res.clearCookie("refreshToken", { path: "/" });
+    res.clearCookie("refreshToken", this.refreshCookieOptions());
 
     return result;
   }

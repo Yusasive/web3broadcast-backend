@@ -70,12 +70,35 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
         JWT_ACCESS_SECRET: Joi.string().min(32).required(),
         JWT_ACCESS_EXPIRY: Joi.string().default("15m"),
         JWT_REFRESH_SECRET: Joi.string().min(32).required(),
-        JWT_REFRESH_EXPIRY: Joi.string().default("30d"),
+        JWT_REFRESH_EXPIRY: Joi.string()
+          .pattern(/^\d+[smhd]$/)
+          .default("30d"),
+        // Per-role sign-in lifetime, e.g. 5h or 3d (defaults: PROJECT_OWNER 5h, INDIVIDUAL 3d).
+        ...Object.fromEntries(
+          [
+            "INDIVIDUAL",
+            "PUBLISHER",
+            "PROJECT_OWNER",
+            "RESEARCHER",
+            "ADMIN",
+          ].map((r) => [
+            `REFRESH_EXPIRY_${r}`,
+            Joi.string()
+              .pattern(/^\d+[smhd]$/)
+              .allow("")
+              .optional(),
+          ]),
+        ),
         FRONTEND_URL: Joi.string().uri().default("http://localhost:5173"),
         CORS_ORIGINS: Joi.string().default("http://localhost:5173"),
         ADMIN_REQUIRE_2FA: Joi.boolean().allow("").optional(),
         TRUST_PROXY: Joi.string().allow("").optional(),
         ENABLE_SWAGGER: Joi.boolean().allow("").optional(),
+        COOKIE_SAMESITE: Joi.string()
+          .valid("strict", "lax", "none", "")
+          .insensitive()
+          .optional(),
+        COOKIE_DOMAIN: Joi.string().allow("").optional(),
       }),
     }),
 

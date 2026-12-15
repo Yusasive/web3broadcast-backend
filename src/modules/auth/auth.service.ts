@@ -47,8 +47,19 @@ export interface LoginContext {
 export interface LoginResult {
   accessToken: string;
   refreshToken: string;
+  /** When the refresh token (and so the sign-in) ends; the cookie's lifetime matches it. */
+  refreshExpiresAt: Date;
   user: Record<string, unknown>;
 }
+
+/**
+ * How long a sign-in lasts per role, counted from sign-in (not extended by activity).
+ * Override with REFRESH_EXPIRY_<ROLE>, e.g. REFRESH_EXPIRY_PROJECT_OWNER=5h. Roles not listed use JWT_REFRESH_EXPIRY.
+ */
+const DEFAULT_REFRESH_EXPIRY_BY_ROLE: Partial<Record<Role, string>> = {
+  [Role.PROJECT_OWNER]: "5h",
+  [Role.INDIVIDUAL]: "3d",
+};
 
 export interface MfaChallenge {
   mfaRequired: true;
@@ -525,7 +536,8 @@ export class AuthService {
       await this.restoreAccount(user.id);
       user.status = AccountStatus.ACTIVE;
     }
-    const { accessToken, refreshToken } = await this.generateTokens(user, ctx);
+    const { accessToken, refreshToken, refreshExpiresAt } =
+      await this.generateTokens(user, ctx);
 
     // Fire login alert if user has it enabled (non-blocking)
     this._maybeFireLoginAlert(user).catch((err: unknown) => {
@@ -535,6 +547,7 @@ export class AuthService {
     return {
       accessToken,
       refreshToken,
+      refreshExpiresAt,
       user: {
         id: user.id,
         email: user.email,
@@ -743,27 +756,42 @@ export class AuthService {
       throw new ForbiddenException("Account is not active");
     }
 
+    // The sign-in keeps the deadline it got at sign-in: rotation never extends it. It is also capped by the
+    // user's current role, so a shorter policy (or a role change) applies to sessions that already exist.
+    const roleCap = new Date(
+      session.createdAt.getTime() + this.refreshTtlMs(session.user.role),
+    );
+    const expiresAt = roleCap < session.expiresAt ? roleCap : session.expiresAt;
+
     // Delete old session (token rotation)
     await this.prisma.session.delete({ where: { id: session.id } });
+    if (expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException(
+        "Your session has expired. Please sign in again.",
+      );
+    }
 
-    const { accessToken, refreshToken } = await this.generateTokens(
-      session.user,
-      {
-        ip: ctx.ip ?? session.ipAddress ?? undefined,
-        userAgent: ctx.userAgent ?? session.userAgent ?? undefined,
-        // Where they are now; if that can't be told, where the session was before.
-        geo: (() => {
-          const now = this.geo.lookup(ctx.ip, ctx.headers);
-          return now.country || now.city
-            ? now
-            : { country: session.country, city: session.city };
-        })(),
-      },
-    );
+    const { accessToken, refreshToken, refreshExpiresAt } =
+      await this.generateTokens(
+        session.user,
+        {
+          ip: ctx.ip ?? session.ipAddress ?? undefined,
+          userAgent: ctx.userAgent ?? session.userAgent ?? undefined,
+          // Where they are now; if that can't be told, where the session was before.
+          geo: (() => {
+            const now = this.geo.lookup(ctx.ip, ctx.headers);
+            return now.country || now.city
+              ? now
+              : { country: session.country, city: session.city };
+          })(),
+        },
+        expiresAt,
+      );
 
     return {
       accessToken,
       refreshToken,
+      refreshExpiresAt,
       user: {
         id: session.user.id,
         email: session.user.email,
@@ -967,9 +995,23 @@ export class AuthService {
     });
   }
 
+  /** Sign-in lifetime for a role: REFRESH_EXPIRY_<ROLE>, else the role default, else JWT_REFRESH_EXPIRY. */
+  private refreshTtlMs(role: Role): number {
+    const value =
+      this.configService.get<string>(`REFRESH_EXPIRY_${role}`) ||
+      DEFAULT_REFRESH_EXPIRY_BY_ROLE[role] ||
+      this.configService.get<string>("JWT_REFRESH_EXPIRY", "30d");
+    return this.parseExpiryToMs(value);
+  }
+
+  /**
+   * Issues an access token and a new refresh session.
+   * @param expiresAt keep this deadline (token rotation); omitted on sign-in, where it starts from the role's policy.
+   */
   private async generateTokens(
     user: Pick<User, "id" | "email" | "role">,
     ctx: LoginContext = {},
+    expiresAt?: Date,
   ) {
     const jti = uuidv4();
 
@@ -985,12 +1027,8 @@ export class AuthService {
     const refreshToken = randomBytes(32).toString("hex");
     const refreshTokenHash = this.hashToken(refreshToken);
 
-    // Parse refresh expiry
-    const refreshExpiry = this.configService.get<string>(
-      "JWT_REFRESH_EXPIRY",
-      "30d",
-    );
-    const refreshExpiryMs = this.parseExpiryToMs(refreshExpiry);
+    const refreshExpiresAt =
+      expiresAt ?? new Date(Date.now() + this.refreshTtlMs(user.role));
 
     // Store session
     await this.prisma.session.create({
@@ -1002,11 +1040,11 @@ export class AuthService {
         userAgent: ctx.userAgent?.slice(0, 400),
         country: ctx.geo?.country ?? undefined,
         city: ctx.geo?.city ?? undefined,
-        expiresAt: new Date(Date.now() + refreshExpiryMs),
+        expiresAt: refreshExpiresAt,
       },
     });
 
-    return { accessToken, refreshToken };
+    return { accessToken, refreshToken, refreshExpiresAt };
   }
 
   private async _maybeFireLoginAlert(
