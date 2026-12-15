@@ -12,6 +12,7 @@ import { ConfigService } from "@nestjs/config";
 import { RedisService } from "../../redis/redis.service";
 import { WorkspaceAccessService } from "../workspace/workspace-access.service";
 import { verifyAccessToken } from "../auth/access-token";
+import { SIGNED_IN_ELSEWHERE } from "../auth/session-revocation";
 
 export interface JwtPayload {
   sub: string;
@@ -65,7 +66,7 @@ export class JwtAuthGuard implements CanActivate {
       token,
     );
     if (!payload) {
-      throw new UnauthorizedException("Invalid or expired access token");
+      throw await this.rejection(token);
     }
 
     try {
@@ -105,6 +106,31 @@ export class JwtAuthGuard implements CanActivate {
       if (error instanceof HttpException) throw error;
       throw new UnauthorizedException("Invalid or expired access token");
     }
+  }
+
+  /**
+   * The 401 for a token we won't accept. When it was ended by a sign-in on another device, say so with a
+   * stable code (SESSION_REPLACED) so the app can explain it instead of showing a generic error.
+   */
+  private async rejection(token: string): Promise<UnauthorizedException> {
+    const signed = await this.jwtService
+      .verifyAsync<JwtPayload>(token, {
+        secret: this.jwtSecret,
+        algorithms: ["HS256"],
+      })
+      .catch(() => null);
+    if (
+      signed?.jti &&
+      (await this.redisService.getRevocationReason(signed.jti)) ===
+        SIGNED_IN_ELSEWHERE
+    ) {
+      return new UnauthorizedException({
+        errorCode: "SESSION_REPLACED",
+        message:
+          "You were signed out because your account was signed in on another device.",
+      });
+    }
+    return new UnauthorizedException("Invalid or expired access token");
   }
 
   private extractTokenFromHeader(request: any): string | undefined {

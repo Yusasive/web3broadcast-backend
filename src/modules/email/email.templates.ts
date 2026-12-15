@@ -42,6 +42,9 @@ export interface EmailTemplateData {
     userAgent: string;
     timestamp: string;
     securityUrl: string;
+    location?: string;
+    /** This sign-in ended the account's other sessions (one session per account). */
+    signedOutOthers?: boolean;
   };
   account_deletion: {
     name: string;
@@ -361,8 +364,10 @@ function renderEscaped<T extends EmailTemplate>(
             <tr><td style="padding:8px 0;color:#64748b;width:120px;vertical-align:top;">Time:</td><td style="padding:8px 0;color:#e2e8f0;">${d.timestamp}</td></tr>
             <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">IP Address:</td><td style="padding:8px 0;color:#e2e8f0;">${d.ipAddress}</td></tr>
             <tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Device:</td><td style="padding:8px 0;color:#e2e8f0;">${d.userAgent}</td></tr>
+            ${d.location ? `<tr><td style="padding:8px 0;color:#64748b;vertical-align:top;">Location:</td><td style="padding:8px 0;color:#e2e8f0;">${d.location}</td></tr>` : ""}
           </table>
-          <p style="color:#94a3b8;line-height:1.6;">If this was you, no action is needed. If you didn't sign in, secure your account immediately.</p>
+          ${d.signedOutOthers ? `<p style="color:#94a3b8;line-height:1.6;">Your account can only be signed in on one device at a time, so your other devices were signed out.</p>` : ""}
+          <p style="color:#94a3b8;line-height:1.6;">If this was you, no action is needed. If you didn't sign in, reset your password right away: that signs this device out.</p>
           <div style="text-align:center;margin:28px 0;">
             <a href="${d.securityUrl}" style="${btnStyle}">Review Account Security</a>
           </div>

@@ -103,6 +103,7 @@ export class EmailService {
     ipAddress: string,
     userAgent: string,
     securityUrl: string,
+    extra: { location?: string; signedOutOthers?: boolean } = {},
   ) {
     return this.enqueue(to, "login_alert", {
       name,
@@ -110,6 +111,8 @@ export class EmailService {
       userAgent,
       timestamp: new Date().toUTCString(),
       securityUrl,
+      location: extra.location,
+      signedOutOthers: extra.signedOutOthers,
     });
   }
 

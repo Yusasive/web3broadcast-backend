@@ -24,7 +24,12 @@ import {
   ResetPasswordDto,
 } from "./dto";
 import { SELF_REGISTER_ROLES } from "./dto/auth.dto";
-import { revokeAllSessions } from "../../common/auth/session-revocation";
+import {
+  revokeAllSessions,
+  revokeSessionTokens,
+  SIGNED_IN_ELSEWHERE,
+} from "../../common/auth/session-revocation";
+import { describeUserAgent } from "../../common/utils";
 import { Role, AccountStatus, Prisma, User } from "@prisma/client";
 import { GeoIpService, GeoPlace } from "../../common/geoip/geoip.service";
 import { WebAuthnService } from "../../common/webauthn/webauthn.service";
@@ -536,13 +541,16 @@ export class AuthService {
       await this.restoreAccount(user.id);
       user.status = AccountStatus.ACTIVE;
     }
-    const { accessToken, refreshToken, refreshExpiresAt } =
-      await this.generateTokens(user, ctx);
+    // One session per account: this sign-in replaces any other.
+    const { accessToken, refreshToken, refreshExpiresAt, replacedSessions } =
+      await this.generateTokens(user, ctx, undefined, { exclusive: true });
 
     // Fire login alert if user has it enabled (non-blocking)
-    this._maybeFireLoginAlert(user).catch((err: unknown) => {
-      this.logger.warn("Login alert failed to send", (err as Error)?.message);
-    });
+    this._maybeFireLoginAlert(user, ctx, replacedSessions).catch(
+      (err: unknown) => {
+        this.logger.warn("Login alert failed to send", (err as Error)?.message);
+      },
+    );
 
     return {
       accessToken,
@@ -1007,11 +1015,13 @@ export class AuthService {
   /**
    * Issues an access token and a new refresh session.
    * @param expiresAt keep this deadline (token rotation); omitted on sign-in, where it starts from the role's policy.
+   * @param opts.exclusive sign-in: end every other session of the user, atomically, so only this one remains.
    */
   private async generateTokens(
     user: Pick<User, "id" | "email" | "role">,
     ctx: LoginContext = {},
     expiresAt?: Date,
+    opts: { exclusive?: boolean } = {},
   ) {
     const jti = uuidv4();
 
@@ -1030,27 +1040,56 @@ export class AuthService {
     const refreshExpiresAt =
       expiresAt ?? new Date(Date.now() + this.refreshTtlMs(user.role));
 
-    // Store session
-    await this.prisma.session.create({
-      data: {
-        userId: user.id,
-        jti,
-        refreshTokenHash,
-        ipAddress: ctx.ip?.slice(0, 64),
-        userAgent: ctx.userAgent?.slice(0, 400),
-        country: ctx.geo?.country ?? undefined,
-        city: ctx.geo?.city ?? undefined,
-        expiresAt: refreshExpiresAt,
-      },
-    });
+    const data = {
+      userId: user.id,
+      jti,
+      refreshTokenHash,
+      ipAddress: ctx.ip?.slice(0, 64),
+      userAgent: ctx.userAgent?.slice(0, 400),
+      country: ctx.geo?.country ?? undefined,
+      city: ctx.geo?.city ?? undefined,
+      expiresAt: refreshExpiresAt,
+    };
 
-    return { accessToken, refreshToken, refreshExpiresAt };
+    if (!opts.exclusive) {
+      await this.prisma.session.create({ data });
+      return {
+        accessToken,
+        refreshToken,
+        refreshExpiresAt,
+        replacedSessions: 0,
+      };
+    }
+
+    // A per-user lock serialises concurrent sign-ins, so exactly one session survives (the last one).
+    const replaced = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${user.id}))`;
+      const others = await tx.session.findMany({
+        where: { userId: user.id },
+        select: { jti: true },
+      });
+      await tx.session.deleteMany({ where: { userId: user.id } });
+      await tx.session.create({ data });
+      return others;
+    });
+    // Their access tokens stop working now (HTTP and WebSocket), and say why.
+    await revokeSessionTokens(this.redisService, replaced, SIGNED_IN_ELSEWHERE);
+
+    return {
+      accessToken,
+      refreshToken,
+      refreshExpiresAt,
+      replacedSessions: replaced.length,
+    };
   }
 
+  /** Login alert (if the user turned it on), with the real IP, device, place and time of this sign-in. */
   private async _maybeFireLoginAlert(
     user: Pick<User, "id" | "email"> & {
       profile?: { firstName?: string | null } | null;
     },
+    ctx: LoginContext,
+    replacedSessions: number,
   ) {
     const settings = await this.prisma.userSettings
       .findUnique({ where: { userId: user.id } })
@@ -1063,13 +1102,19 @@ export class AuthService {
       "http://localhost:5173",
     );
     const name = user.profile?.firstName ?? user.email.split("@")[0];
+    const device = describeUserAgent(ctx.userAgent);
+    const location =
+      [ctx.geo?.city, ctx.geo?.country].filter(Boolean).join(", ") ||
+      "Unknown location";
+    const ip = ctx.ip || "Unknown IP";
 
     await this.emailService.sendLoginAlertEmail(
       user.email,
       name,
-      "Unknown IP",
-      "Unknown device",
+      ip,
+      device,
       `${frontendUrl}/settings/security`,
+      { location, signedOutOthers: replacedSessions > 0 },
     );
 
     await this.notificationsService
@@ -1077,7 +1122,8 @@ export class AuthService {
         user.id,
         "NEW_LOGIN_ALERTS",
         "New login detected",
-        "A new sign-in to your account was detected.",
+        `New sign-in from ${device} in ${location} (${ip}).` +
+          (replacedSessions > 0 ? " Your other devices were signed out." : ""),
       )
       .catch(() => {});
   }

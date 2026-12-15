@@ -84,9 +84,11 @@ export class MessagingGateway
     client.data.heartbeat = setInterval(() => {
       this.presence.touch(userId, client.id).catch(() => {});
       this.redis
-        .isTokenBlacklisted(payload.jti)
-        .then((revoked) => {
-          if (revoked) client.disconnect(true);
+        .getRevocationReason(payload.jti)
+        .then((reason) => {
+          if (!reason) return;
+          client.emit("sessionRevoked", { reason });
+          client.disconnect(true);
         })
         .catch(() => {});
     }, 30_000);

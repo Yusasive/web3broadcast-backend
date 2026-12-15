@@ -38,8 +38,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         }
       }
 
-      // Map HTTP status to error code
-      code = this.getErrorCode(status);
+      // A specific code when the thrower gave one (e.g. SESSION_REPLACED), else one from the HTTP status.
+      const custom = (exceptionResponse as { errorCode?: unknown })?.errorCode;
+      code =
+        typeof custom === "string" && /^[A-Z_]{3,40}$/.test(custom)
+          ? custom
+          : this.getErrorCode(status);
     } else if (exception instanceof Error) {
       this.logger.error(
         `Unhandled exception [requestId=${requestId}]: ${exception.message}`,

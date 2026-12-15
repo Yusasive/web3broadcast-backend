@@ -155,12 +155,28 @@ export class RedisService implements OnModuleDestroy {
     await this.set(key, JSON.stringify(value), ttlSeconds);
   }
 
-  async blacklistToken(jti: string, expiresInSeconds: number): Promise<void> {
+  /**
+   * Revokes an access token. `reason` is kept so the client can be told why (e.g. SIGNED_IN_ELSEWHERE).
+   */
+  async blacklistToken(
+    jti: string,
+    expiresInSeconds: number,
+    reason = "REVOKED",
+  ): Promise<void> {
     try {
-      await this.client.set(`bl:${jti}`, "1", "EX", expiresInSeconds);
+      await this.client.set(`bl:${jti}`, reason, "EX", expiresInSeconds);
     } catch (err) {
       this.logger.error(`blacklistToken failed for jti=${jti}: ${err.message}`);
       throw err;
+    }
+  }
+
+  /** Why a token was revoked, or null if it wasn't (or Redis can't say). */
+  async getRevocationReason(jti: string): Promise<string | null> {
+    try {
+      return await this.client.get(`bl:${jti}`);
+    } catch {
+      return null;
     }
   }
 
