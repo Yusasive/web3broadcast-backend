@@ -16,7 +16,10 @@ describe("CSV Formula Injection & RFC 4180 Escaping", () => {
   it("escapes commas, quotes, and newlines safely", () => {
     assert.equal(escapeCsvCell('Hello, "World"'), '"Hello, ""World"""');
     assert.equal(escapeCsvCell("=1+1,2"), `"'=1+1,2"`);
-    assert.equal(buildCsvRow(["Alice", "alice@example.com", 42]), "Alice,alice@example.com,42");
+    assert.equal(
+      buildCsvRow(["Alice", "alice@example.com", 42]),
+      "Alice,alice@example.com,42",
+    );
   });
 });
 
@@ -57,6 +60,9 @@ describe("AES-256-GCM Secret Encryption", () => {
   });
 
   it("remains backward-compatible with legacy unencrypted values", () => {
-    assert.equal(decryptSecret("legacy-plaintext-key", secret), "legacy-plaintext-key");
+    assert.equal(
+      decryptSecret("legacy-plaintext-key", secret),
+      "legacy-plaintext-key",
+    );
   });
 });

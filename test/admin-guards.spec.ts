@@ -12,7 +12,7 @@ function makeContext(user: any): ExecutionContext {
       getRequest: () => ({ user }),
     }),
     getHandler: () => (() => undefined) as any,
-    getClass: () => (class {}) as any,
+    getClass: () => class {} as any,
   } as unknown as ExecutionContext;
 }
 
@@ -26,7 +26,11 @@ describe("AdminPermissionGuard", () => {
           status: AccountStatus.FROZEN,
           deletedAt: null,
           role: Role.ADMIN,
-          adminAccessProfile: { isSuperAdmin: true, permissions: [], suspendedAt: null },
+          adminAccessProfile: {
+            isSuperAdmin: true,
+            permissions: [],
+            suspendedAt: null,
+          },
         }),
       },
     } as any;
@@ -106,7 +110,10 @@ describe("AdminPermissionGuard", () => {
 
     const guardDenied = new AdminPermissionGuard(reflector, restrictedPrisma);
     await assert.rejects(
-      () => guardDenied.canActivate(makeContext({ sub: "adm-3", role: Role.ADMIN })),
+      () =>
+        guardDenied.canActivate(
+          makeContext({ sub: "adm-3", role: Role.ADMIN }),
+        ),
       ForbiddenException,
     );
 
@@ -127,7 +134,11 @@ describe("IpBlocklistService", () => {
       get: async () =>
         JSON.stringify([
           { ipAddress: "41.184.21.10", scope: "EXACT_IP", expiresAt: future },
-          { ipAddress: "185.220.101.0/24", scope: "SUBNET_24", expiresAt: null },
+          {
+            ipAddress: "185.220.101.0/24",
+            scope: "SUBNET_24",
+            expiresAt: null,
+          },
           { ipAddress: "9.9.9.9", scope: "EXACT_IP", expiresAt: past },
         ]),
       set: async () => undefined,
