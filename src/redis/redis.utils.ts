@@ -20,6 +20,8 @@ export function getRedisConfig(
 ): RedisConnectionOptions {
   const redisUrl = configService.get<string>("REDIS_URL");
   const redisTls = configService.get<string>("REDIS_TLS") === "true";
+  const rejectUnauthorized =
+    configService.get<string>("REDIS_TLS_REJECT_UNAUTHORIZED") !== "false";
   const connectTimeout = configService.get<number>(
     "REDIS_CONNECT_TIMEOUT",
     10000,
@@ -43,7 +45,7 @@ export function getRedisConfig(
     return {
       ...commonOptions,
       url: redisUrl,
-      tls: useTls ? { rejectUnauthorized: false } : undefined,
+      tls: useTls ? { rejectUnauthorized } : undefined,
     } as RedisConnectionOptions;
   }
 
@@ -53,6 +55,6 @@ export function getRedisConfig(
     port: configService.get<number>("REDIS_PORT", 6379),
     username: configService.get<string>("REDIS_USERNAME") || undefined,
     password: configService.get<string>("REDIS_PASSWORD") || undefined,
-    tls: redisTls ? { rejectUnauthorized: false } : undefined,
+    tls: redisTls ? { rejectUnauthorized } : undefined,
   } as RedisConnectionOptions;
 }

@@ -171,7 +171,7 @@ export class NotificationsService {
   }
 
   async findAll(userId: string, query: PaginationQueryDto) {
-    const [items, total] = await Promise.all([
+    const [items, total, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
         where: { userId },
         orderBy: { createdAt: "desc" },
@@ -179,6 +179,7 @@ export class NotificationsService {
         take: query.limit,
       }),
       this.prisma.notification.count({ where: { userId } }),
+      this.prisma.notification.count({ where: { userId, isRead: false } }),
     ]);
     return {
       data: items,
@@ -186,6 +187,7 @@ export class NotificationsService {
         page: query.page,
         limit: query.limit,
         total,
+        unreadCount,
         totalPages: Math.ceil(total / (query.limit || 12)),
       },
     };

@@ -61,10 +61,13 @@ export class AdminService {
   }
 
   async updateUserStatus(userId: string, status: string, actorId: string) {
+    const normalized = status === "HIDDEN" ? AccountStatus.DEACTIVATED : status;
     const validStatuses = Object.values(AccountStatus).filter(
       (s) => s !== AccountStatus.PENDING_VERIFICATION,
     );
-    if (!(validStatuses as AccountStatus[]).includes(status as AccountStatus))
+    if (
+      !(validStatuses as AccountStatus[]).includes(normalized as AccountStatus)
+    )
       throw new BadRequestException("Invalid status");
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException("User not found");
@@ -72,12 +75,12 @@ export class AdminService {
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
-        data: { status: status as AccountStatus },
+        data: { status: normalized as AccountStatus },
       }),
       this.prisma.auditLog.create({
         data: {
           actorId,
-          action: `user.${status.toLowerCase()}`,
+          action: `user.${normalized.toLowerCase()}`,
           targetType: "user",
           targetId: userId,
           details: {},
@@ -85,10 +88,11 @@ export class AdminService {
       }),
     ]);
     // A frozen or deactivated account is signed out everywhere at once, not when its tokens expire.
-    if (status !== AccountStatus.ACTIVE) {
+    if (normalized !== AccountStatus.ACTIVE) {
       await revokeAllSessions(this.prisma, this.redisService, userId);
     }
-    return { message: `User status updated to ${status}` };
+    await this.invalidateDashboardCache();
+    return { message: `User status updated to ${normalized}` };
   }
 
   async deleteUser(userId: string, actorId: string) {
@@ -118,6 +122,7 @@ export class AdminService {
       }),
     ]);
     await revokeAllSessions(this.prisma, this.redisService, userId);
+    await this.invalidateDashboardCache();
     return { message: "User account has been soft-deleted" };
   }
 
@@ -325,6 +330,16 @@ export class AdminService {
     return { message: `Content ${action}d successfully` };
   }
 
+  private async invalidateDashboardCache() {
+    await Promise.all([
+      this.redisService.del("admin:account-actions:summary"),
+      this.redisService.del("admin:badges:summary"),
+      this.redisService.del("admin:users:summary"),
+      this.redisService.delPattern("admin:dashboard:overview:*"),
+      this.redisService.del("admin:dashboard:stats"),
+    ]);
+  }
+
   async reviewArticle(
     articleId: string,
     editorId: string,
@@ -338,13 +353,24 @@ export class AdminService {
     if (!article) throw new NotFoundException("Article not found");
 
     const newStatus = decision === "APPROVE" ? "PUBLISHED" : "DRAFT";
-    await this.prisma.article.update({
-      where: { id: articleId },
-      data: {
-        status: newStatus,
-        publishedAt: decision === "APPROVE" ? new Date() : undefined,
-      },
-    });
+    await this.prisma.$transaction([
+      this.prisma.article.update({
+        where: { id: articleId },
+        data: {
+          status: newStatus,
+          publishedAt: decision === "APPROVE" ? new Date() : undefined,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: editorId,
+          action: decision === "APPROVE" ? "article.approve" : "article.reject",
+          targetType: "article",
+          targetId: articleId,
+          details: { note: note?.trim() ?? null },
+        },
+      }),
+    ]);
 
     const defaultMessage =
       decision === "APPROVE"
@@ -368,6 +394,7 @@ export class AdminService {
       );
     }
 
+    await this.invalidateDashboardCache();
     return { articleId, status: newStatus, conversationId };
   }
 
@@ -390,22 +417,41 @@ export class AdminService {
     });
     if (!request) throw new NotFoundException("Verification request not found");
 
-    await this.prisma.verificationRequest.update({
-      where: { id: requestId },
-      data: {
-        status: decision,
-        rejectReason: decision === "REJECTED" ? (rejectReason ?? null) : null,
-        reviewedById: adminId,
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (decision === "APPROVED") {
-      await this.prisma.user.update({
-        where: { id: request.userId },
-        data: { isVerified: true },
-      });
-    }
+    await this.prisma.$transaction([
+      this.prisma.verificationRequest.update({
+        where: { id: requestId },
+        data: {
+          status: decision,
+          rejectReason: decision === "REJECTED" ? (rejectReason ?? null) : null,
+          reviewedById: adminId,
+          reviewedAt: new Date(),
+        },
+      }),
+      ...(decision === "APPROVED"
+        ? [
+            this.prisma.user.update({
+              where: { id: request.userId },
+              data: { isVerified: true },
+            }),
+          ]
+        : []),
+      this.prisma.auditLog.create({
+        data: {
+          actorId: adminId,
+          action:
+            decision === "APPROVED"
+              ? "verification.approved"
+              : "verification.rejected",
+          targetType: "verification_request",
+          targetId: requestId,
+          details: {
+            userId: request.userId,
+            rejectReason:
+              decision === "REJECTED" ? (rejectReason ?? null) : null,
+          },
+        },
+      }),
+    ]);
 
     const defaultMessage =
       decision === "APPROVED"
@@ -429,6 +475,7 @@ export class AdminService {
       { verificationRequestId: requestId },
     );
 
+    await this.invalidateDashboardCache();
     return { requestId, status: decision, conversationId };
   }
 

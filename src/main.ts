@@ -43,7 +43,11 @@ async function bootstrap() {
       "Accept-Language",
       "X-Idempotency-Key",
     ],
-    exposedHeaders: ["X-Idempotency-Replayed"],
+    exposedHeaders: [
+      "X-Idempotency-Replayed",
+      "X-Audit-Integrity-SHA256",
+      "Content-Disposition",
+    ],
   });
 
   const apiPrefix = configService.get<string>("API_PREFIX", "api/v1");

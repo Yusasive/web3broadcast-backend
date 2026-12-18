@@ -14,6 +14,7 @@ import { RedisModule } from "./redis/redis.module";
 import { WorkspaceModule } from "./common/workspace/workspace.module";
 import { GeoIpModule } from "./common/geoip/geoip.module";
 import { WebAuthnModule } from "./common/webauthn/webauthn.module";
+import { IpBlocklistModule } from "./common/security/ip-blocklist.module";
 import { RedisService } from "./redis/redis.service";
 import { RedisThrottlerStorage } from "./common/rate-limit/redis-throttler.storage";
 import { CircuitBreakerModule } from "./common/circuit-breaker/circuit-breaker.module";
@@ -128,6 +129,7 @@ import { MultiTokenSenderModule } from "./modules/multi-token-sender/multi-token
     WorkspaceModule,
     GeoIpModule,
     WebAuthnModule,
+    IpBlocklistModule,
     JwtModule.registerAsync({
       global: true,
       inject: [ConfigService],

@@ -103,6 +103,14 @@ model User {
   attendeeNotesAbout       AttendeeNote[]                  @relation("attendeeNoteSubject")
   eventInvitesSent         EventInvite[]                   @relation("eventInviter")
   eventInvitesReceived     EventInvite[]                   @relation("eventInvitee")
+  accountRecoveryRequests  AccountRecoveryRequest[]
+  contentReportsMade       ContentReport[]                 @relation("contentReporter")
+  platformReportsMade      PlatformReport[]                @relation("platformReporter")
+  platformReportsAssigned  PlatformReport[]                @relation("platformReportAssignee")
+  warningsReceived         AuthorWarning[]                 @relation("warningRecipient")
+  warningsIssued           AuthorWarning[]                 @relation("warningIssuer")
+  adminAccessProfile       AdminAccessProfile?
+  adminLoginEvents         AdminLoginEvent[]
 
   @@index([email])
   @@index([role])
@@ -254,6 +262,12 @@ model Article {
   createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt             DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  hiddenAt              DateTime?            @map("hidden_at") @db.Timestamptz(6)
+  hiddenReason          String?              @map("hidden_reason")
+  hiddenInternalNote    String?              @map("hidden_internal_note")
+  hiddenById            String?              @map("hidden_by_id") @db.Uuid
+  reports               ContentReport[]
+  authorWarnings        AuthorWarning[]
   comments              ArticleComment[]
   likes                 ArticleLike[]
   saves                 ArticleSave[]
@@ -2920,4 +2934,519 @@ model SavedQuestionUsage {
   @@unique([questionId, formId])
   @@index([formId])
   @@map("saved_question_usages")
+}
+
+enum AccountRecoveryStatus {
+  REQUEST_RECEIVED
+  AWAITING_ANSWERS
+  ANSWERS_SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model AccountRecoveryConfig {
+  id                 String   @id @default("default")
+  answerDeadlineDays Int      @default(7) @map("answer_deadline_days")
+  minScoreToApprove  Int      @default(60) @map("min_score_to_approve")
+  questions          Json     @default("[]")
+  updatedById        String?  @map("updated_by_id") @db.Uuid
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("account_recovery_config")
+}
+
+model AccountRecoveryRequest {
+  id                        String                @id @default(uuid()) @db.Uuid
+  userId                    String                @map("user_id") @db.Uuid
+  status                    AccountRecoveryStatus @default(REQUEST_RECEIVED)
+  token                     String                @unique
+  questionsSnapshot         Json                  @default("[]") @map("questions_snapshot")
+  answers                   Json                  @default("[]")
+  overallScore              Int?                  @map("overall_score")
+  riskLevel                 String?               @map("risk_level")
+  adminNotes                String?               @map("admin_notes")
+  conditionsOfReinstatement String?               @map("conditions_of_reinstatement")
+  rejectReason              String?               @map("reject_reason")
+  timeline                  Json                  @default("[]")
+  questionnaireSentAt       DateTime?             @map("questionnaire_sent_at") @db.Timestamptz(6)
+  answerDeadlineAt          DateTime?             @map("answer_deadline_at") @db.Timestamptz(6)
+  answersSubmittedAt        DateTime?             @map("answers_submitted_at") @db.Timestamptz(6)
+  lastReminderSentAt        DateTime?             @map("last_reminder_sent_at") @db.Timestamptz(6)
+  reviewedById              String?               @map("reviewed_by_id") @db.Uuid
+  decidedAt                 DateTime?             @map("decided_at") @db.Timestamptz(6)
+  createdAt                 DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user                      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("account_recovery_requests")
+}
+
+model ContentReport {
+  id           String    @id @default(uuid()) @db.Uuid
+  articleId    String    @map("article_id") @db.Uuid
+  reporterId   String    @map("reporter_id") @db.Uuid
+  reason       String
+  details      String?
+  status       String    @default("OPEN")
+  resolvedById String?   @map("resolved_by_id") @db.Uuid
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  article      Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  reporter     User      @relation("contentReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([articleId, status])
+  @@index([reporterId])
+  @@index([createdAt(sort: Desc)])
+  @@map("content_reports")
+}
+
+model AuthorWarning {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  articleId  String?  @map("article_id") @db.Uuid
+  issuedById String   @map("issued_by_id") @db.Uuid
+  reason     String
+  message    String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user       User     @relation("warningRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  issuedBy   User     @relation("warningIssuer", fields: [issuedById], references: [id])
+  article    Article? @relation(fields: [articleId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([articleId])
+  @@map("author_warnings")
+}
+
+model ContentModerationConfig {
+  id                  String   @id @default("default")
+  autoModerationRules Json     @default("{}") @map("auto_moderation_rules")
+  contentPolicy       Json     @default("[]") @map("content_policy")
+  updatedById         String?  @map("updated_by_id") @db.Uuid
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("content_moderation_config")
+}
+
+enum ExternalSourceStatus {
+  ACTIVE
+  PAUSED
+  ERROR
+}
+
+enum ExternalFeedArticleStatus {
+  PENDING
+  PREVIEWED
+  IMPORTED
+  SKIPPED
+  ERROR
+}
+
+enum ExternalSyncLogStatus {
+  SUCCESS
+  WARNING
+  ERROR
+  PAUSED
+}
+
+model ExternalSource {
+  id                   String                @id @default(uuid()) @db.Uuid
+  name                 String
+  domain               String
+  feedUrl              String                @unique @map("feed_url")
+  logoUrl              String?               @map("logo_url")
+  description          String?
+  integrationMethod    String                @default("RSS") @map("integration_method")
+  apiKey               String?               @map("api_key")
+  contentTypes         String[]              @default(["ARTICLES_NEWS"]) @map("content_types")
+  status               ExternalSourceStatus  @default(ACTIVE)
+  isEnabled            Boolean               @default(true) @map("is_enabled")
+  syncFrequencyMinutes Int                   @default(30) @map("sync_frequency_minutes")
+  categories           String[]              @default([])
+  autoImport           Boolean               @default(true) @map("auto_import")
+  totalCount           Int                   @default(0) @map("total_count")
+  importedCount        Int                   @default(0) @map("imported_count")
+  skippedCount         Int                   @default(0) @map("skipped_count")
+  errorCount           Int                   @default(0) @map("error_count")
+  lastSyncAt           DateTime?             @map("last_sync_at") @db.Timestamptz(6)
+  lastError            String?               @map("last_error")
+  pausedReason         String?               @map("paused_reason")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+  articles             ExternalFeedArticle[]
+  syncLogs             ExternalFeedSyncLog[]
+
+  @@index([status])
+  @@map("external_sources")
+}
+
+model ExternalFeedArticle {
+  id               String                    @id @default(uuid()) @db.Uuid
+  sourceId         String                    @map("source_id") @db.Uuid
+  externalId       String                    @map("external_id")
+  contentType      String                    @default("ARTICLES_NEWS") @map("content_type")
+  title            String
+  summary          String?
+  externalUrl      String                    @map("external_url")
+  tags             String[]                  @default([])
+  mappedFields     Json                      @default("{}") @map("mapped_fields")
+  isDuplicate      Boolean                   @default(false) @map("is_duplicate")
+  validationErrors Json                      @default("[]") @map("validation_errors")
+  ignoreReason     String?                   @map("ignore_reason")
+  previewedAt      DateTime?                 @map("previewed_at") @db.Timestamptz(6)
+  status           ExternalFeedArticleStatus @default(PENDING)
+  articleId        String?                   @map("article_id") @db.Uuid
+  articleSlug      String?                   @map("article_slug")
+  publishedAt      DateTime?                 @map("published_at") @db.Timestamptz(6)
+  importedAt       DateTime?                 @map("imported_at") @db.Timestamptz(6)
+  createdAt        DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  source           ExternalSource            @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, externalId])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([contentType, status])
+  @@index([sourceId, status])
+  @@map("external_feed_articles")
+}
+
+model ExternalFeedSyncLog {
+  id            String                @id @default(uuid()) @db.Uuid
+  sourceId      String                @map("source_id") @db.Uuid
+  status        ExternalSyncLogStatus
+  importedCount Int                   @default(0) @map("imported_count")
+  skippedCount  Int                   @default(0) @map("skipped_count")
+  errorCount    Int                   @default(0) @map("error_count")
+  message       String?
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  source        ExternalSource        @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("external_feed_sync_logs")
+}
+
+model ExternalFeedSettings {
+  id                          String   @id @default("default")
+  defaultSyncFrequencyMinutes Int      @default(15) @map("default_sync_frequency_minutes")
+  autoImportMode              Boolean  @default(true) @map("auto_import_mode")
+  contentReviewRequired       Boolean  @default(false) @map("content_review_required")
+  duplicateDetection          Boolean  @default(true) @map("duplicate_detection")
+  languageFilterEnglishOnly   Boolean  @default(true) @map("language_filter_english_only")
+  autoTagging                 Boolean  @default(false) @map("auto_tagging")
+  syncFailureAlerts           Boolean  @default(false) @map("sync_failure_alerts")
+  articleRetentionDays        Int      @default(7) @map("article_retention_days")
+  updatedById                 String?  @map("updated_by_id") @db.Uuid
+  updatedAt                   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("external_feed_settings")
+}
+
+enum ReportTargetType {
+  ARTICLE
+  JOB
+  EVENT
+  AIRDROP
+  AMBASSADOR
+  BOUNTY
+  RESEARCH
+  PROJECT
+}
+
+enum ReportSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model PlatformReport {
+  id               String           @id @default(uuid()) @db.Uuid
+  targetType       ReportTargetType @map("target_type")
+  targetId         String           @map("target_id") @db.Uuid
+  targetAuthorId   String?          @map("target_author_id") @db.Uuid
+  reporterId       String           @map("reporter_id") @db.Uuid
+  reason           String
+  details          String?
+  severity         ReportSeverity   @default(LOW)
+  status           String           @default("OPEN")
+  resolutionAction String?          @map("resolution_action")
+  internalNotes    String?          @map("internal_notes")
+  assignedToId     String?          @map("assigned_to_id") @db.Uuid
+  assignedNotes    String?          @map("assigned_notes")
+  resolvedById     String?          @map("resolved_by_id") @db.Uuid
+  resolvedAt       DateTime?        @map("resolved_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  reporter         User             @relation("platformReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  assignedTo       User?            @relation("platformReportAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([targetType, targetId, status])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([assignedToId, status])
+  @@index([reporterId])
+  @@map("platform_reports")
+}
+
+model AdminAccessProfile {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @map("user_id") @db.Uuid
+  roleTemplate    String    @default("SUPER_ADMIN") @map("role_template")
+  isSuperAdmin    Boolean   @default(false) @map("is_super_admin")
+  permissions     String[]  @default([])
+  suspendedReason String?   @map("suspended_reason")
+  suspendedNote   String?   @map("suspended_note")
+  suspendedAt     DateTime? @map("suspended_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roleTemplate])
+  @@map("admin_access_profiles")
+}
+
+model AdminInvite {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String
+  roleTemplate String    @default("CONTENT_MANAGER") @map("role_template")
+  permissions  String[]  @default([])
+  token        String    @unique
+  invitedById  String    @map("invited_by_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedAt   DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([email])
+  @@index([token])
+  @@map("admin_invites")
+}
+
+model AdminLoginEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  sessionId     String?   @unique @map("session_id") @db.Uuid
+  sessionCode   String    @map("session_code")
+  status        String    @default("ACTIVE")
+  ipAddress     String?   @map("ip_address")
+  country       String?
+  countryCode   String?   @map("country_code")
+  city          String?
+  userAgent     String?   @map("user_agent")
+  browser       String?
+  os            String?
+  deviceName    String?   @map("device_name")
+  deviceType    String    @default("DESKTOP") @map("device_type")
+  isNewLocation Boolean   @default(false) @map("is_new_location")
+  isSuspicious  Boolean   @default(false) @map("is_suspicious")
+  mfaMethod     String?   @map("mfa_method")
+  mfaVerified   Boolean   @default(true) @map("mfa_verified")
+  riskScore     Int       @default(12) @map("risk_score")
+  loginAt       DateTime  @default(now()) @map("login_at") @db.Timestamptz(6)
+  logoutAt      DateTime? @map("logout_at") @db.Timestamptz(6)
+  endedReason   String?   @map("ended_reason")
+  endedById     String?   @map("ended_by_id") @db.Uuid
+  endedNote     String?   @map("ended_note")
+  flagged       Boolean   @default(false)
+  flagReason    String?   @map("flag_reason")
+  flagNote      String?   @map("flag_note")
+  flaggedById   String?   @map("flagged_by_id") @db.Uuid
+  flaggedAt     DateTime? @map("flagged_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loginAt(sort: Desc)])
+  @@index([status, loginAt(sort: Desc)])
+  @@index([ipAddress])
+  @@map("admin_login_events")
+}
+
+model BlockedIp {
+  id            String    @id @default(uuid()) @db.Uuid
+  ipAddress     String    @map("ip_address")
+  scope         String    @default("EXACT_IP")
+  duration      String    @default("24H")
+  expiresAt     DateTime? @map("expires_at") @db.Timestamptz(6)
+  reason        String
+  blockedById   String    @map("blocked_by_id") @db.Uuid
+  unblockedAt   DateTime? @map("unblocked_at") @db.Timestamptz(6)
+  unblockedById String?   @map("unblocked_by_id") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ipAddress])
+  @@index([unblockedAt, expiresAt])
+  @@map("blocked_ips")
+}
+
+model AdminMessageDraft {
+  id              String    @id @default(uuid()) @db.Uuid
+  authorId        String    @map("author_id") @db.Uuid
+  kind            String    @default("DIRECT")
+  recipientIds    String[]  @default([]) @map("recipient_ids")
+  targetRoles     String[]  @default([]) @map("target_roles")
+  subject         String    @default("")
+  body            String    @default("")
+  priority        String    @default("NORMAL")
+  deliveryChannel String    @default("IN_PLATFORM_AND_EMAIL") @map("delivery_channel")
+  attachments     Json      @default("[]")
+  scheduledAt     DateTime? @map("scheduled_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([authorId, updatedAt(sort: Desc)])
+  @@map("admin_message_drafts")
+}
+
+model AdminBroadcast {
+  id              String    @id @default(uuid()) @db.Uuid
+  sentById        String    @map("sent_by_id") @db.Uuid
+  subject         String
+  body            String
+  targetRoles     String[]  @default([]) @map("target_roles")
+  deliveryChannel String    @default("IN_PLATFORM_AND_EMAIL") @map("delivery_channel")
+  status          String    @default("SENT")
+  recipientCount  Int       @default(0) @map("recipient_count")
+  openedCount     Int       @default(0) @map("opened_count")
+  clickedCount    Int       @default(0) @map("clicked_count")
+  scheduledAt     DateTime? @map("scheduled_at") @db.Timestamptz(6)
+  sentAt          DateTime  @default(now()) @map("sent_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([sentAt(sort: Desc)])
+  @@map("admin_broadcasts")
+}
+
+model AdminMessageTemplate {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  name        String
+  icon        String   @default("✉️")
+  description String   @default("")
+  subject     String
+  body        String
+  tags        String[] @default([])
+  createdById String?  @map("created_by_id") @db.Uuid
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("admin_message_templates")
+}
+
+model SitePage {
+  id              String            @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String            @unique
+  group           String            @default("CORE_PAGES")
+  pageTitle       String            @map("page_title")
+  metaDescription String            @default("") @map("meta_description")
+  status          String            @default("DRAFT")
+  indexable       Boolean           @default(true)
+  sections        Json              @default("[]")
+  publishedAt     DateTime?         @map("published_at") @db.Timestamptz(6)
+  updatedById     String?           @map("updated_by_id") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  versions        SitePageVersion[]
+
+  @@index([group])
+  @@index([status])
+  @@map("site_pages")
+}
+
+model SitePageVersion {
+  id              String   @id @default(uuid()) @db.Uuid
+  pageId          String   @map("page_id") @db.Uuid
+  versionNumber   Int      @map("version_number")
+  summary         String
+  pageTitle       String   @map("page_title")
+  metaDescription String   @default("") @map("meta_description")
+  status          String   @default("PUBLISHED")
+  indexable       Boolean  @default(true)
+  sections        Json     @default("[]")
+  createdById     String?  @map("created_by_id") @db.Uuid
+  createdByName   String   @default("Super Admin") @map("created_by_name")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  page            SitePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId, createdAt(sort: Desc)])
+  @@map("site_page_versions")
+}
+
+model PlatformBanner {
+  id               String    @id @default(uuid()) @db.Uuid
+  name             String
+  type             String    @default("ANNOUNCEMENT")
+  priority         String    @default("MEDIUM")
+  status           String    @default("DRAFT")
+  icon             String    @default("📢")
+  mainMessage      String    @map("main_message")
+  subText          String?   @map("sub_text")
+  ctaButtonText    String?   @map("cta_button_text")
+  ctaLinkUrl       String?   @map("cta_link_url")
+  backgroundColor  String    @default("#0f293a") @map("background_color")
+  targetAudience   String[]  @default(["ALL"]) @map("target_audience")
+  placements       String[]  @default(["SITE_WIDE_TOP"])
+  positions        String[]  @default(["TOP_OF_PAGE"])
+  startAt          DateTime? @map("start_at") @db.Timestamptz(6)
+  endAt            DateTime? @map("end_at") @db.Timestamptz(6)
+  dismissable      Boolean   @default(true)
+  impressions      Int       @default(0)
+  clicks           Int       @default(0)
+  dismissals       Int       @default(0)
+  dailyStats       Json      @default("{}") @map("daily_stats")
+  changeHistory    Json      @default("[]") @map("change_history")
+  pausedAt         DateTime? @map("paused_at") @db.Timestamptz(6)
+  pausedReason     String?   @map("paused_reason")
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(6)
+  createdById      String?   @map("created_by_id") @db.Uuid
+  updatedById      String?   @map("updated_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, priority])
+  @@index([startAt, endAt])
+  @@map("platform_banners")
+}
+
+model PlatformSocialLink {
+  id            String   @id @default(uuid()) @db.Uuid
+  platform      String
+  handle        String
+  profileUrl    String   @map("profile_url")
+  followerCount String   @default("") @map("follower_count")
+  placements    String[] @default(["FOOTER"])
+  displayOrder  Int      @default(1) @map("display_order")
+  visible       Boolean  @default(true)
+  clicks        Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([displayOrder])
+  @@map("platform_social_links")
+}
+
+model EcosystemPartner {
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  logoUrl         String?  @map("logo_url")
+  websiteUrl      String   @map("website_url")
+  category        String   @default("Protocol Partner")
+  tier            String   @default("GOLD")
+  description     String   @default("")
+  sinceLabel      String   @default("") @map("since_label")
+  isFeatured      Boolean  @default(false) @map("is_featured")
+  showInLogoStrip Boolean  @default(true) @map("show_in_logo_strip")
+  isActive        Boolean  @default(true) @map("is_active")
+  displayOrder    Int      @default(1) @map("display_order")
+  impressions     Int      @default(0)
+  clicks          Int      @default(0)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([isFeatured, displayOrder])
+  @@map("ecosystem_partners")
 }

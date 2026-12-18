@@ -26,7 +26,7 @@ Swagger docs: `GET /api/docs` (non-production only)
 | Search | /search | Global search |
 | Exports | /exports | Async export job polling |
 | Geo | /geo | IP geolocation |
-| Admin | /admin | Admin panel |
+| Admin | /admin | Admin dashboard (Overview, Users, Badges, Account Actions & Recovery, Content & Reported Moderation, External Sources & Smart Sync, Synced Content, Team RBAC, Activity Audit, Login History, Messages, Analytics, Site Settings CMS, Banners, Social & Partners, Footer, Notification Center, Profile) |
 | I18N | /i18n | Internationalization |
 | Subscribers | /subscribers | Newsletter subscriptions |
 | Dashboard | /dashboard | Individual dashboard overview and activity feed |
@@ -74,7 +74,7 @@ Default: 300 requests/minute per client (set `THROTTLE_LIMIT` / `THROTTLE_TTL` i
 - [JOBS.md](./JOBS.md) — Jobs module
 - [PROJECTS.md](./PROJECTS.md) — Projects module
 - [RESEARCH.md](./RESEARCH.md) — Research module
-- [ADMIN.md](./ADMIN.md) — Admin panel
+- [ADMIN.md](./ADMIN.md) — Admin dashboard (all refactored admin & public CMS/banner/social/footer endpoints)
 - [BANNERS.md](./BANNERS.md) — Banners module
 - [CONTACT.md](./CONTACT.md) — Contact form
 - [EXPORTS.md](./EXPORTS.md) — Exports module

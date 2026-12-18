@@ -140,7 +140,30 @@ export function setupSwagger(app: INestApplication) {
     .addTag("Search", "Global search")
     .addTag("Exports", "Data export")
     .addTag("Geo", "Geo-detection")
-    .addTag("Admin", "Admin panel")
+    .addTag(
+      "Admin",
+      "Admin dashboard — Overview & Broadcast, Users Management, Verified Badges, Account Actions, Account Recovery, Content Moderation, External Sources & Smart Sync, Reported Content, Synced Content, Admin Team RBAC, Activity Audit, Login History, Messages & Templates, Analytics (User/Content/Engagement/Geographic), Site Settings CMS, Banners, Social & Partners, Footer, Notification Center, and Admin Profile",
+    )
+    .addTag(
+      "Account Recovery",
+      "Public account recovery questionnaire retrieval and submission",
+    )
+    .addTag(
+      "Moderation",
+      "User-facing article and multi-entity content reporting",
+    )
+    .addTag(
+      "Site Pages",
+      "Public delivery of published CMS pages and live sections configured in Admin Site Settings",
+    )
+    .addTag(
+      "Social & Partners",
+      "Public delivery of visible social media icons, ecosystem partner logos, display settings, and tracking",
+    )
+    .addTag(
+      "Site Footer",
+      "Public delivery of the configured site footer (branding, navigation, newsletter, appearance, legal bar, SEO)",
+    )
     .addTag(
       "Individual Dashboard",
       "Personal overview, KPIs, activity feed, recommendations, and activity export (XLSX/PDF)",

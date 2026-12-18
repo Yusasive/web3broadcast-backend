@@ -33,6 +33,7 @@ import { describeUserAgent } from "../../common/utils";
 import { Role, AccountStatus, Prisma, User } from "@prisma/client";
 import { GeoIpService, GeoPlace } from "../../common/geoip/geoip.service";
 import { WebAuthnService } from "../../common/webauthn/webauthn.service";
+import { IpBlocklistService } from "../../common/security/ip-blocklist.service";
 
 export type MfaMethod = "AUTHENTICATOR" | "EMAIL" | "HARDWARE_KEY";
 const MFA_TTL_S = 300;
@@ -87,6 +88,7 @@ export class AuthService {
     private notificationsService: NotificationsService,
     private geo: GeoIpService,
     private webauthn: WebAuthnService,
+    private ipBlocklist: IpBlocklistService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -373,6 +375,7 @@ export class AuthService {
     // Brute-force protection. Failures are counted per email+IP (tight) and per email across all IPs (loose),
     // so one attacker can't lock a victim out with a handful of bad passwords, but a spread-out attack still stops.
     const ip = (ctx.ip ?? "unknown").slice(0, 64);
+    await this.ipBlocklist.assertIpNotBlocked(ip);
     const pairLockKey = `login:lock:${email}:${ip}`;
     const pairFailKey = `login:fail:${email}:${ip}`;
     const emailLockKey = `login:lock:${email}`;
